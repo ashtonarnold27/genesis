@@ -6,7 +6,7 @@
 
 Genesis grows whole worlds from a few words. Plates collide and raise mountains, rivers carve them down, winds carry rain, and snow comes and goes with the seasons. Then people arrive: five small bands who gather, hunt, make friends, raise children and spread across the land. Nobody scripts what they do. You can click any of them and see why they did it.
 
-There is no server, no account and no paid service. The engine is written in Rust, compiled to about 92 KB of compressed WebAssembly, and runs on your own machine.
+There is no server, no account and no paid service. The engine is written in Rust, compiled to about 94 KB of compressed WebAssembly, and runs on your own machine.
 
 ## What works today
 
@@ -16,9 +16,13 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **Worlds with causes.** Deserts lie behind mountains because the air arrives dry. Every river reaches the sea.
 - **A living map.** Zoom from the whole continent to a single valley, with seasons, drifting clouds and moving water.
 - **Time.** Run history at up to a year per second, and change the climate while it runs.
+- **Time travel.** Drag the timeline to any day that has passed and watch it again, exactly as it was.
+- **Branching timelines.** Change the climate in the past and a second history grows beside the first. Compare how many people live in each, or follow the same person through both.
 - **Map layers.** Elevation, temperature, rainfall, biomes, tectonic plates, wild food and population.
 - **Inspect any place**, and follow its water to the sea.
 - **Links and saves.** A link recreates a world exactly. Saves are kept in your browser.
+
+![Three timelines of one world: the original, one with less rain and one that is warmer, each with its own population curve](docs/images/timelines.jpg)
 
 | | |
 | --- | --- |
@@ -79,9 +83,9 @@ Then open <http://localhost:5173>.
 ## Roadmap
 
 1. **World**: geography, rendering, time
-2. **Life**: citizens with needs, personality, memory and Utility AI _(this version)_
+2. **Life**: citizens with needs, personality, memory and Utility AI
 3. **Settlement**: families, farming, buildings, and paths that wear into roads
-4. **Time**: replay, scrubbing and branching timelines
+4. **Time**: replay, scrubbing and branching timelines _(this version)_
 5. **Economy**: production chains, local prices and trade
 6. **God Mode**: terrain editing, climate shifts and disasters
 7. **Civilization**: governments, borders, diplomacy and technology

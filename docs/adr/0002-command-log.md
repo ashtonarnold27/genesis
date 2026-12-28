@@ -12,5 +12,5 @@ Pause and speed are not commands. They change how a person watches history, not 
 
 ## Cost
 
-- Seeking takes time, so the spacing of snapshots trades memory against speed. That tuning belongs to the Time milestone.
+- Seeking takes time, so the spacing of snapshots trades memory against speed. [Time travel](0009-time-travel.md) describes how that is settled.
 - Old snapshots stop working when the rules change. They carry `ENGINE_VERSION`, and a mismatch is reported to the person instead of producing a subtly wrong world.
