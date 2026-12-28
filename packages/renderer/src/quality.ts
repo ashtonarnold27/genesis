@@ -3,6 +3,9 @@ const STEPS = [1, 0.8, 0.65, 0.5] as const;
 const SLOW_MS = 24;
 const FAST_MS = 13;
 const WINDOW = 40;
+/** Very slow machines should not have to wait for a whole window. */
+const PATIENCE_MS = 2000;
+const GAP_MS = 500;
 
 /**
  * Lowers the render resolution when frames take too long.
@@ -16,6 +19,7 @@ export class QualityGovernor {
   #sum = 0;
   #frames = 0;
   #smoothWindows = 0;
+  #afterGap = false;
   #failedSteps = new Set<number>();
 
   get renderScale(): number {
@@ -24,11 +28,15 @@ export class QualityGovernor {
 
   /** Records one frame. Returns true when the render scale changed. */
   record(milliseconds: number): boolean {
-    // A long gap means the tab was hidden, not that drawing was slow.
-    if (milliseconds > 500) return false;
+    // One long gap means the tab was hidden. Several in a row mean that drawing
+    // is slower than anything else here expects, and that is when it matters most.
+    const isGap = milliseconds > GAP_MS;
+    const isHidden = isGap && !this.#afterGap;
+    this.#afterGap = isGap;
+    if (isHidden) return false;
     this.#sum += milliseconds;
     this.#frames += 1;
-    if (this.#frames < WINDOW) return false;
+    if (this.#frames < WINDOW && this.#sum < PATIENCE_MS) return false;
 
     const average = this.#sum / this.#frames;
     this.#sum = 0;

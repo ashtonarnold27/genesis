@@ -18,6 +18,9 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4173',
     viewport: { width: 1280, height: 800 },
+    // The map is drawn without a graphics card here, and what most tests look at
+    // does not need every pixel. Tests that compare pictures ask for full scale.
+    deviceScaleFactor: 0.5,
     trace: 'retain-on-failure',
     launchOptions: {
       ...(executablePath ? { executablePath } : {}),

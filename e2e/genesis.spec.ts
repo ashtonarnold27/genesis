@@ -17,7 +17,20 @@ const year = (page: Page) => page.getByRole('region', { name: 'Time' }).getByTex
 // A slow machine may not see every year go by, so tests wait for "at least".
 const from = (first: number) => new RegExp(`^Year ([${first}-9]|\\d{2,})$`);
 
+/** Stops time. Days already under way still arrive after the click. */
+async function pause(page: Page) {
+  const time = page.getByRole('region', { name: 'Time', exact: true });
+  await page.getByRole('button', { name: 'Pause' }).click();
+  let before: string | null;
+  do {
+    before = await time.textContent();
+    await page.waitForTimeout(500);
+  } while ((await time.textContent()) !== before);
+}
+
 test.describe('pictures of fixed worlds', () => {
+  test.use({ deviceScaleFactor: 1 });
+
   // `still` stops time, clouds and water, which makes frames repeatable.
   for (const layer of ['Terrain', 'Temperature', 'Population']) {
     test(`${layer} layer`, async ({ page }) => {
@@ -70,7 +83,7 @@ test('people settle down, and a settlement can be visited', async ({ page }) => 
   await page.getByRole('radio', { name: '1 year a second' }).click();
   const visit = page.getByRole('button', { name: 'Visit the largest settlement' });
   await expect(visit).toBeVisible({ timeout: 140_000 });
-  await page.getByRole('button', { name: 'Pause' }).click();
+  await pause(page);
   await visit.click();
 
   const place = page.getByRole('complementary', { name: 'Selected place' });
@@ -94,7 +107,7 @@ test('a realm can be looked into, and its history retraced', async ({ page }) =>
   await page.getByRole('radio', { name: '1 year a second' }).click();
   const read = page.getByRole('button', { name: 'Read the chronicle' });
   await expect(read).toBeVisible({ timeout: 80_000 });
-  await page.getByRole('button', { name: 'Pause' }).click();
+  await pause(page);
 
   await page
     .getByRole('region', { name: 'Realms' })
@@ -173,8 +186,7 @@ test('time passes, and a saved world continues where it stopped', async ({ page 
   await open(page, '/#seed=genesis&land=0.3');
   await page.getByRole('radio', { name: '1 year a second' }).click();
   await expect(year(page)).not.toHaveText('Year 1');
-  await page.getByRole('button', { name: 'Pause' }).click();
-  await page.waitForTimeout(300);
+  await pause(page);
   const stopped = await year(page).textContent();
 
   await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -182,7 +194,7 @@ test('time passes, and a saved world continues where it stopped', async ({ page 
 
   await page.goto('about:blank');
   await open(page, '/#seed=aurora');
-  await page.getByRole('button', { name: 'Pause' }).click();
+  await pause(page);
   await page.getByRole('button', { name: 'Saved worlds' }).click();
   await page.getByRole('button', { name: /^genesis Year/ }).click();
   await expect(page.getByRole('banner').getByText('genesis', { exact: true })).toBeVisible();
@@ -205,9 +217,7 @@ test('history can be revisited, changed and saved', async ({ page }) => {
   const playhead = timeline.getByRole('slider', { name: 'Point in history' });
   await page.getByRole('radio', { name: '1 year a second' }).click();
   await expect(year(page)).toHaveText(from(5));
-  await page.getByRole('button', { name: 'Pause' }).click();
-  // Days already under way still arrive after the click.
-  await page.waitForTimeout(500);
+  await pause(page);
   const stopped = (await year(page).textContent()) ?? '';
   const people = page.getByRole('complementary', { name: 'Population' }).locator('p').first();
   const latest = await people.textContent();
@@ -300,8 +310,7 @@ test('a disaster in the past starts a timeline of its own', async ({ page }) => 
   const problems = await open(page, '/#seed=genesis&land=0.3');
   await page.getByRole('radio', { name: '1 year a second' }).click();
   await expect(year(page)).toHaveText(from(3));
-  await page.getByRole('button', { name: 'Pause' }).click();
-  await page.waitForTimeout(500);
+  await pause(page);
   await page.keyboard.press('[');
   const timeline = page.getByRole('region', { name: 'Timeline' });
   await expect(timeline.getByText('Watching the past')).toBeVisible();
