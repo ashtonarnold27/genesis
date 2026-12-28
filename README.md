@@ -20,10 +20,10 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **Inspect any place**, and follow its water to the sea.
 - **Links and saves.** A link recreates a world exactly. Saves are kept in your browser.
 
-| | |
-| --- | --- |
-| ![A person's panel: who they are, the options they weighed and what spoke for each](docs/images/why.jpg) | ![The population layer, with amber camps on a dark map](docs/images/population.jpg) |
-| ![Snowy mountains with a highlighted route from a peak to the sea](docs/images/valley.jpg) | ![The rainfall layer, with wet mountain slopes and a dry interior](docs/images/rainfall.jpg) |
+|                                                                                                          |                                                                                              |
+| -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| ![A person's panel: who they are, the options they weighed and what spoke for each](docs/images/why.jpg) | ![The population layer, with amber camps on a dark map](docs/images/population.jpg)          |
+| ![Snowy mountains with a highlighted route from a peak to the sea](docs/images/valley.jpg)               | ![The rainfall layer, with wet mountain slopes and a dry interior](docs/images/rainfall.jpg) |
 
 ## How it works
 
