@@ -1,4 +1,4 @@
-import { dateFromTick, type WorldSettings } from '@genesis/protocol';
+import { type Annal, dateFromTick, type WorldSettings } from '@genesis/protocol';
 import { LAYERS } from '@genesis/renderer';
 import { Dices, Trash2, X } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -111,10 +111,22 @@ export function NewWorldDialog({ session }: { session: Session }) {
   );
 }
 
+/** Kinds of news to look through, by their number in `NEWS`. */
+const CHAPTERS = {
+  Everything: null,
+  Realms: [1, 3, 7, 8, 9],
+  Wars: [4, 5, 6],
+  Ideas: [10],
+};
+
 /** The history of this timeline, latest first. Each line leads to its day. */
 export function ChronicleDialog({ session }: { session: Session }) {
   const annals = useStore((s) => s.annals);
   const branch = useStore((s) => s.frame?.branch ?? 0);
+  const [chapter, setChapter] = useState<keyof typeof CHAPTERS>('Everything');
+  const wanted: number[] | null = CHAPTERS[chapter];
+  const lines = annals.filter(({ news }) => !wanted || wanted.includes(news)).toReversed();
+  const yearOf = (annal: Annal | undefined) => annal && dateFromTick(Math.max(0, annal.day)).year;
   return (
     <Dialog title="Chronicle">
       <p className={css.hint}>
@@ -122,9 +134,22 @@ export function ChronicleDialog({ session }: { session: Session }) {
           ? 'Choose a line to travel to that day.'
           : 'Nothing worth telling has happened yet. Realms form once settlements grow.'}
       </p>
+      <fieldset className={css.chapters} aria-label="Show">
+        {Object.keys(CHAPTERS).map((name) => (
+          <button
+            key={name}
+            type="button"
+            className={css.button}
+            aria-pressed={name === chapter}
+            onClick={() => setChapter(name as keyof typeof CHAPTERS)}
+          >
+            {name}
+          </button>
+        ))}
+      </fieldset>
       <ol className={css.chronicle}>
-        {annals.toReversed().map((annal) => (
-          <li key={[annal.day, annal.news, annal.who, annal.whom, annal.place].join()}>
+        {lines.map((annal, i) => (
+          <li key={[annal.day, annal.news, annal.who, annal.whom, annal.spot].join()}>
             <button
               type="button"
               onClick={() => {
@@ -134,7 +159,7 @@ export function ChronicleDialog({ session }: { session: Session }) {
                 session.look(annal.spot);
               }}
             >
-              <span>{dateFromTick(Math.max(0, annal.day)).year}</span>
+              <span>{yearOf(annal) === yearOf(lines[i - 1]) ? '' : yearOf(annal)}</span>
               {annalText(annal)}
             </button>
           </li>

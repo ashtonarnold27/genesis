@@ -84,6 +84,42 @@ test('people settle down, and a settlement can be visited', async ({ page }) => 
   expect(problems).toEqual([]);
 });
 
+test('a realm can be looked into, and its history retraced', async ({ page }) => {
+  test.setTimeout(120_000);
+  // People gather early in this world, so their first realm does not take long.
+  const problems = await open(page, '/#seed=early-64');
+  await page.getByRole('radio', { name: '1 year a second' }).click();
+  const read = page.getByRole('button', { name: 'Read the chronicle' });
+  await expect(read).toBeVisible({ timeout: 80_000 });
+  await page.getByRole('button', { name: 'Pause' }).click();
+
+  await page
+    .getByRole('region', { name: 'Realms' })
+    .getByRole('listitem')
+    .getByRole('button')
+    .click();
+  const realm = page.getByRole('complementary', { name: 'Selected realm' });
+  await expect(realm.getByRole('heading', { name: /^Council of / })).toBeVisible();
+  await expect(realm.getByRole('listitem').filter({ hasText: /Ruler$/ })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Realms' })).toBeChecked();
+  await realm.getByRole('button', { name: /^Visit / }).click();
+  const place = page.getByRole('complementary', { name: 'Selected place' });
+  await expect(place.getByRole('button', { name: /^Council of / })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await read.click();
+  const chronicle = page.getByRole('dialog', { name: 'Chronicle' });
+  await chronicle.getByRole('button', { name: 'Wars' }).click();
+  await expect(chronicle.getByRole('listitem')).toHaveCount(0);
+  await chronicle.getByRole('button', { name: 'Realms' }).click();
+  const founding = chronicle.getByRole('button', { name: /became a realm of its own/ });
+  const then = (await founding.textContent())?.match(/^\d+/)?.[0];
+  await founding.click();
+  await expect(chronicle).toBeHidden();
+  await expect(year(page)).toHaveText(`Year ${then}`);
+  expect(problems).toEqual([]);
+});
+
 test('time passes, and a saved world continues where it stopped', async ({ page }) => {
   await open(page, '/#seed=genesis&land=0.3');
   await page.getByRole('radio', { name: '1 year a second' }).click();

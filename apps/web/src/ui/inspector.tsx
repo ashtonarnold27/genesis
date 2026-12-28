@@ -1,12 +1,4 @@
-import {
-  BIOMES,
-  CELL_KM,
-  type Frame,
-  GOODS,
-  IDEAS,
-  type Site,
-  type WorldData,
-} from '@genesis/protocol';
+import { BIOMES, CELL_KM, type Frame, GOODS, type Site, type WorldData } from '@genesis/protocol';
 import { UserRound, X } from 'lucide-react';
 import type { Session } from '../state/session';
 import { type Selection, useStore } from '../state/store';
@@ -17,6 +9,7 @@ import {
   commerceText,
   cropText,
   dayText,
+  ideasText,
   priceLevel,
   priceText,
   realmTitle,
@@ -84,7 +77,7 @@ function Settlement({ session, site, frame }: { session: Session; site: Site; fr
   }
   if (leader) facts.push(['Led by', leader.name]);
   if (site.ideas.length > 0) {
-    facts.push(['Known here', site.ideas.map((idea) => IDEAS[idea]).join(', ')]);
+    facts.push(['Known here', ideasText(site.ideas)]);
   }
   const alive = founder !== null && positionOf(frame.people, founder.id) !== null;
   return (

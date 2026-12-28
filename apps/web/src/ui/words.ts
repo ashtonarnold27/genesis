@@ -146,7 +146,7 @@ export interface Consideration {
 export const considerations = (option: Option) => sorted(option.weights, REASONS);
 
 /** The same for a ruler's decision about another realm. */
-export const motives = (realm: Realm) => sorted(realm.weights, MOTIVES);
+export const motives = (realm: Pick<Realm, 'weights'>) => sorted(realm.weights, MOTIVES);
 
 function sorted(weights: number[], names: readonly string[]): Consideration[] {
   return weights
@@ -365,9 +365,21 @@ export function unrestText(unrest: number): string | null {
   return unrest < 0.7 ? 'Restless under its rulers' : 'Close to breaking away';
 }
 
+/** Such as "Pottery, the loom and writing". */
+export function ideasText(ideas: number[]): string {
+  const names = ideas.map((idea, i) => {
+    const name = IDEAS[idea] ?? '';
+    return i === 0 ? name : name.toLowerCase();
+  });
+  const last = names.pop();
+  return names.length ? `${names.join(', ')} and ${last}` : (last ?? '');
+}
+
 /** One line of the annals, as a sentence. */
 export function annalText({ news, who, whom, idea, place }: Annal): string {
   const [one, two] = [who ?? 'A lone village', whom ?? 'a neighbour'];
+  // A realm is often named after the very town that is fought over.
+  const elsewhere = place && place !== whom;
   switch (NEWS[news]) {
     case 'founded':
       return `${one} became a realm of its own.`;
@@ -376,9 +388,9 @@ export function annalText({ news, who, whom, idea, place }: Annal): string {
     case 'joined':
       return `${one} joined ${two}.`;
     case 'war':
-      return `${one} went to war with ${two}${place ? ` over ${place}` : ''}.`;
+      return `${one} went to war with ${two}${elsewhere ? ` over ${place}` : ''}.`;
     case 'captured':
-      return `${one} took ${place ?? 'a town'} from ${two}.`;
+      return elsewhere ? `${one} took ${place} from ${two}.` : `${one} conquered ${two}.`;
     case 'repelled':
       return `${one} held out against ${two}.`;
     case 'broke away':

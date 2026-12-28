@@ -122,7 +122,7 @@ function Politics({ session }: { session: Session }) {
   const realms = useStore((s) => s.realms);
   const latest = useStore((s) => s.annals.at(-1));
   if (!latest) return null;
-  const largest = realms.toSorted((a, b) => b.people - a.people).slice(0, 4);
+  const largest = realms.toSorted((a, b) => b.people - a.people).slice(0, 3);
   return (
     <section className={css.politics} aria-label="Realms">
       <h3>

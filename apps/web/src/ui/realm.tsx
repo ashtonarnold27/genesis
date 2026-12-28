@@ -1,11 +1,11 @@
-import { IDEAS, type Realm, STANCES } from '@genesis/protocol';
+import { type Realm, STANCES } from '@genesis/protocol';
 import { realmColour } from '@genesis/renderer';
 import { Castle, X } from 'lucide-react';
 import type { Session } from '../state/session';
 import { useStore } from '../state/store';
 import css from './app.module.css';
 import { PersonLink, Score, Section, Weights } from './person';
-import { dayText, motives, policyText, realmTitle, trustText } from './words';
+import { dayText, ideasText, motives, policyText, realmTitle, trustText } from './words';
 
 export const toCss = (id: number) => `rgb(${realmColour(id).map(Math.round).join(' ')})`;
 
@@ -115,10 +115,7 @@ function Details({ session, realm }: { session: Session; realm: Realm }) {
         )}
         <Section title="Known in the capital">
           <p className={css.note}>
-            {ideas.length
-              ? ideas.map((idea) => IDEAS[idea]).join(', ')
-              : 'Nothing beyond farming yet'}
-            .
+            {ideas.length ? ideasText(ideas) : 'Nothing beyond farming yet'}.
           </p>
         </Section>
       </div>

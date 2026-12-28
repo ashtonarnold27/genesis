@@ -1145,6 +1145,22 @@
   border-radius: 3px;
 }
 
+.placeHead .realmName::before {
+  display: none;
+}
+
+.chapters {
+  display: flex;
+  gap: 4px;
+  margin: 12px 0 0 -8px;
+  padding: 0;
+  border: 0;
+}
+
+.chapters [aria-pressed="true"] {
+  background: var(--raised-strong);
+}
+
 .realmName {
   display: flex;
   align-items: center;
