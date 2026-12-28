@@ -35,7 +35,7 @@ uniform sampler2D uBiomes;  // biome layer colour
 uniform sampler2D uPlates;  // plate layer colour
 uniform sampler2D uWeather; // snow, greenness, soil water, temperature departure
 
-uniform sampler2D uLife;    // wild food, people
+uniform sampler2D uLife;    // wild food, people, fields
 
 uniform vec2 uWorld;
 uniform vec2 uCentre;
@@ -121,6 +121,7 @@ vec3 layerColour(int layer, vec2 cell, vec3 natural, float elevation, vec4 clima
   else if (layer == 4) flatColour = texture(uBiomes, uv).rgb;
   else if (layer == 5) flatColour = texture(uPlates, uv).rgb;
   else if (layer == 6) flatColour = foodRamp(texture(uLife, uv).r * 100.0);
+  else if (layer == 7) flatColour = fieldsRamp(texture(uLife, uv).b * 255.0 * 6.0);
   // Five steps of a byte are one person, in a region of 256 km².
   else flatColour = peopleRamp(texture(uLife, uv).g * 51.0 / 2.56);
   if (!water) return flatColour * mix(0.62, 1.06, light);

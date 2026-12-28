@@ -32,6 +32,8 @@ export const DEFAULT_SETTINGS: Omit<WorldSettings, 'seed'> = {
 
 /** Length of one cell, matching `CELL_KM` in the engine. */
 export const CELL_KM = 2;
+/** Cells along the side of a region, matching the engine. */
+export const REGION_CELLS = 8;
 export const DAYS_PER_YEAR = 360;
 
 /** Order matches `Stage` in the engine. */
@@ -89,10 +91,19 @@ export interface Frame {
   regionsHigh: number;
   /** Bytes per region: snow, greenness, soil water, temperature departure. */
   weather: Uint8Array<ArrayBuffer>;
-  /** Bytes per region: wild food, people. The rest is unused. */
+  /** Bytes per region: wild food, people, fields. The rest is unused. */
   life: Uint8Array<ArrayBuffer>;
   /** `id, x, y, activity` for everyone alive, ordered by id. */
   people: Float32Array<ArrayBuffer>;
+  /**
+   * `region, x, y, people, homes, fields, sown, growth, named` for each place
+   * that people have worked on, ordered by region.
+   */
+  sites: Float32Array<ArrayBuffer>;
+  /** Null when nothing about it has been worked out since the last frame. */
+  roads: RoadMap | null;
+  /** The place being watched, or null if nobody has worked on it. */
+  site: Site | null;
   /** See `YEAR_FIELDS`. Null when no year has ended since the last frame. */
   history: Uint32Array<ArrayBuffer> | null;
   /** The person being watched, or null if there is none or they have died. */
@@ -138,6 +149,45 @@ export interface SavedTimeline {
   keyframes: { branch: number; tick: number; bytes: Uint8Array<ArrayBuffer> }[];
 }
 
+/** Numbers for each place in `Frame.sites`. */
+export const SITE_FIELDS = 9;
+
+/** The slow-moving parts of the map, which are not sent with every frame. */
+export interface RoadMap {
+  /** `x, y, quality` for each point of each road. */
+  points: Float32Array<ArrayBuffer>;
+  /** Points in each road, in order. */
+  lengths: Uint32Array<ArrayBuffer>;
+  /** Names of settlements by region. */
+  names: ReadonlyMap<number, string>;
+}
+
+/** What people have made of one region, as crates/genesis-wasm/src/settlement.rs writes it. */
+export interface Site {
+  region: number;
+  /** Null for a camp that has not become a settlement. */
+  name: string | null;
+  /** Day it was founded. */
+  founded: number | null;
+  founder: Who | null;
+  /** The people its founder belonged to. */
+  band: string | null;
+  people: number;
+  farmers: number;
+  /** The oldest person there. */
+  elder: Who | null;
+  homes: number;
+  /** Plots cleared, and how many of them hold a crop. */
+  fields: number;
+  sown: number;
+  /** From 0 (just sown) to 1 (ripe). */
+  growth: number;
+  /** How tired the soil is, from 0 to 1. */
+  wear: number;
+  /** Food, in days for one adult. */
+  store: number;
+}
+
 /** What `Frame.history` holds for each completed year, in order. */
 export const YEAR_FIELDS = [
   'alive',
@@ -149,6 +199,8 @@ export const YEAR_FIELDS = [
   'illness',
   'age',
   'regions',
+  'settlements',
+  'farmers',
 ] as const;
 export type YearField = (typeof YEAR_FIELDS)[number];
 
@@ -163,6 +215,8 @@ export const ACTIVITIES = [
   'travel',
   'explore',
   'follow',
+  'farm',
+  'build',
 ] as const;
 
 /** Order matches `Reason` in the engine. */
@@ -176,6 +230,8 @@ export const REASONS = [
   'Effort',
   'Danger',
   'Resolve',
+  'Home',
+  'Future',
 ] as const;
 
 /** Order matches `needs` in crates/genesis-wasm/src/citizen.rs. */
@@ -218,6 +274,11 @@ export interface Citizen {
   /** Children in their care. */
   children: number;
   carer: Who | null;
+  /** Where they live, once they have put work into a place. */
+  home: { spot: Spot; name: string | null } | null;
+  /** Skill at growing food, from 0 to 1. */
+  farming: number;
+  taughtBy: Who | null;
   /** Day of their latest decision. */
   decided: number;
   /** What they weighed up, the chosen option first. */
@@ -245,6 +306,8 @@ export type ToWorker =
   | { type: 'speed'; daysPerSecond: number }
   /** Asks for details of one person in every frame. Null stops that. */
   | { type: 'watch'; id: number | null }
+  /** The same for one region of the map. */
+  | { type: 'watch-place'; region: number | null }
   /** In the past this starts a new branch, because history is never rewritten. */
   | { type: 'climate'; warmth: number; rainfall: number }
   /** Travels to a day of a branch. A later request overtakes an earlier one. */

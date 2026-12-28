@@ -83,7 +83,7 @@ impl People {
                 let place = Place {
                     region: region as u32 + 1,
                     seen: scene.today,
-                    bounty: scene.bounty(region),
+                    bounty: scene.bounty(region, 0.0),
                     water: scene.water(region),
                     people: 0.0,
                     told_by: NOBODY,

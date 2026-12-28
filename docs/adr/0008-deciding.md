@@ -2,7 +2,7 @@
 
 ## Decision
 
-Each person chooses what to do with a Utility AI. Every option they can think of gets a score: the sum of nine considerations, such as food, company, effort and danger. Needs pull harder the worse they get, character bends the weights, and the highest score wins. The three best options are stored with their real numbers.
+Each person chooses what to do with a Utility AI. Every option they can think of gets a score: the sum of eleven considerations, such as food, company, effort and danger. Needs pull harder the worse they get, character bends the weights, and the highest score wins. The three best options are stored with their real numbers.
 
 ## Why
 
@@ -14,10 +14,12 @@ Each person chooses what to do with a Utility AI. Every option they can think of
 
 ## Cost
 
-A sum can let several weak reasons outvote one that should be decisive. Needs therefore rise with the square of their level, and someone desperate thinks again every day instead of every third day.
+A sum can let several weak reasons outvote one that should be decisive. Needs therefore rise with the square of their level, and someone desperate thinks again every day instead of every fourth day.
 
 The weights are tuned by hand. `genesis people <years> <seed>...` follows populations over centuries from the command line, which is how changes to them are judged.
 
 ## What comes out of it
+
+_These numbers are from engine version 2, before farming._
 
 From 120 founders, the world `genesis` grew to about 5,100 people in 300 years. Growth slowed from doubling every 40 years to a few percent a decade, as hunger came to balance births. No number in the code sets that limit. It follows from how fast plants, game and fish grow back.

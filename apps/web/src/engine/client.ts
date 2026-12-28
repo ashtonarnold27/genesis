@@ -55,6 +55,10 @@ export class EngineClient {
     this.#send({ type: 'watch', id });
   }
 
+  watchPlace(region: number | null): void {
+    this.#send({ type: 'watch-place', region });
+  }
+
   setClimate(warmth: number, rainfall: number): void {
     this.#send({ type: 'climate', warmth, rainfall });
   }

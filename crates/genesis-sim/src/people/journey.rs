@@ -3,13 +3,12 @@
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
-use crate::land::Land;
+use crate::land::{Land, QUICKEST};
+use crate::roads::Roads;
 
 /// Steps are given up after looking at this many regions. It is enough for any
 /// detour worth making, and keeps a hopeless search cheap.
 const PATIENCE: usize = 260;
-/// The least time that crossing one region can take, in days.
-const QUICKEST: f32 = 0.3;
 
 #[derive(Clone, Copy, PartialEq)]
 struct Lead {
@@ -57,7 +56,13 @@ impl Pathfinder {
     }
 
     /// The region to walk to next in order to reach `goal`.
-    pub fn first_step(&mut self, land: &Land, from: usize, goal: usize) -> Option<usize> {
+    pub fn first_step(
+        &mut self,
+        land: &Land,
+        roads: &Roads,
+        from: usize,
+        goal: usize,
+    ) -> Option<usize> {
         if land.ways(from).any(|(next, _)| next == goal) {
             return Some(goal);
         }
@@ -77,14 +82,15 @@ impl Pathfinder {
                 break;
             }
             let so_far = self.days[region];
-            for (next, days) in land.ways(region) {
+            for (next, days) in roads.ways(land, region) {
                 let total = so_far + days;
                 if self.stamp[next] != self.search || total < self.days[next] {
                     self.reach(next, total, land.distance(next, from) * QUICKEST);
                 }
             }
         }
-        land.ways(from)
+        roads
+            .ways(land, from)
             .filter(|&(next, _)| self.stamp[next] == self.search && self.stamp[from] == self.search)
             .min_by(|&(a, days_a), &(b, days_b)| {
                 let (a_total, b_total) = (self.days[a] + days_a, self.days[b] + days_b);

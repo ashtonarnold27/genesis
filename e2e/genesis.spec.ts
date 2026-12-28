@@ -60,6 +60,24 @@ test('a person can be met, understood and left again', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test('people settle down, and a settlement can be visited', async ({ page }) => {
+  // Farming is invented early in this world, but it still takes some decades.
+  test.setTimeout(180_000);
+  const problems = await open(page, '/#seed=early-12');
+  await page.getByRole('radio', { name: '1 year a second' }).click();
+  const visit = page.getByRole('button', { name: 'Visit the largest settlement' });
+  await expect(visit).toBeVisible({ timeout: 140_000 });
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await visit.click();
+
+  const place = page.getByRole('complementary', { name: 'Selected place' });
+  await expect(place.getByText('Homes', { exact: true })).toBeVisible();
+  await expect(place.getByText(/^Founded by/)).toBeVisible();
+  await place.getByRole('button', { name: /^Meet .+, the eldest$/ }).click();
+  await expect(page.getByRole('complementary', { name: 'Selected person' })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
 test('time passes, and a saved world continues where it stopped', async ({ page }) => {
   await open(page, '/#seed=genesis&land=0.3');
   await page.getByRole('radio', { name: '1 year a second' }).click();

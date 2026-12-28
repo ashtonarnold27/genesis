@@ -5,9 +5,12 @@
 //! memory growth cannot invalidate it.
 
 mod citizen;
+mod settlement;
 mod textures;
 
 use genesis_core::seed_from_text;
+use genesis_sim::people::{place_name, record::band_of};
+use genesis_sim::survey::Surveyor;
 use genesis_sim::{Command, ENGINE_VERSION, Simulation};
 use genesis_worldgen::{Generator, World, WorldParams};
 use wasm_bindgen::prelude::*;
@@ -64,9 +67,13 @@ impl WorldBuilder {
     pub fn finish(self) -> Result<Engine, JsError> {
         let world = self.world.ok_or_else(|| JsError::new("the world is not finished"))?;
         let origin = Simulation::new(&world);
-        Ok(Engine { simulation: origin.clone(), origin, world })
+        let (simulation, surveyor) = (origin.clone(), Surveyor::default());
+        Ok(Engine { simulation, origin, world, surveyor })
     }
 }
+
+/// Paths fainter than this are not worth drawing.
+const SEEN: f32 = 0.08;
 
 /// A finished world and its running simulation.
 #[wasm_bindgen]
@@ -75,6 +82,7 @@ pub struct Engine {
     /// The first day, kept so that going back in time is quick.
     origin: Simulation,
     simulation: Simulation,
+    surveyor: Surveyor,
 }
 
 #[wasm_bindgen]
@@ -206,26 +214,83 @@ impl Engine {
         out
     }
 
-    /// Bytes per region: wild food, people (five steps each), unused, unused.
+    /// Bytes per region: wild food, people (five steps each), fields (one step
+    /// for six plots), unused.
     pub fn life(&self) -> Vec<u8> {
         let (ecology, people) = (self.simulation.ecology(), self.simulation.people());
+        let works = self.simulation.works();
         let crowd = people.crowd().iter().enumerate();
         crowd
             .flat_map(|(region, &people)| {
-                [ecology.view(region), people.saturating_mul(5).min(255) as u8, 0, 255]
+                let fields = (works.sites[region].fields / 6.0).min(255.0) as u8;
+                [ecology.view(region), people.saturating_mul(5).min(255) as u8, fields, 255]
             })
             .collect()
     }
 
-    /// Nine numbers for each completed year: people alive, births, deaths from
-    /// hunger, thirst, cold, injury, illness and age, and regions lived in.
+    /// Eleven numbers for each completed year: people alive, births, deaths
+    /// from hunger, thirst, cold, injury, illness and age, regions lived in,
+    /// settlements and farmers.
     pub fn history(&self) -> Vec<u32> {
         let years = self.simulation.people().history.iter();
         years
             .flat_map(|year| {
                 let [a, b, c, d, e, f] = year.deaths;
-                [year.alive, year.births, a, b, c, d, e, f, year.regions]
+                let place = [year.regions, year.settlements, year.farmers];
+                let life = [year.alive, year.births, a, b, c, d, e, f];
+                life.into_iter().chain(place)
             })
+            .collect()
+    }
+
+    /// `region, x, y, people, homes, fields, sown, growth, named` for each place
+    /// that people have worked on, ordered by region.
+    pub fn sites(&self) -> Vec<f32> {
+        let (land, crowd) = (self.simulation.land(), self.simulation.people().crowd());
+        let sites = self.simulation.works().sites.iter().enumerate();
+        sites
+            .filter(|(_, site)| site.is_used())
+            .flat_map(|(region, site)| {
+                let [x, y] = land.regions[region].camp;
+                let people = f32::from(crowd[region]);
+                let named = f32::from(u8::from(site.is_settlement()));
+                let work = [site.homes, site.fields, site.sown, site.growth, named];
+                [region as f32, x, y, people].into_iter().chain(work)
+            })
+            .collect()
+    }
+
+    /// The name of the settlement in a region, or nothing if there is none.
+    #[wasm_bindgen(js_name = settlementName)]
+    pub fn settlement_name(&self, region: usize) -> Option<String> {
+        let site = self.simulation.works().sites.get(region)?;
+        let (seed, band) = (self.world.params.seed, band_of(site.founder));
+        site.is_settlement().then(|| place_name(seed, self.simulation.land(), region, band))
+    }
+
+    /// One region's works as JSON, or nothing if there are none.
+    pub fn site(&self, region: usize) -> Option<String> {
+        settlement::describe(&self.simulation, self.world.params.seed, region)
+    }
+
+    /// `x, y, quality` for each point of each road.
+    #[wasm_bindgen(js_name = roadPoints)]
+    pub fn road_points(&mut self) -> Vec<f32> {
+        let (land, mut points) = (self.simulation.land(), Vec::new());
+        for road in self.simulation.roads().stretches(land).filter(|road| road.quality > SEEN) {
+            let route = self.surveyor.route(&self.world, land, road.from, road.to);
+            points.extend(route.iter().flat_map(|&[x, y]| [x, y, road.quality]));
+        }
+        points
+    }
+
+    /// Points in each road, in the order of `road_points`.
+    #[wasm_bindgen(js_name = roadLengths)]
+    pub fn road_lengths(&mut self) -> Vec<u32> {
+        let land = self.simulation.land();
+        let roads = self.simulation.roads().stretches(land).filter(|road| road.quality > SEEN);
+        roads
+            .map(|road| self.surveyor.route(&self.world, land, road.from, road.to).len() as u32)
             .collect()
     }
 

@@ -203,3 +203,56 @@ fn a_ruined_climate_costs_lives() {
     let (ordinary, ruined) = (after(0.0, 1.0), after(-9.0, 0.1));
     assert!(ruined * 2 < ordinary, "{ruined} left, against {ordinary}");
 }
+
+/// A world where farming has had time to catch on.
+static OLD: LazyLock<Simulation> = LazyLock::new(|| {
+    let mut simulation = Simulation::new(&WORLD);
+    simulation.advance(DAYS_PER_YEAR * 170);
+    simulation
+});
+
+#[test]
+fn farming_spreads_and_settles_people() {
+    let people = OLD.people();
+    println!("{:?}", people.history.last());
+    let farmers = people.livings.iter().filter(|living| living.is_farmer()).count();
+    let pupils = people.livings.iter().filter(|l| l.is_farmer() && l.taught_by != NOBODY).count();
+    assert!(farmers > 20, "only {farmers} farmers");
+    assert!(pupils * 2 > farmers, "{pupils} of {farmers} learned it from someone");
+    assert!(OLD.works().settlements().count() > 0, "nobody has settled down");
+    assert!(OLD.roads().stretches(OLD.land()).count() > 0, "nobody has worn a path");
+}
+
+#[test]
+fn an_old_world_continues_exactly_from_a_snapshot() {
+    let mut original = OLD.clone();
+    let mut restored = Simulation::restore(&WORLD, &original.snapshot()).unwrap();
+    assert_eq!(original.hash(), restored.hash());
+    original.advance(400);
+    restored.advance(400);
+    assert_eq!(original.hash(), restored.hash());
+}
+
+#[test]
+fn works_stay_within_reason() {
+    let mut simulation = OLD.clone();
+    for _ in 0..24 {
+        simulation.advance(30);
+        for site in &simulation.works().sites {
+            assert!(site.sown <= site.fields && site.store >= 0.0 && site.homes >= 0.0);
+            assert!((0.0..=1.0).contains(&site.growth) && (0.0..=1.0).contains(&site.wear));
+        }
+    }
+}
+
+#[test]
+fn damaged_villages_are_refused_or_harmless() {
+    let bytes = OLD.snapshot();
+    for part in 1..40 {
+        let mut altered = bytes.clone();
+        altered[bytes.len() * part / 40] ^= 0xff;
+        if let Ok(mut simulation) = Simulation::restore(&WORLD, &altered) {
+            simulation.advance(3);
+        }
+    }
+}

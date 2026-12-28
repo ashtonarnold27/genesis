@@ -113,7 +113,10 @@ fn survey(count: u64) {
 fn people(seed: &str, years: u64) {
     let mut simulation = Simulation::new(&generate(seed));
     println!("{seed}: {} founders", simulation.people().len());
-    println!(" year  alive  regions  births  hunger thirst cold injury illness age   ms/year");
+    println!(
+        " year  alive  regions  births  hunger thirst cold injury illness age  \
+         farmers villages largest homes  road km  ms/year"
+    );
     for part in 1..=10 {
         let from = simulation.people().history.len();
         let start = Instant::now();
@@ -125,17 +128,24 @@ fn people(seed: &str, years: u64) {
         let deaths: [u32; 6] =
             std::array::from_fn(|cause| recent.iter().map(|year| year.deaths[cause]).sum());
         let regions = simulation.people().crowd().iter().filter(|&&n| n > 0).count();
+        let crowd = simulation.people().crowd();
+        let largest =
+            simulation.works().settlements().map(|(region, _)| crowd[region]).max().unwrap_or(0);
+        let homes: f32 = simulation.works().sites.iter().map(|site| site.homes).sum();
+        let roads = simulation.roads().extent(simulation.land(), 0.3) * 2.0;
         let [hunger, thirst, cold, injury, illness, age] = deaths;
         println!(
             "{:>5} {:>6} {regions:>8} {births:>7} {hunger:>7} {thirst:>6} {cold:>4} {injury:>6} \
-             {illness:>7} {age:>3} {pace:>9.0}",
+             {illness:>7} {age:>3} {:>8} {:>8} {largest:>7} {homes:>5.0} {roads:>8.0} {pace:>8.0}",
             years * part / 10,
             simulation.people().len(),
+            recent.last().map_or(0, |year| year.farmers),
+            recent.last().map_or(0, |year| year.settlements),
         );
     }
-    let mut doing = [0; 9];
+    let mut doing = [0; 11];
     for plan in &simulation.people().plans {
         doing[plan.activity as usize] += 1;
     }
-    println!("rest forage hunt fish warm talk travel explore follow: {doing:?}\n");
+    println!("rest forage hunt fish warm talk travel explore follow farm build: {doing:?}\n");
 }

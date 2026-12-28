@@ -3,6 +3,7 @@
 use genesis_core::random::Stream;
 
 use super::record::{Id, band_of};
+use crate::land::Land;
 
 const STARTS: [&str; 32] = [
     "a", "ba", "be", "da", "e", "fa", "fe", "ga", "ha", "i", "ja", "ka", "ke", "la", "le", "li",
@@ -35,6 +36,27 @@ pub fn name(seed: u64, id: Id) -> String {
     let mut letters = text.chars();
     let first = letters.next().map(|c| c.to_ascii_uppercase());
     first.into_iter().chain(letters).collect()
+}
+
+/// What the people of a band call a settlement, after what they see there.
+pub fn place_name(seed: u64, land: &Land, region: usize, band: u32) -> String {
+    let pick = Stream::new(seed, "place-names");
+    let there = &land.regions[region];
+    let endings: [&str; 4] = if there.fresh_water {
+        ["ford", "wick", "mere", "brook"]
+    } else if there.fish > 0.0 {
+        ["haven", "strand", "ness", "mouth"]
+    } else if there.wood > 0.7 {
+        ["holt", "wood", "den", "grove"]
+    } else {
+        ["stead", "field", "ham", "combe"]
+    };
+    let ending = endings[(pick.bits(region as u64, 0) % 4) as usize];
+    // Borrowing a person's name gives it the sounds of their people.
+    let namesake = name(seed, (region as u32) << 3 | band);
+    let stem = namesake.trim_end_matches(['a', 'e', 'i', 'o', 'u', 'h']);
+    let stem = if stem.len() < 2 { &namesake } else { stem };
+    format!("{stem}{ending}")
 }
 
 /// What a founding band and its descendants are called.

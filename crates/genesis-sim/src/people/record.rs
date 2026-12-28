@@ -114,6 +114,35 @@ impl Family {
     }
 }
 
+/// Where someone belongs, and what they know how to do.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Living {
+    /// Region index plus one. Zero for those who live wherever they are.
+    pub home: u32,
+    /// Skill at growing food, from 0 to 1.
+    pub farming: f32,
+    pub taught_by: Id,
+}
+
+/// Skill at which someone can be said to know how to farm.
+pub const KNOWS_FARMING: f32 = 0.3;
+
+impl Living {
+    pub fn home(&self) -> Option<usize> {
+        (self.home > 0).then(|| self.home as usize - 1)
+    }
+
+    pub fn is_farmer(&self) -> bool {
+        self.farming >= KNOWS_FARMING
+    }
+
+    pub fn visit(&mut self, f: &mut impl Fields) {
+        f.number(&mut self.home);
+        f.float(&mut self.farming);
+        f.number(&mut self.taught_by);
+    }
+}
+
 /// The order is part of the save format and of the page protocol.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -131,10 +160,13 @@ pub enum Activity {
     Explore = 7,
     /// Going along with whoever looks after them.
     Follow = 8,
+    /// Whatever the fields need.
+    Farm = 9,
+    Build = 10,
 }
 
 impl Activity {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::Rest,
         Self::Forage,
         Self::Hunt,
@@ -144,6 +176,8 @@ impl Activity {
         Self::Travel,
         Self::Explore,
         Self::Follow,
+        Self::Farm,
+        Self::Build,
     ];
 
     pub fn is_journey(self) -> bool {
@@ -191,9 +225,13 @@ pub enum Reason {
     Danger = 7,
     /// People tend to finish what they start.
     Resolve = 8,
+    /// The pull of the place they live in.
+    Home = 9,
+    /// Food for later rather than for today.
+    Future = 10,
 }
 
-pub const REASONS: usize = 9;
+pub const REASONS: usize = 11;
 
 /// One thing a person could do, with what speaks for and against it.
 #[derive(Clone, Copy, Debug, Default)]
@@ -449,10 +487,18 @@ pub enum Moment {
     Hurt = 9,
     Freezing = 10,
     Parched = 11,
+    /// Worked out how to grow food, with nobody to learn it from.
+    Invented = 12,
+    /// Learned to farm from someone.
+    Learned = 13,
+    /// Made their home somewhere.
+    Settled = 14,
+    /// Built the home that turned a camp into a settlement.
+    Founded = 15,
 }
 
 impl Moment {
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 16] = [
         Self::Nothing,
         Self::Born,
         Self::CameOfAge,
@@ -465,6 +511,10 @@ impl Moment {
         Self::Hurt,
         Self::Freezing,
         Self::Parched,
+        Self::Invented,
+        Self::Learned,
+        Self::Settled,
+        Self::Founded,
     ];
 
     /// Moments that matter less give way first when a life grows full.
@@ -473,9 +523,9 @@ impl Moment {
             Self::Nothing => 0,
             Self::Discovered | Self::Hurt => 1,
             Self::Starving | Self::WasFed | Self::Freezing | Self::Parched => 2,
-            Self::CameOfAge | Self::Lost => 3,
+            Self::CameOfAge | Self::Lost | Self::Learned | Self::Settled => 3,
             Self::HadChild | Self::Paired => 4,
-            Self::Born => 5,
+            Self::Born | Self::Invented | Self::Founded => 5,
         }
     }
 }

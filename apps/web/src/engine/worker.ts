@@ -6,6 +6,9 @@ import {
   dateFromTick,
   type Frame,
   type FromWorker,
+  type RoadMap,
+  SITE_FIELDS,
+  type Site,
   STAGES,
   type ToWorker,
   type WorldData,
@@ -16,6 +19,8 @@ import { Timeline } from './timeline';
 declare const self: DedicatedWorkerGlobalScope;
 
 const FRAME_MS = 80;
+/** Roads and names change slowly, and are costly to draw anew. */
+const ROADS_MS = 900;
 /** Longest stretch of travel between looks at the message queue. */
 const TRAVEL_MS = 45;
 const ready = init({ module_or_path: wasmUrl });
@@ -28,7 +33,9 @@ let shownRevision = -1;
 let journey: Promise<void> | null = null;
 /** The person whose details go along with each frame. */
 let watched: number | null = null;
+let watchedPlace: number | null = null;
 let lastYear = -1;
+let lastRoads = { tick: -1, at: 0 };
 /** The latest request to travel. */
 let lastSeek = 0;
 /** Raised by each request, so an overtaken generation can stop early. */
@@ -47,6 +54,8 @@ function frameOf(from: Engine, along: Timeline): Frame {
   const history = year === lastYear ? null : (own(from.history()) as Uint32Array<ArrayBuffer>);
   lastYear = year;
   const citizen = watched === null ? undefined : from.citizen(watched);
+  const site = watchedPlace === null ? undefined : from.site(watchedPlace);
+  const sites = own(from.sites()) as Float32Array<ArrayBuffer>;
   return {
     tick: from.tick(),
     regionsWide: from.regionsWide(),
@@ -54,6 +63,9 @@ function frameOf(from: Engine, along: Timeline): Frame {
     weather: own(from.weather()) as Uint8Array<ArrayBuffer>,
     life: own(from.life()) as Uint8Array<ArrayBuffer>,
     people: own(from.people()) as Float32Array<ArrayBuffer>,
+    sites,
+    roads: roadsOf(from, sites),
+    site: site ? (JSON.parse(site) as Site) : null,
     history,
     citizen: citizen ? (JSON.parse(citizen) as Citizen) : null,
     warmth: from.climateWarmth(),
@@ -61,6 +73,26 @@ function frameOf(from: Engine, along: Timeline): Frame {
     branch: along.branch,
     heading: along.heading,
     seek: lastSeek,
+  };
+}
+
+const roadsAreStale = () =>
+  engine?.tick() !== lastRoads.tick && performance.now() - lastRoads.at >= ROADS_MS;
+
+function roadsOf(from: Engine, sites: Float32Array): RoadMap | null {
+  const [tick, at] = [from.tick(), performance.now()];
+  if (tick === lastRoads.tick || (lastRoads.tick >= 0 && at - lastRoads.at < ROADS_MS)) return null;
+  lastRoads = { tick, at };
+  const names = new Map<number, string>();
+  for (let i = 0; i < sites.length; i += SITE_FIELDS) {
+    const region = sites[i] ?? 0;
+    const name = sites[i + 8] ? from.settlementName(region) : undefined;
+    if (name) names.set(region, name);
+  }
+  return {
+    points: own(from.roadPoints()) as Float32Array<ArrayBuffer>,
+    lengths: own(from.roadLengths()) as Uint32Array<ArrayBuffer>,
+    names,
   };
 }
 
@@ -75,8 +107,10 @@ function sendFrame(): void {
 }
 
 function buffersOf(frame: Frame): ArrayBuffer[] {
-  const { weather, life, people, history } = frame;
-  return [weather, life, people, history].flatMap((array) => (array ? [array.buffer] : []));
+  const { weather, life, people, sites, roads, history } = frame;
+  return [weather, life, people, sites, roads?.points, roads?.lengths, history].flatMap((array) =>
+    array ? [array.buffer] : [],
+  );
 }
 
 /** Lets waiting messages in. A macrotask is needed: promises would not do. */
@@ -149,7 +183,9 @@ async function generate(message: Extract<ToWorker, { type: 'generate' }>): Promi
   shownRevision = timeline.revision;
 
   watched = null;
+  watchedPlace = null;
   lastYear = -1;
+  lastRoads = { tick: -1, at: 0 };
   const world = {
     settings,
     width: next.width(),
@@ -180,6 +216,8 @@ async function generate(message: Extract<ToWorker, { type: 'generate' }>): Promi
   timer = setInterval(() => {
     if (!timeline || journey) return;
     if (pacer.run(timeline, performance.now(), () => performance.now())) sendFrame();
+    // Time has stopped before the roads could catch up with it.
+    else if (roadsAreStale()) sendFrame();
   }, FRAME_MS);
 }
 
@@ -197,6 +235,10 @@ self.onmessage = async ({ data: message }: MessageEvent<ToWorker>) => {
         // Time may be paused, and then no frame would come by itself.
         sendFrame();
         break;
+      case 'watch-place':
+        watchedPlace = message.region;
+        sendFrame();
+        break;
       case 'climate':
         await arrival();
         timeline?.setClimate(message.warmth, message.rainfall);
@@ -205,6 +247,7 @@ self.onmessage = async ({ data: message }: MessageEvent<ToWorker>) => {
       case 'seek':
         // Another branch can have a different past in the same year.
         lastYear = -1;
+        lastRoads.tick = -1;
         lastSeek = message.request;
         timeline?.seek(message.branch, message.tick);
         sendFrame();
@@ -221,6 +264,7 @@ self.onmessage = async ({ data: message }: MessageEvent<ToWorker>) => {
         break;
       case 'remove':
         lastYear = -1;
+        lastRoads.tick = -1;
         timeline?.remove(message.branch);
         sendFrame();
         await travel();

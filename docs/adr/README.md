@@ -11,3 +11,4 @@ One page per decision that would be expensive to reverse: what was chosen, why, 
 7. [React stays out of the frame loop](0007-react-and-the-map.md)
 8. [People decide by adding up reasons](0008-deciding.md)
 9. [Time travel by running forwards again](0009-time-travel.md)
+10. [Villages are places that people keep working on](0010-settling.md)
