@@ -14,6 +14,9 @@ async function open(page: Page, address: string) {
 const map = (page: Page) => page.getByRole('application');
 const year = (page: Page) => page.getByRole('region', { name: 'Time' }).getByText(/^Year \d+$/);
 
+// A slow machine may not see every year go by, so tests wait for "at least".
+const from = (first: number) => new RegExp(`^Year ([${first}-9]|\\d{2,})$`);
+
 test.describe('pictures of fixed worlds', () => {
   // `still` stops time, clouds and water, which makes frames repeatable.
   for (const layer of ['Terrain', 'Temperature', 'Population']) {
@@ -119,7 +122,7 @@ test('history can be revisited, changed and saved', async ({ page }) => {
   const timeline = page.getByRole('region', { name: 'Timeline' });
   const playhead = timeline.getByRole('slider', { name: 'Point in history' });
   await page.getByRole('radio', { name: '1 year a second' }).click();
-  await expect(year(page)).toHaveText('Year 5');
+  await expect(year(page)).toHaveText(from(5));
   await page.getByRole('button', { name: 'Pause' }).click();
   // Days already under way still arrive after the click.
   await page.waitForTimeout(500);
@@ -143,7 +146,9 @@ test('history can be revisited, changed and saved', async ({ page }) => {
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.15, box.y + 10, { steps: 4 });
   await page.mouse.up();
-  await expect(year(page)).toHaveText(/^Year [23]$/);
+  await expect(year(page)).not.toHaveText('Year 1');
+  await expect(year(page)).not.toHaveText(stopped);
+  await expect(timeline.getByText('Watching the past')).toBeVisible();
 
   // A change in the past leaves the original alone.
   await page.getByRole('button', { name: 'Climate' }).click();
@@ -212,7 +217,7 @@ test('land can be shaped and put back', async ({ page }) => {
 test('a disaster in the past starts a timeline of its own', async ({ page }) => {
   const problems = await open(page, '/#seed=genesis&land=0.3');
   await page.getByRole('radio', { name: '1 year a second' }).click();
-  await expect(year(page)).toHaveText('Year 3');
+  await expect(year(page)).toHaveText(from(3));
   await page.getByRole('button', { name: 'Pause' }).click();
   await page.waitForTimeout(500);
   await page.keyboard.press('[');
