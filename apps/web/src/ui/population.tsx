@@ -1,6 +1,7 @@
-import { YEAR_FIELDS, type YearField } from '@genesis/protocol';
+import type { YearField } from '@genesis/protocol';
 import { House, ScrollText, UserSearch } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { CAUSES, readYears, type Year } from '../state/analytics';
 import type { Session } from '../state/session';
 import { useStore } from '../state/store';
 import css from './app.module.css';
@@ -11,19 +12,6 @@ const WIDTH = 252;
 const HEIGHT = 64;
 /** Room for the line's end marker and half its width. */
 const EDGE = 4;
-const CAUSES = [
-  'hunger',
-  'thirst',
-  'cold',
-  'injury',
-  'illness',
-  'age',
-  'plague',
-  'disaster',
-  'war',
-] as const;
-
-type Year = Record<YearField, number>;
 
 /** How everyone is doing. Shown while no place or person is selected. */
 export function PopulationPanel({ session }: { session: Session }) {
@@ -32,7 +20,7 @@ export function PopulationPanel({ session }: { session: Session }) {
   const dust = useStore((s) => s.frame?.dust ?? 0);
   const history = useStore((s) => s.history);
   const busy = useStore((s) => s.selection !== null || s.person !== null || s.realm !== null);
-  const years = useMemo(() => readYears(history), [history]);
+  const years = useMemo(() => readYears(history ?? []), [history]);
   if (busy) return null;
 
   const recent = years.slice(-10);
@@ -149,18 +137,6 @@ function Politics({ session }: { session: Session }) {
         Read the chronicle
       </button>
     </section>
-  );
-}
-
-function readYears(history: Uint32Array | null): Year[] {
-  if (!history) return [];
-  const width = YEAR_FIELDS.length;
-  return Array.from(
-    { length: history.length / width },
-    (_, i) =>
-      Object.fromEntries(
-        YEAR_FIELDS.map((field, k) => [field, history[i * width + k] ?? 0]),
-      ) as Year,
   );
 }
 

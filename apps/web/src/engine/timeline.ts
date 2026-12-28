@@ -99,11 +99,16 @@ export class Timeline {
       end: engine.tick(),
       name: null,
       changes: readLog(engine),
-      alive: readAlive(engine),
+      ...readYears(engine),
       keyframes: [origin],
     };
     for (const branch of saved?.branches ?? [first]) {
-      this.#lines.set(branch.id, { ...branch, keyframes: branch.id === 0 ? [origin] : [] });
+      this.#lines.set(branch.id, {
+        ...branch,
+        // Earlier saves did not have these.
+        years: branch.years ?? [],
+        keyframes: branch.id === 0 ? [origin] : [],
+      });
     }
     for (const { branch, tick, bytes } of saved?.keyframes ?? []) {
       if (tick > 0 || branch !== 0) this.#lines.get(branch)?.keyframes.push({ tick, bytes });
@@ -149,7 +154,7 @@ export class Timeline {
     if (now > line.end) {
       line.end = now;
       if (yearsBy(now) > line.alive.length) {
-        line.alive = readAlive(this.engine);
+        Object.assign(line, readYears(this.engine));
         this.#revision += 1;
       }
     }
@@ -221,6 +226,7 @@ export class Timeline {
       name: null,
       changes: readLog(this.engine),
       alive: parent.alive.slice(0, yearsBy(tick)),
+      years: parent.years.slice(0, yearsBy(tick) * YEAR_FIELDS.length),
       keyframes: [this.#capture()],
     };
     this.#lines.set(line.id, line);
@@ -443,8 +449,8 @@ function thin(lines: Line[], room: number): number {
   return widest;
 }
 
-function describe({ id, parent, fork, end, name, changes, alive }: Branch): Branch {
-  return { id, parent, fork, end, name, changes, alive };
+function describe({ id, parent, fork, end, name, changes, alive, years }: Branch): Branch {
+  return { id, parent, fork, end, name, changes, alive, years };
 }
 
 const isSame = (a: Change, b: Change | undefined) =>
@@ -468,9 +474,8 @@ function readLog(engine: TimeMachine): Change[] {
   });
 }
 
-function readAlive(engine: TimeMachine): number[] {
-  const history = engine.history();
-  const width = YEAR_FIELDS.length;
+function readYears(engine: TimeMachine): Pick<Branch, 'alive' | 'years'> {
+  const years = Array.from(engine.history());
   const at = YEAR_FIELDS.indexOf('alive');
-  return Array.from({ length: history.length / width }, (_, i) => history[i * width + at] ?? 0);
+  return { years, alive: years.filter((_, i) => i % YEAR_FIELDS.length === at) };
 }

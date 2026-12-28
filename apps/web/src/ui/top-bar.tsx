@@ -1,4 +1,4 @@
-import { Camera, CircleHelp, FolderOpen, Link, Plus, Save } from 'lucide-react';
+import { Camera, ChartLine, CircleHelp, FolderOpen, Link, Plus, Save } from 'lucide-react';
 import type { Session } from '../state/session';
 import { useStore } from '../state/store';
 import css from './app.module.css';
@@ -7,6 +7,11 @@ export function TopBar({ session }: { session: Session }) {
   const seed = useStore((s) => s.world?.settings.seed);
   const actions = [
     { name: 'New world', icon: Plus, run: () => useStore.setState({ dialog: 'new' }) },
+    {
+      name: 'Analytics',
+      icon: ChartLine,
+      run: () => useStore.setState({ dialog: 'analytics' }),
+    },
     { name: 'Save', icon: Save, run: () => session.save() },
     { name: 'Saved worlds', icon: FolderOpen, run: () => useStore.setState({ dialog: 'saves' }) },
     { name: 'Picture', icon: Camera, run: () => session.downloadPicture() },
