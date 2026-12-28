@@ -1,9 +1,9 @@
-import type { WorldSettings } from '@genesis/protocol';
+import type { SavedTimeline, WorldSettings } from '@genesis/protocol';
 import { type DBSchema, type IDBPDatabase, openDB } from 'idb';
 
 /**
  * A saved world. Geography is not stored: it is rebuilt from the settings, so
- * a save holds only the weather and the people.
+ * a save holds only the weather, the people and their history.
  */
 export interface Save {
   id: string;
@@ -12,6 +12,8 @@ export interface Save {
   settings: WorldSettings;
   /** Simulation state and command log, in the engine's own format. */
   snapshot: Uint8Array<ArrayBuffer>;
+  /** All branches of history. Missing in saves from before time travel. */
+  timeline?: SavedTimeline;
   camera: { x: number; y: number; scale: number };
   thumbnail: Blob | null;
 }

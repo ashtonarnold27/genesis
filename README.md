@@ -4,25 +4,34 @@
 
 ![A generated continent in early spring, with thousands of people glowing amber along its rivers and forests](docs/images/people.jpg)
 
-Genesis grows whole worlds from a few words. Plates collide and raise mountains, rivers carve them down, winds carry rain, and snow comes and goes with the seasons. Then people arrive: five small bands who gather, hunt, make friends, raise children and spread across the land. Nobody scripts what they do. You can click any of them and see why they did it.
+Genesis grows whole worlds from a few words. Plates collide and raise mountains, rivers carve them down, winds carry rain, and snow comes and goes with the seasons. Then people arrive: five small bands who gather, hunt, make friends, raise children and spread across the land. In time somebody works out how to grow food, and camps turn into villages. Nobody scripts what they do. You can click any of them and see why they did it.
 
-There is no server, no account and no paid service. The engine is written in Rust, compiled to about 92 KB of compressed WebAssembly, and runs on your own machine.
+There is no server, no account and no paid service. The engine is written in Rust, compiled to about 111 KB of compressed WebAssembly, and runs on your own machine.
 
 ## What works today
 
 - **People with minds of their own.** Everyone has needs, a character, friends, family and a memory of places. They weigh up what to do from what they know, which may be out of date or hearsay.
 - **Real explanations.** Click a person to see the options they weighed and the exact numbers that decided it.
-- **Populations that find their own level.** Bands form, split and migrate, and hunger holds numbers to what the land can feed. None of it is scripted.
+- **Farming that has to be invented.** A curious person works it out where wild food runs short, and the skill passes from hand to hand. In some worlds that takes thirty years, and in others more than a century.
+- **Villages nobody placed.** Fields, stores and homes belong to a place. Good soil and company hold people there, and worn-out soil or sickness sends them off to start somewhere new.
+- **Paths that wear into roads.** Every journey smooths the way a little, and smoother ways are chosen more often.
+- **Populations that find their own level.** Bands form, split and migrate, and hunger and sickness hold numbers down. None of it is scripted.
 - **Worlds with causes.** Deserts lie behind mountains because the air arrives dry. Every river reaches the sea.
 - **A living map.** Zoom from the whole continent to a single valley, with seasons, drifting clouds and moving water.
 - **Time.** Run history at up to a year per second, and change the climate while it runs.
-- **Map layers.** Elevation, temperature, rainfall, biomes, tectonic plates, wild food and population.
-- **Inspect any place**, and follow its water to the sea.
+- **Time travel.** Drag the timeline to any day that has passed and watch it again, exactly as it was.
+- **Branching timelines.** Change the climate in the past and a second history grows beside the first. Compare how many people live in each, or follow the same person through both.
+- **Map layers.** Elevation, temperature, rainfall, biomes, tectonic plates, wild food, farmland and population.
+- **Inspect any place.** Follow its water to the sea, or see who founded a village and how long its stores will last.
 - **Links and saves.** A link recreates a world exactly. Saves are kept in your browser.
+
+![Three timelines of one world: the original, one with less rain and one that is warmer, each with its own population curve](docs/images/timelines.jpg)
+
+![A village and its neighbours, with ripe and bare fields, homes, rivers and paths between them](docs/images/village.jpg)
 
 |                                                                                                          |                                                                                              |
 | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| ![A person's panel: who they are, the options they weighed and what spoke for each](docs/images/why.jpg) | ![The population layer, with amber camps on a dark map](docs/images/population.jpg)          |
+| ![A person's panel: who they are, the options they weighed and what spoke for each](docs/images/why.jpg) | ![The farmland layer, with villages glowing gold on a dark map](docs/images/farmland.jpg)    |
 | ![Snowy mountains with a highlighted route from a peak to the sea](docs/images/valley.jpg)               | ![The rainfall layer, with wet mountain slopes and a dry interior](docs/images/rainfall.jpg) |
 
 ## How it works
@@ -44,7 +53,7 @@ flowchart LR
 | ------------------------- | ------------------------------------------------ |
 | `crates/genesis-core`     | Random streams, noise, grids, hashing            |
 | `crates/genesis-worldgen` | Plates, erosion, climate, rivers, biomes         |
-| `crates/genesis-sim`      | Clock, weather, wild food, people, snapshots     |
+| `crates/genesis-sim`      | Clock, weather, wild food, people, villages      |
 | `crates/genesis-wasm`     | Browser bindings                                 |
 | `crates/genesis-cli`      | Worlds, fingerprints and timings from a terminal |
 | `packages/protocol`       | Messages between the page and the worker         |
@@ -79,8 +88,8 @@ Then open <http://localhost:5173>.
 ## Roadmap
 
 1. **World**: geography, rendering, time
-2. **Life**: citizens with needs, personality, memory and Utility AI _(this version)_
-3. **Settlement**: families, farming, buildings, and paths that wear into roads
+2. **Life**: citizens with needs, personality, memory and Utility AI
+3. **Settlement**: families, farming, buildings, and paths that wear into roads _(this version)_
 4. **Time**: replay, scrubbing and branching timelines
 5. **Economy**: production chains, local prices and trade
 6. **God Mode**: terrain editing, climate shifts and disasters

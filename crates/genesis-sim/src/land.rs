@@ -4,13 +4,18 @@
 //! never saved.
 
 use genesis_core::grid::NEIGHBOURS;
-use genesis_core::math::length;
+use genesis_core::math::{length, smoothstep};
 use genesis_worldgen::{Biome, World};
 
 use crate::environment::REGION_CELLS;
 
 /// Cells that a person covers in a day on easy ground: about 14 km.
 pub const CELLS_PER_DAY: f32 = 7.0;
+/// The least time that crossing into the next region can take, in days.
+pub const QUICKEST: f32 = 0.3;
+/// Ways that are kept with the region they start from. `NEIGHBOURS` begins with
+/// the four onward directions and ends with their opposites.
+pub const WAYS_ONWARD: usize = 4;
 /// Discharge, in m³/s, that makes a river worth camping beside.
 const RIVER: f32 = 9.0;
 /// Regions with less land than this have nowhere to live.
@@ -53,6 +58,8 @@ pub struct Region {
     pub game: f32,
     /// The most fish that can live here.
     pub fish: f32,
+    /// How well crops do here, from 0 to 1.
+    pub fertility: f32,
     /// Days of walking to each neighbour, in the order of `NEIGHBOURS`. Zero
     /// where water is in the way.
     pub walk: [f32; 8],
@@ -102,11 +109,24 @@ impl Land {
         })
     }
 
+    /// The region and direction under which the way between two neighbours is
+    /// kept. Both directions share it.
+    pub fn way_between(&self, a: usize, b: usize) -> Option<(usize, usize)> {
+        let onward = |from: usize, to: usize| {
+            (0..WAYS_ONWARD).find(|&k| self.neighbour(from, k) == Some(to)).map(|k| (from, k))
+        };
+        onward(a, b).or_else(|| onward(b, a))
+    }
+
     /// Distance in regions, as the crow flies.
     pub fn distance(&self, a: usize, b: usize) -> f32 {
-        let dx = (a % self.width) as f32 - (b % self.width) as f32;
-        let dy = (a / self.width) as f32 - (b / self.width) as f32;
-        length(dx, dy)
+        let ([ax, ay], [bx, by]) = (self.spot(a), self.spot(b));
+        length(ax - bx, ay - by)
+    }
+
+    /// Column and row of a region.
+    pub fn spot(&self, region: usize) -> [f32; 2] {
+        [(region % self.width) as f32, (region / self.width) as f32]
     }
 
     pub fn is_dry(&self, x: f32, y: f32) -> bool {
@@ -158,7 +178,7 @@ impl Land {
         if wet > 2 {
             return 0.0;
         }
-        (length(dx, dy) / CELLS_PER_DAY * (1.0 + climb / 1400.0)).max(0.3)
+        (length(dx, dy) / CELLS_PER_DAY * (1.0 + climb / 1400.0)).max(QUICKEST)
     }
 }
 
@@ -205,6 +225,13 @@ fn survey(world: &World, rx: usize, ry: usize) -> Region {
     region.plants *= share;
     region.game *= share;
     region.wood *= share;
+    // Silt and river water make up for a dry climate.
+    let river = if region.fresh_water { 0.35 } else { 0.0 };
+    region.fertility = if region.land > 0.0 {
+        (smoothstep(0.8, 9.0, region.plants / region.land) * 0.8 + river).min(1.0)
+    } else {
+        0.0
+    };
     region.fish = if region.land > 0.0 { (shore * share * 5.0).min(1.0) * 1400.0 } else { 0.0 };
     region
 }

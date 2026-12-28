@@ -4,7 +4,15 @@
  */
 
 export type LayerId =
-  'terrain' | 'elevation' | 'temperature' | 'rainfall' | 'biomes' | 'plates' | 'food' | 'people';
+  | 'terrain'
+  | 'elevation'
+  | 'temperature'
+  | 'rainfall'
+  | 'biomes'
+  | 'plates'
+  | 'food'
+  | 'fields'
+  | 'people';
 
 export type Rgb = readonly [number, number, number];
 
@@ -80,6 +88,18 @@ export const LAYERS: readonly Layer[] = [
     name: 'Wild food',
     unit: '%',
     ramp: ramp([0, '#3b2f2f'], [20, '#6d5a45'], [45, '#8f8f57'], [70, '#7fb069'], [100, '#cdeeb0']),
+  },
+  {
+    id: 'fields',
+    name: 'Farmland',
+    unit: 'plots per region',
+    ramp: ramp(
+      [0, '#22272b'],
+      [60, '#4d4a2e'],
+      [300, '#8d7a35'],
+      [800, '#cfae4f'],
+      [1500, '#fbe9a6'],
+    ),
   },
   {
     id: 'people',

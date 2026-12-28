@@ -11,6 +11,7 @@ import { MapCorner } from './map-corner';
 import { PersonPanel } from './person';
 import { PopulationPanel } from './population';
 import { TimeBar } from './time-bar';
+import { TimelinePanel } from './timeline';
 import { TopBar } from './top-bar';
 
 const STAGE_TEXT: Record<Stage, string> = {
@@ -55,6 +56,7 @@ export function App({ session }: { session: Session }) {
             <TimeBar session={session} />
             <MapCorner session={session} />
           </div>
+          <TimelinePanel session={session} />
         </div>
       )}
       {building && !failure && <Building />}
@@ -120,6 +122,9 @@ function useShortcuts(session: Session): void {
       if (event.key === ' ' && !target.closest('button')) session.setPlaying(!playing);
       else if (event.key === 'Escape') void session.select(null);
       else if (event.key === 'm') session.meetSomeone();
+      else if (event.key === 't') session.toggleTimeline();
+      else if (event.key === '[') session.stepYears(-1);
+      else if (event.key === ']') session.stepYears(1);
       else if (event.key === 'n') useStore.setState({ dialog: 'new' });
       else if (event.key === '?') useStore.setState({ dialog: 'help' });
       else if (layer) session.setLayer(layer.id);

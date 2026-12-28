@@ -1,11 +1,20 @@
-import { ACTIVITIES, type Frame, type WorldSettings } from '@genesis/protocol';
+import {
+  ACTIVITIES,
+  DAYS_PER_YEAR,
+  type Frame,
+  REGION_CELLS,
+  SITE_FIELDS,
+  type WorldData,
+  type WorldSettings,
+} from '@genesis/protocol';
 import { type LayerId, WorldView } from '@genesis/renderer';
 import { EngineClient } from '../engine/client';
 import { type Save, SaveStore } from '../saves/store';
 import { positionOf } from '../ui/person';
 import { isJourney } from '../ui/words';
 import { toLink } from './link';
-import { type Cell, notify, SPEEDS, useStore } from './store';
+import { type Cell, type Moment, notify, SPEEDS, useStore } from './store';
+import { endOf, playhead, sharedUntil } from './timeline';
 
 const set = useStore.setState;
 const get = useStore.getState;
@@ -23,6 +32,11 @@ export class Session {
   #still: boolean;
   /** Kept so that a death can be told by name. */
   #watchedName: string | null = null;
+  /** The last day on which they may have been born. */
+  #watchedBorn = 0;
+  /** The next place to scrub to. At most one request goes out per picture. */
+  #scrubFrame: number | null = null;
+  #lastSeek = 0;
   #reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   constructor(options: { still: boolean }) {
@@ -32,7 +46,7 @@ export class Session {
         const { building } = get();
         if (building) set({ building: { ...building, stage, fraction } });
       },
-      onWorld: (world, frame, snapshotRejected) => {
+      onWorld: (world, frame, branches, snapshotRejected) => {
         set({
           world,
           frame,
@@ -42,6 +56,9 @@ export class Session {
           person: null,
           following: false,
           history: frame.history,
+          branches,
+          scrub: null,
+          bound: null,
         });
         this.#view?.setWorld(world, frame);
         if (this.#pendingCamera) {
@@ -55,10 +72,13 @@ export class Session {
         }
       },
       onFrame: (frame) => {
+        const previous = get().frame;
+        if (frame.seek === this.#lastSeek) set({ bound: null });
         set(frame.history ? { frame, history: frame.history } : { frame });
         this.#view?.setFrame(frame);
-        this.#attend(frame);
+        this.#attend(frame, previous);
       },
+      onBranches: (branches) => set({ branches }),
       onFailure: (failure) => set({ failure, building: null }),
     });
   }
@@ -109,7 +129,7 @@ export class Session {
     set({ building: { stage: 'plates', fraction: 0, settings }, failure: null, dialog: null });
     history.replaceState(null, '', `#${toLink(settings)}`);
     this.#engine.setSpeed(0);
-    this.#engine.generate(settings, from?.snapshot ?? null);
+    this.#engine.generate(settings, from?.snapshot ?? null, from?.timeline ?? null);
   }
 
   setLayer(layer: LayerId): void {
@@ -133,8 +153,79 @@ export class Session {
   }
 
   #applySpeed(): void {
-    const { playing, speed } = get();
-    this.#engine.setSpeed(playing && !this.#still ? (SPEEDS[speed]?.days ?? 0) : 0);
+    const { playing, speed, scrub } = get();
+    const running = playing && !scrub && !this.#still;
+    this.#engine.setSpeed(running ? (SPEEDS[speed]?.days ?? 0) : 0);
+  }
+
+  toggleTimeline(): void {
+    set({ timelineOpen: !get().timelineOpen });
+  }
+
+  /** Travels to a day of a branch. */
+  goTo({ branch, tick }: Moment): void {
+    const { branches, frame } = get();
+    const line = branches.find(({ id }) => id === branch);
+    if (!line) return;
+    set({ bound: { branch, tick: Math.min(tick, endOf(line, frame)) } });
+    this.#lastSeek = this.#engine.seek(branch, tick);
+  }
+
+  /** Moves the playhead by whole years, from where it is or is heading. */
+  stepYears(years: number): void {
+    const from = playhead(get());
+    if (!from) return;
+    this.goTo({ ...from, tick: Math.max(0, from.tick + years * DAYS_PER_YEAR) });
+  }
+
+  /** Goes to the latest day of the branch being watched. */
+  goToLatest(): void {
+    const from = playhead(get());
+    // The page may not have heard of the newest days. The worker stops at the end.
+    if (from) this.goTo({ ...from, tick: Number.MAX_SAFE_INTEGER });
+  }
+
+  /** Plays the whole of history again. */
+  replay(): void {
+    const from = playhead(get());
+    if (!from) return;
+    this.goTo({ ...from, tick: 0 });
+    this.setPlaying(true);
+  }
+
+  /** Holds the playhead at a moment. Time stops until `endScrub`. */
+  scrub(moment: Moment): void {
+    const starting = get().scrub === null;
+    set({ scrub: moment });
+    if (starting) this.#applySpeed();
+    this.#scrubFrame ??= requestAnimationFrame(() => {
+      this.#scrubFrame = null;
+      const { scrub } = get();
+      if (scrub) this.goTo(scrub);
+    });
+  }
+
+  endScrub(): void {
+    const { scrub } = get();
+    if (!scrub) return;
+    if (this.#scrubFrame !== null) cancelAnimationFrame(this.#scrubFrame);
+    this.#scrubFrame = null;
+    this.goTo(scrub);
+    set({ scrub: null });
+    this.#applySpeed();
+  }
+
+  fork(): void {
+    this.#engine.fork();
+    notify('A new timeline starts here. The one you left is kept.');
+  }
+
+  renameBranch(branch: number, name: string): void {
+    this.#engine.rename(branch, name.trim() || null);
+  }
+
+  removeBranch(branch: number): void {
+    this.#engine.remove(branch);
   }
 
   setClimate(warmth: number, rainfall: number): void {
@@ -148,10 +239,12 @@ export class Session {
     const { world } = get();
     if (!cell || !world) {
       set({ selection: null });
+      this.#engine.watchPlace(null);
       this.#view?.mark(null);
       return;
     }
     set({ selection: { ...cell, route: null } });
+    this.#engine.watchPlace(regionAt(world, cell));
     this.#view?.mark(cell);
     const index = cell.y * world.width + cell.x;
     if (world.biome[index] === 0) return;
@@ -205,12 +298,40 @@ export class Session {
     if (id !== undefined) this.selectPerson(id, true);
   }
 
+  /** Goes to the settlement where most people live. */
+  visitLargest(): void {
+    const { frame, world } = get();
+    if (!frame || !world) return;
+    let best: { spot: Cell; people: number } | null = null;
+    for (let i = 0; i < frame.sites.length; i += SITE_FIELDS) {
+      const [, x = 0, y = 0, people = 0] = frame.sites.subarray(i, i + 4);
+      const named = frame.sites[i + SITE_FIELDS - 1] === 1;
+      if (named && people > (best?.people ?? 0)) {
+        best = { spot: { x: Math.floor(x), y: Math.floor(y) }, people };
+      }
+    }
+    if (!best) return;
+    this.#view?.camera?.moveTo(best.spot.x, best.spot.y, 26);
+    void this.select(best.spot);
+  }
+
   /** Keeps the map's marks in step with the person being looked at. */
-  #attend({ citizen, people }: Frame): void {
-    const { person, following } = get();
+  #attend(frame: Frame, previous: Frame | null): void {
+    const { citizen, people, tick, branch } = frame;
+    const { person, following, branches } = get();
     if (person === null) return;
+    if (previous && previous.branch !== branch) {
+      // Ids are given out in order of birth, so after a split the same id can
+      // belong to somebody else. Only those born before it live in both.
+      if (this.#watchedBorn >= sharedUntil(branches, previous.branch, branch)) {
+        if (this.#watchedName) notify(`${this.#watchedName} was never born in this timeline.`);
+        this.selectPerson(null);
+        return;
+      }
+    }
     if (citizen?.who.id === person) {
       this.#watchedName = citizen.who.name;
+      this.#watchedBorn = tick - citizen.age * DAYS_PER_YEAR;
       this.#view?.markPerson({
         person,
         goal: isJourney(citizen.activity) ? citizen.goal : null,
@@ -218,7 +339,14 @@ export class Session {
       });
       this.#view?.follow(following);
     } else if (positionOf(people, person) === null) {
-      if (this.#watchedName) notify(`${this.#watchedName} has died.`);
+      const travelled = previous?.branch !== branch || previous.tick > tick || get().scrub !== null;
+      if (this.#watchedName) {
+        notify(
+          travelled
+            ? `${this.#watchedName} is not alive at this time.`
+            : `${this.#watchedName} has died.`,
+        );
+      }
       this.selectPerson(null);
     }
   }
@@ -240,14 +368,15 @@ export class Session {
     const camera = this.#view?.camera;
     if (!world || !frame || !camera) return;
     try {
-      const snapshot = await this.#engine.snapshot();
+      const { bytes, timeline } = await this.#engine.snapshot();
       const picture = await this.#view?.capture();
       await this.saves.put({
         id: crypto.randomUUID(),
         savedAt: Date.now(),
-        tick: frame.tick,
+        tick: get().frame?.tick ?? frame.tick,
         settings: world.settings,
-        snapshot,
+        snapshot: bytes,
+        timeline,
         camera: { x: camera.x, y: camera.y, scale: camera.scale },
         thumbnail: picture ? await shrink(picture, 480) : null,
       });
@@ -276,6 +405,14 @@ export class Session {
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
   }
+}
+
+/** The region that a cell lies in, numbered as the engine does. */
+function regionAt(world: WorldData, { x, y }: Cell): number {
+  return (
+    Math.floor(y / REGION_CELLS) * Math.ceil(world.width / REGION_CELLS) +
+    Math.floor(x / REGION_CELLS)
+  );
 }
 
 async function shrink(picture: Blob, width: number): Promise<Blob> {

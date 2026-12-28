@@ -1,8 +1,9 @@
 import { dateFromTick, seasonName } from '@genesis/protocol';
-import { Pause, Play, SunSnow } from 'lucide-react';
+import { History, Pause, Play, SunSnow } from 'lucide-react';
 import { type CSSProperties, useState } from 'react';
 import type { Session } from '../state/session';
 import { SPEEDS, useStore } from '../state/store';
+import { isPast } from '../state/timeline';
 import css from './app.module.css';
 import { percent, Slider, signedDegrees } from './slider';
 
@@ -12,6 +13,7 @@ export function TimeBar({ session }: { session: Session }) {
   const tick = useStore((s) => s.frame?.tick ?? 0);
   const playing = useStore((s) => s.playing);
   const speed = useStore((s) => s.speed);
+  const timelineOpen = useStore((s) => s.timelineOpen);
   const [climateOpen, setClimateOpen] = useState(false);
   const date = dateFromTick(tick);
 
@@ -52,6 +54,16 @@ export function TimeBar({ session }: { session: Session }) {
         <SunSnow aria-hidden />
         <span>Climate</span>
       </button>
+      <button
+        type="button"
+        className={`${css.button} ${css.climateButton}`}
+        aria-label="Timeline"
+        aria-expanded={timelineOpen}
+        onClick={() => session.toggleTimeline()}
+      >
+        <History aria-hidden />
+        <span>Timeline</span>
+      </button>
       <div className={css.year} aria-hidden>
         {MONTHS.map((month) => {
           const done = month < date.month ? 1 : month === date.month ? date.day / 30 : 0;
@@ -69,10 +81,15 @@ export function TimeBar({ session }: { session: Session }) {
 function ClimatePanel({ session }: { session: Session }) {
   const warmth = useStore((s) => s.frame?.warmth ?? 0);
   const rainfall = useStore((s) => s.frame?.rainfall ?? 1);
+  const past = useStore(isPast);
   return (
     <div className={`${css.panel} ${css.climate}`}>
       <h2>Change the climate</h2>
-      <p className={css.hint}>Snow, soil and plants respond as the seasons pass.</p>
+      <p className={css.hint}>
+        {past
+          ? 'This is the past. A change here starts a new timeline and keeps this one.'
+          : 'Snow, soil and plants respond as the seasons pass.'}
+      </p>
       <Slider
         label="Temperature"
         value={warmth}

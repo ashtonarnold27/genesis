@@ -1,0 +1,227 @@
+.timeline {
+  --labels: 218px;
+  grid-column: 1 / -1;
+  padding: 6px 10px 8px 6px;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-left: 10px;
+}
+
+.when {
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.when strong {
+  font-weight: 600;
+  margin-right: 6px;
+}
+
+.when span {
+  color: var(--quiet);
+}
+
+.tools {
+  display: flex;
+  gap: 2px;
+}
+
+.tools button {
+  min-height: 32px;
+  padding: 0 9px;
+}
+
+.lanes {
+  display: grid;
+  grid-template-columns: var(--labels) minmax(0, 1fr);
+  gap: 14px;
+  /* Room for the handle at either end. */
+  padding-right: 8px;
+  /* Four and a half lanes, so that it shows when there are more. */
+  max-height: min(171px, 26dvh);
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--raised-strong) transparent;
+}
+
+.labels li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 38px;
+  padding: 2px 0;
+}
+
+.pick {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--quiet);
+  transition: background var(--quick);
+}
+
+.pick:hover {
+  color: var(--ink);
+}
+
+.pick[aria-pressed="true"] {
+  background: var(--raised-strong);
+  color: var(--ink);
+}
+
+.pick span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pick output {
+  font-variant-numeric: tabular-nums;
+}
+
+.small {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 100%;
+  padding: 0;
+  border-radius: 8px;
+  color: var(--quiet);
+}
+
+.small:hover {
+  color: var(--ink);
+  background: var(--raised-strong);
+}
+
+.small svg {
+  width: 14px;
+  height: 14px;
+}
+
+.rename {
+  width: 100%;
+  height: 100%;
+  padding: 0 9px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.track {
+  position: relative;
+  cursor: ew-resize;
+  touch-action: none;
+  border-radius: 6px;
+}
+
+.track svg {
+  display: block;
+  overflow: visible;
+}
+
+.fill {
+  fill: rgb(240 179 90 / 0.2);
+}
+
+.line {
+  fill: none;
+  stroke: var(--amber);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.unseen {
+  opacity: 0.38;
+}
+
+.ground {
+  stroke: rgb(255 255 255 / 0.16);
+}
+
+.stem {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.4);
+  stroke-dasharray: 2 3;
+}
+
+.change {
+  fill: var(--ink);
+}
+
+.hover {
+  stroke: rgb(255 255 255 / 0.25);
+}
+
+.playhead {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+.handle {
+  fill: var(--ink);
+  stroke: var(--abyss);
+  stroke-width: 2;
+}
+
+.axis {
+  position: relative;
+  height: 16px;
+  margin: 4px 8px 0 calc(var(--labels) + 14px);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--quiet);
+}
+
+.axis span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+@media (max-width: 860px) {
+  .timeline {
+    --labels: 124px;
+  }
+
+  .tools button {
+    min-width: 36px;
+  }
+
+  .tools button span,
+  .when span {
+    display: none;
+  }
+}
+
+@media (max-width: 620px) {
+  .timeline {
+    --labels: 96px;
+    grid-row: 5;
+  }
+
+  .pick output {
+    display: none;
+  }
+
+  .small {
+    width: 22px;
+  }
+
+  .small:not(:last-child) {
+    display: none;
+  }
+}
