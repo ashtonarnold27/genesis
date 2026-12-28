@@ -57,6 +57,23 @@ proptest! {
     }
 
     #[test]
+    fn going_back_and_forth_does_not_change_history(
+        first in 1_u64..400, second in 1_u64..400, warmth in -9.0_f32..9.0,
+    ) {
+        let origin = Simulation::new(&WORLD);
+        let mut simulation = origin.clone();
+        simulation.apply(climate(warmth, 0.8));
+        simulation.advance(first);
+        let (middle, hash) = (simulation.snapshot(), simulation.hash());
+        simulation.advance(second);
+        let end = simulation.hash();
+        let mut again = Simulation::restore_from(&origin, &middle).unwrap();
+        prop_assert_eq!(again.hash(), hash);
+        again.advance(second);
+        prop_assert_eq!(again.hash(), end);
+    }
+
+    #[test]
     fn damaged_snapshots_are_refused(cut in 0_usize..400, flip in any::<prop::sample::Index>()) {
         let bytes = Simulation::new(&WORLD).snapshot();
         prop_assert_eq!(
