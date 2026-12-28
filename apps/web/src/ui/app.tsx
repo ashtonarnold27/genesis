@@ -8,6 +8,8 @@ import { HelpDialog, NewWorldDialog, SavesDialog } from './dialogs';
 import { Inspector } from './inspector';
 import { LayerPanel } from './layer-panel';
 import { MapCorner } from './map-corner';
+import { PersonPanel } from './person';
+import { PopulationPanel } from './population';
 import { TimeBar } from './time-bar';
 import { TopBar } from './top-bar';
 
@@ -47,6 +49,8 @@ export function App({ session }: { session: Session }) {
           <TopBar session={session} />
           <LayerPanel session={session} />
           <Inspector session={session} />
+          <PersonPanel session={session} />
+          <PopulationPanel session={session} />
           <div className={css.bottom}>
             <TimeBar session={session} />
             <MapCorner session={session} />
@@ -115,6 +119,7 @@ function useShortcuts(session: Session): void {
       const layer = LAYERS[Number(event.key) - 1];
       if (event.key === ' ' && !target.closest('button')) session.setPlaying(!playing);
       else if (event.key === 'Escape') void session.select(null);
+      else if (event.key === 'm') session.meetSomeone();
       else if (event.key === 'n') useStore.setState({ dialog: 'new' });
       else if (event.key === '?') useStore.setState({ dialog: 'help' });
       else if (layer) session.setLayer(layer.id);

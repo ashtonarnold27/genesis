@@ -1,0 +1,155 @@
+import {
+  ACTIVITIES,
+  CELL_KM,
+  type Citizen,
+  DAYS_PER_YEAR,
+  dateFromTick,
+  type Option,
+  REASONS,
+  type Spot,
+  seasonName,
+} from '@genesis/protocol';
+
+/** Turns the engine's numbers about a person into plain sentences. */
+
+const kilometres = (from: Spot, to: Spot) =>
+  Math.max(1, Math.round((Math.hypot(to[0] - from[0], to[1] - from[1]) * CELL_KM) / 5) * 5);
+
+/** Names an option, such as "Walk 40 km to a place Neva told them about". */
+export function optionName(option: Option, citizen: Citizen, at: Spot): string {
+  // Once they have arrived, the distance no longer means anything.
+  const arrived = Math.hypot(option.goal[0] - at[0], option.goal[1] - at[1]) < 5;
+  const far = arrived ? '' : ` ${kilometres(at, option.goal)} km`;
+  switch (ACTIVITIES[option.activity]) {
+    case 'forage':
+      return 'Gather wild plants';
+    case 'hunt':
+      return 'Hunt';
+    case 'fish':
+      return 'Fish';
+    case 'keep warm':
+      return 'Keep a fire going';
+    case 'talk':
+      return 'Spend time with others';
+    case 'explore':
+      return arrived ? 'Explore this land' : `Explore new land${far} away`;
+    case 'travel': {
+      const place = placeAt(citizen, option.goal);
+      if (place?.toldBy) return `Walk${far} to a place ${place.toldBy.name} told them about`;
+      if (place) return `Walk${far} to a place they remember`;
+      return arrived ? 'Join someone here' : `Follow someone${far} away`;
+    }
+    default:
+      return 'Rest';
+  }
+}
+
+/** What they are doing right now, for the top of the panel. */
+export function doing(citizen: Citizen): string {
+  switch (ACTIVITIES[citizen.activity]) {
+    case 'forage':
+      return 'Gathering wild plants';
+    case 'hunt':
+      return 'Out hunting';
+    case 'fish':
+      return 'Fishing';
+    case 'keep warm':
+      return 'Tending a fire';
+    case 'talk':
+      return 'Spending time with others';
+    case 'travel':
+      return 'On a journey';
+    case 'explore':
+      return 'Exploring';
+    case 'follow':
+      return citizen.carer ? `Staying close to ${citizen.carer.name}` : 'On their own';
+    default: {
+      const last = citizen.options[0];
+      return last && isJourney(last.activity) ? 'Resting after a journey' : 'Resting';
+    }
+  }
+}
+
+export const isJourney = (activity: number) =>
+  ACTIVITIES[activity] === 'travel' || ACTIVITIES[activity] === 'explore';
+
+export const scoreOf = (option: Option) => option.weights.reduce((sum, weight) => sum + weight, 0);
+
+export interface Consideration {
+  name: string;
+  weight: number;
+}
+
+/** What spoke for and against an option, strongest first. */
+export function considerations(option: Option): Consideration[] {
+  return option.weights
+    .map((weight, i) => ({ name: REASONS[i] ?? '', weight }))
+    .filter(({ weight }) => Math.abs(weight) >= 0.005)
+    .sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight));
+}
+
+/** Pairs of words for the low and high end of each trait. */
+const TRAITS = [
+  ['set in their ways', 'curious'],
+  ['a loner', 'sociable'],
+  ['cautious', 'bold'],
+  ['tight-fisted', 'generous'],
+  ['easy-going', 'hard-working'],
+] as const;
+
+/** The two or three things that stand out most about someone. */
+export function character(traits: number[]): string {
+  const words = traits
+    .map((value, i) => ({
+      strength: Math.abs(value - 0.5),
+      word: TRAITS[i]?.[value < 0.5 ? 0 : 1] ?? '',
+    }))
+    .filter(({ strength }) => strength > 0.12)
+    .sort((a, b) => b.strength - a.strength)
+    .slice(0, 3)
+    .map(({ word }) => word);
+  if (words.length === 0) return 'Even-tempered';
+  const last = words.pop() ?? '';
+  const text = words.length ? `${words.join(', ')} and ${last}` : last;
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Order matches `Moment` in the engine. */
+export function momentText(moment: number, other: string | null): string {
+  const them = other ?? 'someone';
+  return (
+    [
+      '',
+      `Born to ${them}`,
+      'Came of age',
+      `Became a couple with ${them}`,
+      `Had a child, ${them}`,
+      `Lost ${them}`,
+      'Nearly starved',
+      `Was fed by ${them} when hungry`,
+      'Found new land',
+      'Was hurt while hunting',
+      'Nearly froze',
+      'Nearly died of thirst',
+    ][moment] ?? ''
+  );
+}
+
+/** A date such as "Year 12, midsummer", or an age for days before year 1. */
+export function dayText(day: number): string {
+  if (day < 0) return 'Before year 1';
+  const { year, month } = dateFromTick(day);
+  return `Year ${year}, ${seasonName(month).toLowerCase()}`;
+}
+
+export function agoText(days: number): string {
+  if (days <= 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 60) return `${days} days ago`;
+  if (days < DAYS_PER_YEAR * 1.5) return `${Math.round(days / 30)} months ago`;
+  return `${Math.round(days / DAYS_PER_YEAR)} years ago`;
+}
+
+function placeAt(citizen: Citizen, spot: Spot) {
+  return citizen.places.find((place) => place.spot[0] === spot[0] && place.spot[1] === spot[1]);
+}

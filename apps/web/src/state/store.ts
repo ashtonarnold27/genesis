@@ -29,6 +29,12 @@ interface State {
   layer: LayerId;
   clouds: boolean;
   selection: Selection | null;
+  /** Id of the person being looked at. */
+  person: number | null;
+  /** Whether the map keeps that person in view. */
+  following: boolean;
+  /** Every completed year. See `YEAR_FIELDS`. */
+  history: Uint32Array | null;
   playing: boolean;
   speed: number;
   dialog: Dialog;
@@ -49,6 +55,9 @@ export const useStore = create<State>()(() => ({
   layer: 'terrain',
   clouds: true,
   selection: null,
+  person: null,
+  following: false,
+  history: null,
   playing: true,
   speed: 1,
   dialog: null,

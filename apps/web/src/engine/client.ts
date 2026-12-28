@@ -39,6 +39,10 @@ export class EngineClient {
     this.#send({ type: 'speed', daysPerSecond });
   }
 
+  watch(id: number | null): void {
+    this.#send({ type: 'watch', id });
+  }
+
   setClimate(warmth: number, rainfall: number): void {
     this.#send({ type: 'climate', warmth, rainfall });
   }

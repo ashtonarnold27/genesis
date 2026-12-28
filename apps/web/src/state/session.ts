@@ -1,7 +1,9 @@
-import type { WorldSettings } from '@genesis/protocol';
+import { ACTIVITIES, type Frame, type WorldSettings } from '@genesis/protocol';
 import { type LayerId, WorldView } from '@genesis/renderer';
 import { EngineClient } from '../engine/client';
 import { type Save, SaveStore } from '../saves/store';
+import { positionOf } from '../ui/person';
+import { isJourney } from '../ui/words';
 import { toLink } from './link';
 import { type Cell, notify, SPEEDS, useStore } from './store';
 
@@ -19,6 +21,8 @@ export class Session {
   #host: HTMLElement | null = null;
   #pendingCamera: Save['camera'] | null = null;
   #still: boolean;
+  /** Kept so that a death can be told by name. */
+  #watchedName: string | null = null;
   #reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   constructor(options: { still: boolean }) {
@@ -29,7 +33,16 @@ export class Session {
         if (building) set({ building: { ...building, stage, fraction } });
       },
       onWorld: (world, frame, snapshotRejected) => {
-        set({ world, frame, building: null, failure: null, selection: null });
+        set({
+          world,
+          frame,
+          building: null,
+          failure: null,
+          selection: null,
+          person: null,
+          following: false,
+          history: frame.history,
+        });
         this.#view?.setWorld(world, frame);
         if (this.#pendingCamera) {
           const { x, y, scale } = this.#pendingCamera;
@@ -42,8 +55,9 @@ export class Session {
         }
       },
       onFrame: (frame) => {
-        set({ frame });
+        set(frame.history ? { frame, history: frame.history } : { frame });
         this.#view?.setFrame(frame);
+        this.#attend(frame);
       },
       onFailure: (failure) => set({ failure, building: null }),
     });
@@ -55,6 +69,8 @@ export class Session {
     let current = true;
     const events = {
       onPick: (cell: Cell | null) => void this.select(cell),
+      onPerson: (id: number) => this.selectPerson(id),
+      onPan: () => this.setFollowing(false),
       onCamera: (camera: { scale: number }) => {
         if (Math.abs(get().scale - camera.scale) > camera.scale * 0.01)
           set({ scale: camera.scale });
@@ -128,6 +144,7 @@ export class Session {
   }
 
   async select(cell: Cell | null): Promise<void> {
+    this.selectPerson(null);
     const { world } = get();
     if (!cell || !world) {
       set({ selection: null });
@@ -144,6 +161,66 @@ export class Session {
     if (selection?.x !== cell.x || selection.y !== cell.y || get().world !== world) return;
     set({ selection: { ...cell, route } });
     this.#view?.mark(cell, route);
+  }
+
+  /** Looks at a person. With `visit`, the map goes to them too. */
+  selectPerson(id: number | null, visit = false): void {
+    if (id === get().person) {
+      if (id === null) return;
+    } else {
+      this.#watchedName = null;
+      this.#engine.watch(id);
+    }
+    if (id === null) {
+      set({ person: null, following: false });
+      this.#view?.markPerson(null);
+      return;
+    }
+    set({ person: id, selection: null });
+    this.#view?.mark(null);
+    this.#view?.markPerson({ person: id, goal: null, places: [] });
+    if (visit) {
+      this.#view?.visit(id);
+      this.setFollowing(true);
+    } else {
+      this.#view?.follow(get().following);
+    }
+  }
+
+  setFollowing(following: boolean): void {
+    set({ following });
+    this.#view?.follow(following);
+  }
+
+  /** Picks a grown-up at random and goes to see them. */
+  meetSomeone(): void {
+    const people = get().frame?.people;
+    if (!people) return;
+    const follower = ACTIVITIES.indexOf('follow');
+    const grown: number[] = [];
+    for (let i = 0; i < people.length; i += 4) {
+      if (people[i + 3] !== follower) grown.push(people[i] ?? 0);
+    }
+    const id = grown[Math.floor(Math.random() * grown.length)];
+    if (id !== undefined) this.selectPerson(id, true);
+  }
+
+  /** Keeps the map's marks in step with the person being looked at. */
+  #attend({ citizen, people }: Frame): void {
+    const { person, following } = get();
+    if (person === null) return;
+    if (citizen?.who.id === person) {
+      this.#watchedName = citizen.who.name;
+      this.#view?.markPerson({
+        person,
+        goal: isJourney(citizen.activity) ? citizen.goal : null,
+        places: citizen.places.map((place) => place.spot),
+      });
+      this.#view?.follow(following);
+    } else if (positionOf(people, person) === null) {
+      if (this.#watchedName) notify(`${this.#watchedName} has died.`);
+      this.selectPerson(null);
+    }
   }
 
   zoom(factor: number): void {

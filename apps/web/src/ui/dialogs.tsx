@@ -1,4 +1,5 @@
 import { dateFromTick, type WorldSettings } from '@genesis/protocol';
+import { LAYERS } from '@genesis/renderer';
 import { Dices, Trash2, X } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Save } from '../saves/store';
@@ -180,7 +181,8 @@ const KEYS: [string, string][] = [
   ['Show the whole map', '0'],
   ['Inspect a place', 'Click, or Enter for the centre'],
   ['Pause or play', 'Space'],
-  ['Switch layer', '1 to 6'],
+  ['Switch layer', `1 to ${LAYERS.length}`],
+  ['Meet someone', 'M'],
   ['New world', 'N'],
 ];
 

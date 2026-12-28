@@ -2,6 +2,8 @@
 import init, { type Engine, WorldBuilder } from '@genesis/engine';
 import wasmUrl from '@genesis/engine/wasm?url';
 import {
+  type Citizen,
+  dateFromTick,
   type Frame,
   type FromWorker,
   STAGES,
@@ -16,6 +18,9 @@ const FRAME_MS = 80;
 const ready = init({ module_or_path: wasmUrl });
 const pacer = new Pacer();
 let engine: Engine | null = null;
+/** The person whose details go along with each frame. */
+let watched: number | null = null;
+let lastYear = -1;
 /** Raised by each request, so an overtaken generation can stop early. */
 let generation = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -28,11 +33,19 @@ function send(message: FromWorker, transfer: ArrayBuffer[] = []): void {
 }
 
 function frameOf(from: Engine): Frame {
+  const year = dateFromTick(from.tick()).year;
+  const history = year === lastYear ? null : (own(from.history()) as Uint32Array<ArrayBuffer>);
+  lastYear = year;
+  const citizen = watched === null ? undefined : from.citizen(watched);
   return {
     tick: from.tick(),
     regionsWide: from.regionsWide(),
     regionsHigh: from.regionsHigh(),
     weather: own(from.weather()) as Uint8Array<ArrayBuffer>,
+    life: own(from.life()) as Uint8Array<ArrayBuffer>,
+    people: own(from.people()) as Float32Array<ArrayBuffer>,
+    history,
+    citizen: citizen ? (JSON.parse(citizen) as Citizen) : null,
     warmth: from.climateWarmth(),
     rainfall: from.climateRainfall(),
   };
@@ -41,7 +54,12 @@ function frameOf(from: Engine): Frame {
 function sendFrame(): void {
   if (!engine) return;
   const frame = frameOf(engine);
-  send({ type: 'frame', frame }, [frame.weather.buffer]);
+  send({ type: 'frame', frame }, buffersOf(frame));
+}
+
+function buffersOf(frame: Frame): ArrayBuffer[] {
+  const { weather, life, people, history } = frame;
+  return [weather, life, people, history].flatMap((array) => (array ? [array.buffer] : []));
 }
 
 /** Lets waiting messages in. A macrotask is needed: promises would not do. */
@@ -91,6 +109,8 @@ async function generate(message: Extract<ToWorker, { type: 'generate' }>): Promi
     }
   }
 
+  watched = null;
+  lastYear = -1;
   const world = {
     settings,
     width: next.width(),
@@ -111,7 +131,7 @@ async function generate(message: Extract<ToWorker, { type: 'generate' }>): Promi
   const buffers = Object.values(world).flatMap((value) =>
     ArrayBuffer.isView(value) ? [value.buffer as ArrayBuffer] : [],
   );
-  send({ type: 'world', world, frame, snapshotRejected }, [...buffers, frame.weather.buffer]);
+  send({ type: 'world', world, frame, snapshotRejected }, [...buffers, ...buffersOf(frame)]);
 
   pacer.reset();
   timer = setInterval(() => {
@@ -127,6 +147,11 @@ self.onmessage = async ({ data: message }: MessageEvent<ToWorker>) => {
         break;
       case 'speed':
         pacer.daysPerSecond = message.daysPerSecond;
+        break;
+      case 'watch':
+        watched = message.id;
+        // Time may be paused, and then no frame would come by itself.
+        sendFrame();
         break;
       case 'climate':
         engine?.setClimate(message.warmth, message.rainfall);
