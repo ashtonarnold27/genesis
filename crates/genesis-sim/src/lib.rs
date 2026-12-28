@@ -184,6 +184,25 @@ impl Simulation {
         self.draft.as_ref().map_or(&self.ground.world.elevation, |draft| &draft.canvas.elevation)
     }
 
+    /// A number that differs whenever the land does.
+    pub fn land_key(&self) -> u64 {
+        let mut hasher = StateHasher::new();
+        self.hash_land(&mut hasher);
+        hasher.finish()
+    }
+
+    /// Land is not saved, because it follows from these acts.
+    fn hash_land(&self, hasher: &mut StateHasher) {
+        for entry in &self.log {
+            if let Command::Act(act) = entry.command
+                && act.dab().is_some()
+            {
+                hasher.write_u64(u64::from(act.deed as u8));
+                hasher.write_f32s(&[act.x, act.y, act.radius, act.strength]);
+            }
+        }
+    }
+
     pub fn fires(&self) -> &Fires {
         &self.fires
     }
@@ -311,15 +330,7 @@ impl Simulation {
         let mut hasher = StateHasher::new();
         hasher.write_u64(self.world_hash);
         hasher.write_u64(self.tick);
-        for entry in &self.log {
-            // The climate is part of the environment, but land is not saved.
-            if let Command::Act(act) = entry.command
-                && act.dab().is_some()
-            {
-                hasher.write_u64(u64::from(act.deed as u8));
-                hasher.write_f32s(&[act.x, act.y, act.radius, act.strength]);
-            }
-        }
+        self.hash_land(&mut hasher);
         hasher.write_u64(u64::from(self.unsettled));
         self.environment.hash_into(&mut hasher);
         self.fires.clone().visit(&mut hasher);

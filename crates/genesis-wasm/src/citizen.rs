@@ -8,7 +8,7 @@ use std::fmt::Write;
 
 use genesis_sim::Simulation;
 use genesis_sim::people::record::{Body, Choice, Event, Id, NOBODY, Place, band_of};
-use genesis_sim::people::{band_name, name, place_name};
+use genesis_sim::people::{Sickness, band_name, name, place_name};
 
 pub struct Teller<'a> {
     pub simulation: &'a Simulation,
@@ -34,7 +34,7 @@ pub fn describe(simulation: &Simulation, seed: u64, id: Id) -> Option<String> {
     Some(format!(
         concat!(
             r#"{{"who":{},"band":"{}","age":{},"activity":{},"goal":{},"since":{},"#,
-            r#""needs":{},"stock":{:.2},"health":{:.3},"traits":{},"children":{},"carer":{},"#,
+            r#""needs":{},"stock":{:.2},"health":{:.3},"sick":{},"traits":{},"children":{},"carer":{},"#,
             r#""home":{},"farming":{:.3},"taughtBy":{},"#,
             r#""decided":{},"options":{},"places":{},"bonds":{},"events":{}}}"#
         ),
@@ -47,6 +47,7 @@ pub fn describe(simulation: &Simulation, seed: u64, id: Id) -> Option<String> {
         needs(&people.bodies[i]),
         people.bodies[i].stock,
         people.bodies[i].health,
+        people.bodies[i].sickness(simulation.today()) == Sickness::Ill,
         list(people.traits[i].to_array().iter().map(|value| format!("{value:.3}"))),
         people.dependents(i),
         tell.who(family.carer),
@@ -92,7 +93,8 @@ impl Teller<'_> {
         if !site.is_settlement() {
             return "null".into();
         }
-        let land = self.simulation.land();
+        // A river that somebody moved does not rename the places beside it.
+        let land = self.simulation.first_land();
         format!(r#""{}""#, place_name(self.seed, land, region, band_of(site.founder)))
     }
 
