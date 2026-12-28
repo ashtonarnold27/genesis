@@ -89,14 +89,121 @@ export interface Frame {
   regionsHigh: number;
   /** Bytes per region: snow, greenness, soil water, temperature departure. */
   weather: Uint8Array<ArrayBuffer>;
+  /** Bytes per region: wild food, people. The rest is unused. */
+  life: Uint8Array<ArrayBuffer>;
+  /** `id, x, y, activity` for everyone alive, ordered by id. */
+  people: Float32Array<ArrayBuffer>;
+  /** See `YEAR_FIELDS`. Null when no year has ended since the last frame. */
+  history: Uint32Array<ArrayBuffer> | null;
+  /** The person being watched, or null if there is none or they have died. */
+  citizen: Citizen | null;
   /** Present climate, as changed by commands. */
   warmth: number;
   rainfall: number;
 }
 
+/** What `Frame.history` holds for each completed year, in order. */
+export const YEAR_FIELDS = [
+  'alive',
+  'births',
+  'hunger',
+  'thirst',
+  'cold',
+  'injury',
+  'illness',
+  'age',
+  'regions',
+] as const;
+export type YearField = (typeof YEAR_FIELDS)[number];
+
+/** Order matches `Activity` in the engine. */
+export const ACTIVITIES = [
+  'rest',
+  'forage',
+  'hunt',
+  'fish',
+  'keep warm',
+  'talk',
+  'travel',
+  'explore',
+  'follow',
+] as const;
+
+/** Order matches `Reason` in the engine. */
+export const REASONS = [
+  'Food',
+  'Water',
+  'Warmth',
+  'Rest',
+  'Company',
+  'Curiosity',
+  'Effort',
+  'Danger',
+  'Resolve',
+] as const;
+
+/** Order matches `needs` in crates/genesis-wasm/src/citizen.rs. */
+export const NEEDS = ['Hunger', 'Thirst', 'Cold', 'Tiredness', 'Loneliness', 'Boredom'] as const;
+
+/** Order matches `Tie` in the engine. */
+export const TIES = ['Friend', 'Partner', 'Parent', 'Child', 'Sibling'] as const;
+
+export interface Who {
+  id: number;
+  name: string;
+}
+
+/** A position in cells. */
+export type Spot = [x: number, y: number];
+
+export interface Option {
+  activity: number;
+  goal: Spot;
+  /** One weight for each of `REASONS`. The score is their sum. */
+  weights: number[];
+}
+
+/** One person, as `describe` in crates/genesis-wasm/src/citizen.rs writes them. */
+export interface Citizen {
+  who: Who;
+  /** The founding band they descend from. */
+  band: string;
+  age: number;
+  activity: number;
+  goal: Spot;
+  since: number;
+  /** One level for each of `NEEDS`, from 0 (fine) to 1 (desperate). */
+  needs: number[];
+  /** Food carried, in days. */
+  stock: number;
+  health: number;
+  /** Curious, sociable, bold, generous, diligent: each from 0 to 1. */
+  traits: number[];
+  /** Children in their care. */
+  children: number;
+  carer: Who | null;
+  /** Day of their latest decision. */
+  decided: number;
+  /** What they weighed up, the chosen option first. */
+  options: Option[];
+  places: {
+    spot: Spot;
+    seen: number;
+    bounty: number;
+    water: number;
+    people: number;
+    toldBy: Who | null;
+  }[];
+  bonds: { who: Who; tie: number; warmth: number }[];
+  /** Turning points in their life, oldest first. See `Moment` in the engine. */
+  events: { day: number; moment: number; other: Who | null; spot: Spot }[];
+}
+
 export type ToWorker =
   | { type: 'generate'; settings: WorldSettings; snapshot: Uint8Array<ArrayBuffer> | null }
   | { type: 'speed'; daysPerSecond: number }
+  /** Asks for details of one person in every frame. Null stops that. */
+  | { type: 'watch'; id: number | null }
   | { type: 'climate'; warmth: number; rainfall: number }
   | { type: 'downstream'; request: number; cell: number }
   | { type: 'snapshot'; request: number };

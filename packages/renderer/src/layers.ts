@@ -3,7 +3,8 @@
  * these tables, so they cannot disagree.
  */
 
-export type LayerId = 'terrain' | 'elevation' | 'temperature' | 'rainfall' | 'biomes' | 'plates';
+export type LayerId =
+  'terrain' | 'elevation' | 'temperature' | 'rainfall' | 'biomes' | 'plates' | 'food' | 'people';
 
 export type Rgb = readonly [number, number, number];
 
@@ -74,6 +75,18 @@ export const LAYERS: readonly Layer[] = [
   },
   { id: 'biomes', name: 'Biomes' },
   { id: 'plates', name: 'Plates' },
+  {
+    id: 'food',
+    name: 'Wild food',
+    unit: '%',
+    ramp: ramp([0, '#3b2f2f'], [20, '#6d5a45'], [45, '#8f8f57'], [70, '#7fb069'], [100, '#cdeeb0']),
+  },
+  {
+    id: 'people',
+    name: 'Population',
+    unit: 'per 100 km²',
+    ramp: ramp([0, '#1c242e'], [1, '#4a3b33'], [4, '#9a6234'], [9, '#e39b45'], [18, '#ffe6b0']),
+  },
 ];
 
 /** Colour of a ramp at a value, as the shader computes it. */

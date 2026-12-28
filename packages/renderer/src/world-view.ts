@@ -15,6 +15,7 @@ import {
   WebGLRenderer,
 } from 'pixi.js';
 import { Camera, type Point } from './camera';
+import { CROWD_FRAGMENT, CROWD_STRIDE, CROWD_VERTEX, Crowd } from './crowd';
 import { CameraInput } from './input';
 import { BIOME_COLOURS, GROUND, LAYERS, type LayerId, plateColour } from './layers';
 import { QualityGovernor } from './quality';
@@ -30,6 +31,10 @@ const WEATHER_RATE = 7;
 export interface WorldViewEvents {
   /** The person picked a cell, or picked nothing (open space beyond the map). */
   onPick(cell: { x: number; y: number } | null): void;
+  /** The person picked someone. */
+  onPerson(id: number): void;
+  /** The map was moved by hand, which ends following someone. */
+  onPan(): void;
   /** The camera moved. Called at most once per frame. */
   onCamera(camera: Camera): void;
   /** The graphics context was lost and cannot be recovered in place. */
@@ -42,6 +47,15 @@ export interface WorldViewOptions {
   still: boolean;
 }
 
+/** What to show on the map about the person who is selected. */
+export interface Marks {
+  person: number;
+  /** Where they are going, if they are on a journey. */
+  goal: readonly [number, number] | null;
+  /** Places they remember. */
+  places: readonly (readonly [number, number])[];
+}
+
 /** Everything that belongs to one world and is thrown away with it. */
 interface Scene {
   world: WorldData;
@@ -51,6 +65,10 @@ interface Scene {
   weatherNow: Float32Array;
   weatherTarget: Uint8Array;
   climate: BufferImageSource;
+  life: BufferImageSource;
+  crowd: Crowd;
+  crowdMesh: Mesh<Geometry, Shader>;
+  crowdBuffer: GpuBuffer;
   root: Container;
   highlight: Mesh<Geometry, Shader> | null;
 }
@@ -67,6 +85,14 @@ export class WorldView {
   #scene: Scene | null = null;
   #marker = new Graphics();
   #marked: Point | null = null;
+  #marks: Marks | null = null;
+  #sketch = new Graphics();
+  #following = false;
+  /** How far people have got from one simulation frame to the next, 0 to 1. */
+  #progress = 1;
+  /** Seconds between simulation frames, as measured. */
+  #interval = 0.1;
+  #sinceFrame = 0;
   #quality = new QualityGovernor();
   #resize: ResizeObserver;
   #frame = 0;
@@ -89,6 +115,7 @@ export class WorldView {
     uLayerTo: { value: 0, type: 'f32' },
     uLayerMix: { value: 1, type: 'f32' },
     uNatural: { value: 1, type: 'f32' },
+    uProgress: { value: 1, type: 'f32' },
   });
 
   private constructor(
@@ -99,7 +126,10 @@ export class WorldView {
     this.#renderer = renderer;
     host.append(renderer.canvas);
     this.#input = new CameraInput(host, () => this.#scene?.camera ?? null, {
-      onTap: (point) => events.onPick(this.#cellAt(point)),
+      onTap: (point) => this.#tap(point),
+      onPan: () => {
+        if (this.#following) events.onPan();
+      },
     });
     this.#marker.circle(0, 0, 15).fill({ color: AMBER, alpha: 0.14 });
     this.#marker.circle(0, 0, 8).stroke({ color: AMBER, width: 1.75 });
@@ -133,6 +163,7 @@ export class WorldView {
     this.#input.destroy();
     this.#clearScene();
     this.#marker.destroy();
+    this.#sketch.destroy();
     this.#renderer.canvas.remove();
     this.#renderer.destroy();
   }
@@ -189,6 +220,7 @@ export class WorldView {
       });
     const climate = texture(world.climate);
     const weather = texture(frame.weather.slice(), frame.regionsWide, frame.regionsHigh);
+    const life = texture(frame.life.slice(), frame.regionsWide, frame.regionsHigh);
     const sources = {
       uTerrain: texture(world.terrain),
       uClimate: climate,
@@ -196,6 +228,7 @@ export class WorldView {
       uBiomes: texture(biomes),
       uPlates: texture(plates),
       uWeather: weather,
+      uLife: life,
     };
 
     const root = new Container();
@@ -222,10 +255,21 @@ export class WorldView {
     const { width: across, height: down } = camera.viewport;
     if (down > across) camera.moveTo(camera.x, camera.y, (down * 0.55) / height);
 
+    const crowd = new Crowd();
+    const crowdBuffer = new GpuBuffer({
+      data: new Float32Array(CROWD_STRIDE),
+      usage: BufferUsage.VERTEX | BufferUsage.COPY_DST,
+    });
+    const crowdMesh = this.#crowdMesh(crowdBuffer);
+
     this.#scene = {
       world,
       camera,
       climate,
+      life,
+      crowd,
+      crowdMesh,
+      crowdBuffer,
       weather,
       weatherNow: Float32Array.from(frame.weather),
       weatherTarget: frame.weather,
@@ -234,14 +278,126 @@ export class WorldView {
       highlight: null,
     };
     root.addChild(this.#ribbonMesh(buildRibbons(world.riverPoints, world.riverLengths), false));
+    root.addChild(crowdMesh);
+    root.addChild(this.#sketch);
     root.addChild(this.#marker);
     this.mark(null);
+    this.markPerson(null);
+    this.#following = false;
+    this.#moveCrowd(this.#scene, frame.people);
+    this.#progress = 1;
     this.#uniforms.uniforms.uWorld = new Float32Array([width, height]);
     this.#cameraKey = '';
   }
 
   setFrame(frame: Frame): void {
-    if (this.#scene) this.#scene.weatherTarget = frame.weather;
+    const scene = this.#scene;
+    if (!scene) return;
+    scene.weatherTarget = frame.weather;
+    (scene.life.resource as Uint8Array).set(frame.life);
+    scene.life.update();
+    // Aim to arrive just as the next frame is due.
+    this.#interval += (Math.min(this.#sinceFrame, 0.4) - this.#interval) * 0.25;
+    this.#sinceFrame = 0;
+    this.#moveCrowd(scene, frame.people);
+  }
+
+  #moveCrowd(scene: Scene, people: Float32Array): void {
+    const { crowd, crowdBuffer, crowdMesh } = scene;
+    crowd.update(people, this.#progress);
+    this.#progress = this.#options.still ? 1 : 0;
+    // A buffer without contents cannot be drawn.
+    crowdMesh.visible = crowd.count > 0;
+    if (crowd.count === 0) return;
+    crowdBuffer.data = crowd.data;
+    crowdMesh.geometry.instanceCount = crowd.count;
+  }
+
+  #crowdMesh(buffer: GpuBuffer): Mesh<Geometry, Shader> {
+    const instance = (format: 'float32x2' | 'float32x4', position: number) => ({
+      buffer,
+      format,
+      stride: CROWD_STRIDE * 4,
+      offset: position * 4,
+      instance: true,
+    });
+    const geometry = new Geometry({
+      attributes: {
+        aCorner: new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]),
+        aMove: instance('float32x4', 0),
+        aWho: instance('float32x2', 4),
+      },
+      indexBuffer: new Uint32Array([0, 1, 2, 0, 2, 3]),
+      instanceCount: 1,
+    });
+    return new Mesh({
+      geometry,
+      shader: Shader.from({
+        gl: { vertex: CROWD_VERTEX, fragment: CROWD_FRAGMENT, name: 'crowd' },
+        resources: { view: this.#uniforms },
+      }),
+    });
+  }
+
+  /** Marks a person, where they are heading and the places they remember. */
+  markPerson(marks: Marks | null): void {
+    this.#marks = marks;
+    if (!marks) this.#following = false;
+  }
+
+  /** Keeps the marked person in the middle of the screen. */
+  follow(following: boolean): void {
+    this.#following = following && this.#marks !== null;
+  }
+
+  /** Moves the camera to someone, close enough to see them. */
+  visit(id: number): void {
+    const at = this.#scene?.crowd.find(id, this.#progress);
+    const camera = this.#scene?.camera;
+    if (at && camera) camera.moveTo(at.x, at.y, Math.max(camera.scale, 9));
+  }
+
+  /** People are small, so a tap close to someone means them. */
+  #tap(point: Point): void {
+    const scene = this.#scene;
+    if (!scene) return;
+    const reach = 13 / scene.camera.scale;
+    const id = scene.crowd.nearest(scene.camera.toWorld(point), reach, this.#progress);
+    if (id === null) this.events.onPick(this.#cellAt(point));
+    else this.events.onPerson(id);
+  }
+
+  #drawMarks(scene: Scene): void {
+    const sketch = this.#sketch.clear();
+    const { camera, crowd } = scene;
+    const marks = this.#marks;
+    const at = marks ? crowd.find(marks.person, this.#progress) : null;
+    if (!marks || !at) return;
+    if (this.#following) {
+      // Steady while they potter about, prompt when they travel.
+      camera.x += (at.x - camera.x) * 0.12;
+      camera.y += (at.y - camera.y) * 0.12;
+    }
+    const person = camera.toScreen(at);
+    for (const [x, y] of marks.places) {
+      const place = camera.toScreen({ x, y });
+      sketch.circle(place.x, place.y, 9).stroke({ color: 0xe8ecf1, width: 1.25, alpha: 0.55 });
+      sketch.circle(place.x, place.y, 1.75).fill({ color: 0xe8ecf1, alpha: 0.7 });
+    }
+    if (marks.goal) {
+      const goal = camera.toScreen({ x: marks.goal[0], y: marks.goal[1] });
+      const length = Math.hypot(goal.x - person.x, goal.y - person.y);
+      for (let d = 14; d < length - 6; d += 9) {
+        const point = (t: number) => ({
+          x: person.x + ((goal.x - person.x) * t) / length,
+          y: person.y + ((goal.y - person.y) * t) / length,
+        });
+        const [a, b] = [point(d), point(Math.min(d + 4.5, length - 6))];
+        sketch.moveTo(a.x, a.y).lineTo(b.x, b.y);
+      }
+      if (length > 20) sketch.stroke({ color: AMBER, width: 1.75, alpha: 0.9 });
+    }
+    sketch.circle(person.x, person.y, 11).stroke({ color: AMBER, width: 2 });
   }
 
   /** Marks a cell, and optionally the route its water takes to the sea. */
@@ -318,6 +474,7 @@ export class WorldView {
     const scene = this.#scene;
     if (!scene) return;
     scene.root.removeChild(this.#marker);
+    scene.root.removeChild(this.#sketch);
     for (const child of scene.root.children) {
       if (child instanceof Mesh) child.geometry.destroy(true);
     }
@@ -365,6 +522,8 @@ export class WorldView {
     this.#input.update(seconds);
     scene.camera.update(seconds);
     this.#layerMix = Math.min(1, this.#layerMix + seconds / LAYER_FADE_SECONDS);
+    this.#sinceFrame += elapsed / 1000;
+    this.#progress = Math.min(1, this.#progress + seconds / Math.max(this.#interval, 0.03));
     this.#blendWeather(scene, this.#options.still ? 1 : 1 - Math.exp(-WEATHER_RATE * seconds));
     this.#draw();
 
@@ -398,11 +557,13 @@ export class WorldView {
     const scene = this.#scene;
     if (!scene) return;
     const { camera } = scene;
+    this.#drawMarks(scene);
     const { width, height } = camera.viewport;
     const uniforms = this.#uniforms.uniforms;
     uniforms.uCentre = new Float32Array([camera.x, camera.y]);
     uniforms.uHalfView = new Float32Array([width / 2 / camera.scale, height / 2 / camera.scale]);
     uniforms.uPixel = 1 / camera.scale;
+    uniforms.uProgress = this.#progress;
     // Wrapped well before 32-bit floats lose the fraction that moves water.
     uniforms.uTime = this.#seconds % 7200;
     uniforms.uClouds = this.#options.clouds ? 1 : 0;
