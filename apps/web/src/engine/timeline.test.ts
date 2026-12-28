@@ -1,4 +1,4 @@
-import { YEAR_FIELDS, yearsBy } from '@genesis/protocol';
+import { type Act, DEEDS, YEAR_FIELDS, yearsBy } from '@genesis/protocol';
 import { describe, expect, it } from 'vitest';
 import { Timeline, type TimeMachine, workBy } from './timeline';
 
@@ -37,9 +37,17 @@ class ToyEngine implements TimeMachine {
 
   setClimate(warmth: number, rainfall: number) {
     const { state } = this;
-    if (state.log.at(-3) === state.tick) state.log.splice(-3);
-    state.log.push(state.tick, warmth, rainfall);
+    if (state.log.at(-6) === state.tick && state.log.at(-5) === 0) state.log.splice(-6);
+    state.log.push(state.tick, 0, warmth, rainfall, 0, 0);
     Object.assign(state, { warmth, rainfall });
+  }
+
+  /** Doing it twice, or in another order, makes a different world. */
+  act(kind: number, x: number, y: number, radius: number, strength: number) {
+    const { state } = this;
+    state.log.push(state.tick, kind, x, y, radius, strength);
+    state.hash = [kind, x, y, radius, strength * 100].reduce(mix, state.hash);
+    return Float32Array.of(1, 2, 3);
   }
 
   snapshot(): Uint8Array<ArrayBuffer> {
@@ -70,7 +78,11 @@ function expected(timeline: Timeline, branch: number, tick: number): State {
   for (const change of changes) {
     if (change.tick > tick) break;
     engine.advance(change.tick - engine.tick());
-    engine.setClimate(change.warmth, change.rainfall);
+    if (change.kind === 'climate') engine.setClimate(change.warmth, change.rainfall);
+    else {
+      const { kind, x, y, radius, strength } = change;
+      engine.act(DEEDS.indexOf(kind), x, y, radius, strength);
+    }
   }
   engine.advance(tick - engine.tick());
   return engine.state;
@@ -85,6 +97,8 @@ function dice(seed: number) {
   };
 }
 
+const meteor: Act = { kind: 'meteor', x: 10, y: 20, radius: 15, strength: 1 };
+
 describe('Timeline', () => {
   it('reaches every moment of every branch exactly, whatever was done before', () => {
     for (let seed = 1; seed <= 25; seed++) {
@@ -94,7 +108,7 @@ describe('Timeline', () => {
         const branches = timeline.branches();
         const branch = branches[roll(branches.length)];
         if (!branch) throw new Error('No branches');
-        switch (roll(6)) {
+        switch (roll(8)) {
           case 0:
           case 1:
             timeline.advance(roll(900));
@@ -109,6 +123,16 @@ describe('Timeline', () => {
             timeline.remove(branch.id);
             arrive(timeline);
             break;
+          case 5:
+            timeline.mark();
+            timeline.act({ ...meteor, x: roll(100) });
+            if (roll(2)) timeline.act({ ...meteor, kind: 'raise' });
+            break;
+          case 6: {
+            const could = timeline.canUndo;
+            expect(timeline.undo()).toBe(could);
+            break;
+          }
           default: {
             const tick = roll(branch.end + 1);
             visit(timeline, branch.id, tick);
@@ -146,7 +170,7 @@ describe('Timeline', () => {
     const [original, branch] = timeline.branches();
     expect(original).toMatchObject({ end: 1000, changes: [] });
     expect(branch).toMatchObject({ parent: 0, fork: 400, end: 500 });
-    expect(branch?.changes).toEqual([{ tick: 400, warmth: 5, rainfall: 1 }]);
+    expect(branch?.changes).toEqual([{ tick: 400, kind: 'climate', warmth: 5, rainfall: 1 }]);
     visit(timeline, 0, 1000);
     expect(snapshotOf(timeline)).toEqual(present);
   });
@@ -156,6 +180,56 @@ describe('Timeline', () => {
     timeline.advance(10);
     timeline.setClimate(1, 1);
     expect(timeline.branches()).toHaveLength(1);
+  });
+
+  it('undoes what was done today, one step at a time', () => {
+    const timeline = new Timeline(new ToyEngine());
+    timeline.advance(100);
+    const before = snapshotOf(timeline);
+    timeline.mark();
+    timeline.act(meteor);
+    const once = snapshotOf(timeline);
+    timeline.mark();
+    timeline.act({ ...meteor, kind: 'raise' });
+    timeline.act({ ...meteor, kind: 'raise', x: 11 });
+    expect(timeline.undo()).toBe(true);
+    expect(snapshotOf(timeline)).toEqual(once);
+    expect(timeline.undo()).toBe(true);
+    expect(snapshotOf(timeline)).toEqual(before);
+    expect(timeline.undo()).toBe(false);
+    expect(timeline.branches()[0]?.changes).toEqual([]);
+
+    // Once a day has passed, it is history.
+    timeline.mark();
+    timeline.act(meteor);
+    timeline.advance(1);
+    expect(timeline.undo()).toBe(false);
+  });
+
+  it('does not bring back what was undone when time is travelled', () => {
+    const timeline = new Timeline(new ToyEngine());
+    timeline.advance(700);
+    timeline.mark();
+    timeline.act(meteor);
+    // Coming back to this day takes the state after the act for a keyframe.
+    visit(timeline, 0, 10);
+    visit(timeline, 0, 700);
+    timeline.undo();
+    timeline.advance(100);
+    visit(timeline, 0, 5);
+    visit(timeline, 0, 750);
+    expect(snapshotOf(timeline)).toEqual(expected(timeline, 0, 750));
+    expect(timeline.branches()[0]?.changes).toEqual([]);
+  });
+
+  it('acts on the past in a new branch', () => {
+    const timeline = new Timeline(new ToyEngine());
+    timeline.advance(1000);
+    visit(timeline, 0, 400);
+    timeline.mark();
+    expect(timeline.act(meteor)).toEqual({ dead: 1, homes: 2, touched: 3 });
+    expect(timeline.branches()[0]?.changes).toEqual([]);
+    expect(timeline.branches()[1]?.changes).toEqual([{ tick: 400, ...meteor }]);
   });
 
   it('lets a new destination overtake an old one', () => {

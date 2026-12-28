@@ -68,7 +68,7 @@ export function PersonPanel({ session }: { session: Session }) {
           <p className={css.note}>
             Carries {citizen.stock.toFixed(1)} days of food
             {citizen.children > 0 && `, and looks after ${count(citizen.children, 'child')}`}.{' '}
-            {health(citizen.health)}
+            {citizen.sick ? 'Ill with the plague.' : health(citizen.health)}
           </p>
         </Section>
         {citizen.bonds.length > 0 && (

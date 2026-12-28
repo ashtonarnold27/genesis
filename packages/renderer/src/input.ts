@@ -4,6 +4,13 @@ export interface InputHandlers {
   onTap(point: Point): void;
   /** The person moved the map by hand. */
   onPan(): void;
+  /** What is in hand. A brush paints where one finger would move the map. */
+  tool(): 'brush' | 'other' | null;
+  /** A brush touches the map here. */
+  onPaint(point: Point): void;
+  onPaintEnd(): void;
+  /** The pointer is here, or left the map. */
+  onHover(point: Point | null): void;
 }
 
 /** Movement below this many pixels still counts as a tap. */
@@ -14,6 +21,8 @@ const KEY_SPEED = 620;
 export class CameraInput {
   #pointers = new Map<number, Point>();
   #travel = 0;
+  /** The pointer that holds the brush. */
+  #brush: number | null = null;
   #samples: { time: number; x: number; y: number }[] = [];
   #keys = new Set<string>();
   #listeners = new AbortController();
@@ -28,6 +37,7 @@ export class CameraInput {
     element.addEventListener('pointermove', this.#move, options);
     element.addEventListener('pointerup', this.#up, options);
     element.addEventListener('pointercancel', this.#cancel, options);
+    element.addEventListener('pointerleave', () => this.handlers.onHover(null), options);
     element.addEventListener('wheel', this.#wheel, { ...options, passive: false });
     element.addEventListener('dblclick', this.#doubleClick, options);
     element.addEventListener('keydown', this.#keyDown, options);
@@ -64,10 +74,30 @@ export class CameraInput {
     if (this.#pointers.size === 1) this.#travel = 0;
     this.#samples = [];
     this.camera()?.stop();
+    if (this.#pointers.size > 1) {
+      // A second finger moves the map, so the first one no longer paints.
+      this.#liftBrush();
+    } else if (event.button === 0 && this.handlers.tool() === 'brush') {
+      this.#brush = event.pointerId;
+      this.handlers.onPaint(this.#point(event));
+    }
+    this.handlers.onHover(this.#point(event));
   };
+
+  #liftBrush(): void {
+    if (this.#brush === null) return;
+    this.#brush = null;
+    this.handlers.onPaintEnd();
+  }
 
   #move = (event: PointerEvent): void => {
     const point = this.#point(event);
+    if (this.#pointers.size < 2) this.handlers.onHover(point);
+    if (this.#brush === event.pointerId) {
+      this.handlers.onPaint(point);
+      this.#pointers.set(event.pointerId, point);
+      return;
+    }
     const before = this.#pointers.get(event.pointerId);
     const camera = this.camera();
     if (!before || !camera) return;
@@ -94,6 +124,12 @@ export class CameraInput {
   };
 
   #up = (event: PointerEvent): void => {
+    if (event.pointerType === 'touch') this.handlers.onHover(null);
+    if (this.#brush === event.pointerId) {
+      this.#pointers.delete(event.pointerId);
+      this.#liftBrush();
+      return;
+    }
     if (!this.#pointers.delete(event.pointerId) || this.#pointers.size > 0) return;
     if (this.#travel <= TAP_SLOP) {
       this.handlers.onTap(this.#point(event));
@@ -110,6 +146,7 @@ export class CameraInput {
 
   #cancel = (event: PointerEvent): void => {
     this.#pointers.delete(event.pointerId);
+    if (this.#brush === event.pointerId) this.#liftBrush();
   };
 
   #wheel = (event: WheelEvent): void => {
@@ -122,6 +159,7 @@ export class CameraInput {
   };
 
   #doubleClick = (event: MouseEvent): void => {
+    if (this.handlers.tool()) return;
     this.camera()?.zoomAt(this.#point(event), event.shiftKey ? 1 / 2.2 : 2.2);
   };
 

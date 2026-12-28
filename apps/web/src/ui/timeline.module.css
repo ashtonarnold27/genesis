@@ -163,6 +163,10 @@
   fill: var(--ink);
 }
 
+.disaster {
+  fill: var(--fire);
+}
+
 .hover {
   stroke: rgb(255 255 255 / 0.25);
 }
@@ -210,7 +214,7 @@
 @media (max-width: 620px) {
   .timeline {
     --labels: 96px;
-    grid-row: 5;
+    grid-row: 6;
   }
 
   .pick output {

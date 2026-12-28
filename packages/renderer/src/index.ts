@@ -8,4 +8,10 @@ export {
   type Rgb,
   rampColour,
 } from './layers';
-export { type Marks, WorldView, type WorldViewEvents, type WorldViewOptions } from './world-view';
+export {
+  type Brush,
+  type Marks,
+  WorldView,
+  type WorldViewEvents,
+  type WorldViewOptions,
+} from './world-view';
