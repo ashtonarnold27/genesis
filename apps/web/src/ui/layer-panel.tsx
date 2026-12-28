@@ -7,6 +7,7 @@ import {
   Mountain,
   Puzzle,
   Thermometer,
+  Tractor,
   TreePine,
   Users,
   Wheat,
@@ -23,6 +24,7 @@ const ICONS: Record<LayerId, LucideIcon> = {
   biomes: TreePine,
   plates: Puzzle,
   food: Wheat,
+  fields: Tractor,
   people: Users,
 };
 

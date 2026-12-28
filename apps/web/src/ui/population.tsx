@@ -1,5 +1,5 @@
 import { YEAR_FIELDS, type YearField } from '@genesis/protocol';
-import { UserSearch } from 'lucide-react';
+import { House, UserSearch } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Session } from '../state/session';
 import { useStore } from '../state/store';
@@ -28,6 +28,7 @@ export function PopulationPanel({ session }: { session: Session }) {
     (a, b) => b.count - a.count,
   );
   const lost = deaths.reduce((sum, { count }) => sum + count, 0);
+  const latest = years.at(-1);
   const span = recent.length === 1 ? 'last year' : `last ${recent.length} years`;
   return (
     <aside className={`${css.panel} ${css.right} ${css.population}`} aria-label="Population">
@@ -44,6 +45,18 @@ export function PopulationPanel({ session }: { session: Session }) {
             <dt>Deaths, {span}</dt>
             <dd>{lost.toLocaleString()}</dd>
           </div>
+          {latest && latest.settlements > 0 && (
+            <div>
+              <dt>Settlements</dt>
+              <dd>{latest.settlements.toLocaleString()}</dd>
+            </div>
+          )}
+          {latest && latest.farmers > 0 && (
+            <div>
+              <dt>Know how to farm</dt>
+              <dd>{latest.farmers.toLocaleString()}</dd>
+            </div>
+          )}
           {lost > 0 && (
             <div>
               <dt>Most died of</dt>
@@ -51,6 +64,12 @@ export function PopulationPanel({ session }: { session: Session }) {
             </div>
           )}
         </dl>
+      )}
+      {latest && latest.settlements > 0 && (
+        <button type="button" className={css.meet} onClick={() => session.visitLargest()}>
+          <House aria-hidden />
+          Visit the largest settlement
+        </button>
       )}
       {alive > 0 ? (
         <button type="button" className={css.meet} onClick={() => session.meetSomeone()}>

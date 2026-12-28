@@ -1,4 +1,11 @@
-import { ACTIVITIES, type Frame, type WorldSettings } from '@genesis/protocol';
+import {
+  ACTIVITIES,
+  type Frame,
+  REGION_CELLS,
+  SITE_FIELDS,
+  type WorldData,
+  type WorldSettings,
+} from '@genesis/protocol';
 import { type LayerId, WorldView } from '@genesis/renderer';
 import { EngineClient } from '../engine/client';
 import { type Save, SaveStore } from '../saves/store';
@@ -148,10 +155,12 @@ export class Session {
     const { world } = get();
     if (!cell || !world) {
       set({ selection: null });
+      this.#engine.watchPlace(null);
       this.#view?.mark(null);
       return;
     }
     set({ selection: { ...cell, route: null } });
+    this.#engine.watchPlace(regionAt(world, cell));
     this.#view?.mark(cell);
     const index = cell.y * world.width + cell.x;
     if (world.biome[index] === 0) return;
@@ -203,6 +212,23 @@ export class Session {
     }
     const id = grown[Math.floor(Math.random() * grown.length)];
     if (id !== undefined) this.selectPerson(id, true);
+  }
+
+  /** Goes to the settlement where most people live. */
+  visitLargest(): void {
+    const { frame, world } = get();
+    if (!frame || !world) return;
+    let best: { spot: Cell; people: number } | null = null;
+    for (let i = 0; i < frame.sites.length; i += SITE_FIELDS) {
+      const [, x = 0, y = 0, people = 0] = frame.sites.subarray(i, i + 4);
+      const named = frame.sites[i + SITE_FIELDS - 1] === 1;
+      if (named && people > (best?.people ?? 0)) {
+        best = { spot: { x: Math.floor(x), y: Math.floor(y) }, people };
+      }
+    }
+    if (!best) return;
+    this.#view?.camera?.moveTo(best.spot.x, best.spot.y, 26);
+    void this.select(best.spot);
   }
 
   /** Keeps the map's marks in step with the person being looked at. */
@@ -276,6 +302,14 @@ export class Session {
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
   }
+}
+
+/** The region that a cell lies in, numbered as the engine does. */
+function regionAt(world: WorldData, { x, y }: Cell): number {
+  return (
+    Math.floor(y / REGION_CELLS) * Math.ceil(world.width / REGION_CELLS) +
+    Math.floor(x / REGION_CELLS)
+  );
 }
 
 async function shrink(picture: Blob, width: number): Promise<Blob> {

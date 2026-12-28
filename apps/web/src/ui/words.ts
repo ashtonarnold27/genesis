@@ -6,6 +6,7 @@ import {
   dateFromTick,
   type Option,
   REASONS,
+  type Site,
   type Spot,
   seasonName,
 } from '@genesis/protocol';
@@ -31,10 +32,18 @@ export function optionName(option: Option, citizen: Citizen, at: Spot): string {
       return 'Keep a fire going';
     case 'talk':
       return 'Spend time with others';
+    case 'farm':
+      return 'Work the fields';
+    case 'build':
+      return 'Build a home';
     case 'explore':
       return arrived ? 'Explore this land' : `Explore new land${far} away`;
     case 'travel': {
       const place = placeAt(citizen, option.goal);
+      const { home } = citizen;
+      if (home && home.spot[0] === option.goal[0] && home.spot[1] === option.goal[1]) {
+        return `Go${far} home${home.name ? ` to ${home.name}` : ''}`;
+      }
       if (place?.toldBy) return `Walk${far} to a place ${place.toldBy.name} told them about`;
       if (place) return `Walk${far} to a place they remember`;
       return arrived ? 'Join someone here' : `Follow someone${far} away`;
@@ -61,6 +70,10 @@ export function doing(citizen: Citizen): string {
       return 'On a journey';
     case 'explore':
       return 'Exploring';
+    case 'farm':
+      return 'Working the fields';
+    case 'build':
+      return 'Building a home';
     case 'follow':
       return citizen.carer ? `Staying close to ${citizen.carer.name}` : 'On their own';
     default: {
@@ -131,6 +144,10 @@ export function momentText(moment: number, other: string | null): string {
       'Was hurt while hunting',
       'Nearly froze',
       'Nearly died of thirst',
+      'Worked out how to grow food',
+      `Learned to farm from ${them}`,
+      'Made a home',
+      'Founded a settlement',
     ][moment] ?? ''
   );
 }
@@ -148,6 +165,43 @@ export function agoText(days: number): string {
   if (days < 60) return `${days} days ago`;
   if (days < DAYS_PER_YEAR * 1.5) return `${Math.round(days / 30)} months ago`;
   return `${Math.round(days / DAYS_PER_YEAR)} years ago`;
+}
+
+/** Where they live and what they know, or null if neither can be said yet. */
+export function livelihood(citizen: Citizen): string | null {
+  const { home, farming, taughtBy } = citizen;
+  const parts: string[] = [];
+  if (home) parts.push(home.name ? `Lives in ${home.name}.` : 'Has a home nearby.');
+  if (farming >= 0.3) {
+    const skill = farming > 0.75 ? 'A skilled farmer' : 'Knows how to farm';
+    parts.push(taughtBy ? `${skill}, taught by ${taughtBy.name}.` : `${skill}, self-taught.`);
+  }
+  return parts.length ? parts.join(' ') : null;
+}
+
+/** What the fields look like, such as "ripe" or "bare". */
+export function cropText({ sown, growth }: Pick<Site, 'sown' | 'growth'>): string {
+  if (sown < 1) return 'bare';
+  if (growth >= 1) return 'ready to harvest';
+  if (growth > 0.6) return 'ripening';
+  return growth > 0.2 ? 'growing' : 'just sown';
+}
+
+export function soilText(wear: number): string {
+  if (wear < 0.12) return 'Rich';
+  if (wear < 0.3) return 'Good';
+  return wear < 0.5 ? 'Tired' : 'Worn out';
+}
+
+/** How long a store lasts the people who share it. */
+export function storeText({ store, people }: Pick<Site, 'store' | 'people'>): string {
+  if (people === 0) return store >= 1 ? 'Left behind' : 'Empty';
+  const days = store / (people * 0.75);
+  if (days < 3) return 'Empty';
+  if (days < 45) return `${Math.round(days)} days`;
+  return days < DAYS_PER_YEAR * 1.5
+    ? `${Math.round(days / 30)} months`
+    : `${(days / DAYS_PER_YEAR).toFixed(1)} years`;
 }
 
 function placeAt(citizen: Citizen, spot: Spot) {
