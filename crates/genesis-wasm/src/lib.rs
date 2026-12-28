@@ -142,9 +142,10 @@ impl Engine {
         self.world.rivers.lengths.clone()
     }
 
-    /// Cell indices that water passes through on its way to the sea.
-    pub fn downstream(&self, cell: usize) -> Vec<u32> {
-        self.world.downstream(cell)
+    /// The line that water follows from a cell to the sea, as `x, y` pairs.
+    pub fn downstream(&self, cell: usize) -> Vec<f32> {
+        let crossing = |&i: &u32| <[f32; 2]>::from(self.world.rivers.crossings[i as usize]);
+        self.world.downstream(cell).iter().flat_map(crossing).collect()
     }
 
     // The simulation.

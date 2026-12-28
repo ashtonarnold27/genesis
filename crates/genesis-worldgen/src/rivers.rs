@@ -14,6 +14,9 @@ pub struct Rivers {
     pub points: Vec<f32>,
     /// Number of points in each path.
     pub lengths: Vec<u32>,
+    /// Where water crosses each cell of the map, `x, y`. Rivers pass through
+    /// these same positions, so other lines can follow them exactly.
+    pub crossings: Vec<(f32, f32)>,
 }
 
 /// Traces every river from its source to the sea or to the river it joins.
@@ -99,5 +102,6 @@ pub fn trace(seed: u64, discharge: &Grid<f32>, drainage: &Drainage, lake: &[bool
             }
         }
     }
+    rivers.crossings = place;
     rivers
 }

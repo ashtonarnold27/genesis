@@ -30,8 +30,21 @@ run('wasm-bindgen', [built, '--target', 'web', '--out-dir', out]);
 
 const wasm = join(out, 'genesis_wasm_bg.wasm');
 const features = ['--enable-simd', '--enable-bulk-memory', '--enable-nontrapping-float-to-int'];
-const more = ['--enable-sign-ext', '--enable-mutable-globals', '--enable-reference-types', '--enable-multivalue'];
-run(process.execPath, [join(root, 'node_modules/binaryen/bin/wasm-opt'), wasm, '-O3', ...features, ...more, '-o', wasm]);
+const more = [
+  '--enable-sign-ext',
+  '--enable-mutable-globals',
+  '--enable-reference-types',
+  '--enable-multivalue',
+];
+run(process.execPath, [
+  join(root, 'node_modules/binaryen/bin/wasm-opt'),
+  wasm,
+  '-O3',
+  ...features,
+  ...more,
+  '-o',
+  wasm,
+]);
 
 const kilobytes = (bytes) => `${Math.round(bytes / 1024)} KB`;
 const packed = gzipSync(readFileSync(wasm)).length;

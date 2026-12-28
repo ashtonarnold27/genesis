@@ -202,11 +202,12 @@ pub fn settle_lakes(elevation: &mut Grid<f32>, drainage: &Drainage) -> Vec<bool>
             cursor += 1;
             deepest = deepest.max(drainage.surface[index] - elevation[index]);
             for k in 0..8 {
-                if let Some(n) = elevation.neighbour(index, k) {
-                    if !seen[n] && is_wet(n) {
-                        seen[n] = true;
-                        basin.push(n);
-                    }
+                if let Some(n) = elevation.neighbour(index, k)
+                    && !seen[n]
+                    && is_wet(n)
+                {
+                    seen[n] = true;
+                    basin.push(n);
                 }
             }
         }

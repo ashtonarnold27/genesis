@@ -1,6 +1,6 @@
 // Runs the WebAssembly engine against the fingerprints recorded natively.
 import { readFileSync } from 'node:fs';
-import { WorldBuilder, initSync } from '../packages/engine/pkg/genesis_wasm.js';
+import { initSync, WorldBuilder } from '../packages/engine/pkg/genesis_wasm.js';
 
 const here = (path) => new URL(path, import.meta.url);
 initSync({ module: readFileSync(here('../packages/engine/pkg/genesis_wasm_bg.wasm')) });
@@ -17,7 +17,9 @@ for (const line of readFileSync(here('../fixtures/golden.txt'), 'utf8').trim().s
   engine.advance(Number(days));
   const same = engine.worldHash() === world && engine.stateHash() === state;
   failed ||= !same;
-  console.log(`${same ? 'same  ' : 'DIFFER'} ${seed} (${Math.round(generated - start)} ms to generate)`);
+  console.log(
+    `${same ? 'same  ' : 'DIFFER'} ${seed} (${Math.round(generated - start)} ms to generate)`,
+  );
   engine.free();
 }
 process.exit(failed ? 1 : 0);

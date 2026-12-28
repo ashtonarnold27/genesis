@@ -95,6 +95,11 @@ impl Simulation {
                 let rainfall = finite(rainfall, 1.0).clamp(0.0, 3.0);
                 self.environment.set_climate(warmth, rainfall);
                 let command = Command::SetClimate { warmth, rainfall };
+                // Only the last setting of a day has any effect, so earlier ones
+                // from the same day are not worth remembering.
+                if self.log.last().is_some_and(|last| last.tick == self.tick) {
+                    self.log.pop();
+                }
                 self.log.push(LoggedCommand { tick: self.tick, command });
             }
         }

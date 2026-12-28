@@ -71,9 +71,9 @@ fn creep(elevation: &mut Grid<f32>, ocean: &[bool]) {
         }
         let here = before[index];
         let mut pull = 0.0;
-        for k in 0..8 {
+        for (k, &(_, _, distance)) in NEIGHBOURS.iter().enumerate() {
             if let Some(n) = before.neighbour(index, k) {
-                pull += (before[n].max(0.0) - here) / NEIGHBOURS[k].2;
+                pull += (before[n].max(0.0) - here) / distance;
             }
         }
         elevation[index] = (here + pull * CREEP).max(0.05);

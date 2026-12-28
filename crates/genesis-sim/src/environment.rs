@@ -55,7 +55,7 @@ impl Environment {
         let (width, height) = (mean_temperature.width(), mean_temperature.height());
         let rain = average_by_region(&world.rainfall);
         let blank = Grid::filled(width, height, 0.0);
-        Self {
+        let mut environment = Self {
             temperature_swing: average_by_region(&world.temperature_swing),
             daily_rain: Grid::from_fn(width, height, |x, y| {
                 rain[y * width + x] / DAYS_PER_YEAR as f32
@@ -74,7 +74,13 @@ impl Environment {
             soil: Grid::filled(width, height, SOIL_CAPACITY * 0.5),
             greenness: blank,
             mean_temperature,
+        };
+        // Live through one unrecorded year, so that history opens with settled
+        // snow, soil and leaves instead of a bare, half-dry world.
+        for day in 0..DAYS_PER_YEAR {
+            environment.step(day);
         }
+        environment
     }
 
     pub fn width(&self) -> usize {
