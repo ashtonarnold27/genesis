@@ -1,0 +1,120 @@
+//! Describes one person as JSON. The matching type is `Citizen` in
+//! `packages/protocol/src/index.ts`.
+//!
+//! Written by hand: it is one shape of plain numbers and letters, and a JSON
+//! library would make the download a quarter larger.
+
+use std::fmt::Write;
+
+use genesis_sim::Simulation;
+use genesis_sim::people::record::{Body, Choice, Event, Id, NOBODY, Place, band_of};
+use genesis_sim::people::{band_name, name};
+
+struct Teller<'a> {
+    simulation: &'a Simulation,
+    seed: u64,
+}
+
+pub fn describe(simulation: &Simulation, seed: u64, id: Id) -> Option<String> {
+    let people = simulation.people();
+    let i = people.find(id)?;
+    let tell = Teller { simulation, seed };
+    let (family, plan, decision) = (&people.families[i], &people.plans[i], &people.decisions[i]);
+    let options = decision.options[..decision.count as usize].iter().map(|o| tell.option(o));
+    let mut known: Vec<&Place> =
+        people.memories[i].places.iter().filter(|place| place.region > 0).collect();
+    known.sort_by_key(|place| std::cmp::Reverse(place.seen));
+    let mut bonds: Vec<_> = people.bonds[i].iter().collect();
+    bonds.sort_by(|a, b| b.warmth.total_cmp(&a.warmth));
+    let bonds = bonds.into_iter().filter(|bond| people.find(bond.id).is_some()).map(|bond| {
+        let (who, tie) = (tell.who(bond.id), bond.tie as u8);
+        format!(r#"{{"who":{who},"tie":{tie},"warmth":{:.3}}}"#, bond.warmth)
+    });
+    Some(format!(
+        concat!(
+            r#"{{"who":{},"band":"{}","age":{},"activity":{},"goal":{},"since":{},"#,
+            r#""needs":{},"stock":{:.2},"health":{:.3},"traits":{},"children":{},"carer":{},"#,
+            r#""decided":{},"options":{},"places":{},"bonds":{},"events":{}}}"#
+        ),
+        tell.who(id),
+        band_name(seed, band_of(id)),
+        people.age_in_days(i, simulation.today()) / 360,
+        plan.activity as u8,
+        tell.spot(plan.goal),
+        tell.day(plan.since),
+        needs(&people.bodies[i]),
+        people.bodies[i].stock,
+        people.bodies[i].health,
+        list(people.traits[i].to_array().iter().map(|value| format!("{value:.3}"))),
+        people.dependents(i),
+        tell.who(family.carer),
+        tell.day(decision.day),
+        list(options),
+        list(known.into_iter().map(|place| tell.place(place))),
+        list(bonds),
+        list(people.stories[i].iter().map(|event| tell.event(event))),
+    ))
+}
+
+impl Teller<'_> {
+    fn who(&self, id: Id) -> String {
+        if id == NOBODY {
+            return "null".into();
+        }
+        format!(r#"{{"id":{id},"name":"{}"}}"#, name(self.seed, id))
+    }
+
+    /// Days since the beginning. Negative for founders' births.
+    fn day(&self, day: u32) -> i64 {
+        i64::from(day) - i64::from(self.simulation.today()) + self.simulation.tick() as i64
+    }
+
+    /// Where a region's camp is, in cells.
+    fn spot(&self, region: u32) -> String {
+        let [x, y] = self.simulation.land().regions[region as usize].camp;
+        format!("[{x},{y}]")
+    }
+
+    fn option(&self, option: &Choice) -> String {
+        let weights = list(option.weights.iter().map(|weight| format!("{weight:.3}")));
+        let (activity, goal) = (option.activity as u8, self.spot(option.goal));
+        format!(r#"{{"activity":{activity},"goal":{goal},"weights":{weights}}}"#)
+    }
+
+    fn place(&self, place: &Place) -> String {
+        format!(
+            r#"{{"spot":{},"seen":{},"bounty":{:.2},"water":{:.2},"people":{},"toldBy":{}}}"#,
+            self.spot(place.region - 1),
+            self.day(place.seen),
+            place.bounty,
+            place.water,
+            place.people,
+            self.who(place.told_by),
+        )
+    }
+
+    fn event(&self, event: &Event) -> String {
+        format!(
+            r#"{{"day":{},"moment":{},"other":{},"spot":{}}}"#,
+            self.day(event.day),
+            event.moment as u8,
+            self.who(event.other),
+            self.spot(event.region),
+        )
+    }
+}
+
+fn needs(body: &Body) -> String {
+    let needs = [body.hunger, body.thirst, body.cold, body.fatigue, body.lonely, body.restless];
+    list(needs.iter().map(|need| format!("{need:.3}")))
+}
+
+fn list(items: impl Iterator<Item = String>) -> String {
+    let mut text = String::from("[");
+    for (i, item) in items.enumerate() {
+        let comma = if i > 0 { "," } else { "" };
+        let _ = write!(text, "{comma}{item}");
+    }
+    text.push(']');
+    text
+}

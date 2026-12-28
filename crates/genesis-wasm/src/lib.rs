@@ -4,6 +4,7 @@
 //! WebAssembly memory, so the worker can transfer it to the page and later
 //! memory growth cannot invalidate it.
 
+mod citizen;
 mod textures;
 
 use genesis_core::seed_from_text;
@@ -187,6 +188,47 @@ impl Engine {
     /// Bytes per region: snow, greenness, soil water, temperature departure.
     pub fn weather(&self) -> Vec<u8> {
         self.simulation.environment().view()
+    }
+
+    // The people.
+
+    /// `id, x, y, activity` for everyone alive, ordered by id.
+    pub fn people(&self) -> Vec<f32> {
+        let people = self.simulation.people();
+        let mut out = Vec::with_capacity(people.len() * 4);
+        for (i, body) in people.bodies.iter().enumerate() {
+            let activity = f32::from(people.plans[i].activity as u8);
+            out.extend([people.ids[i] as f32, body.x, body.y, activity]);
+        }
+        out
+    }
+
+    /// Bytes per region: wild food, people (five steps each), unused, unused.
+    pub fn life(&self) -> Vec<u8> {
+        let (ecology, people) = (self.simulation.ecology(), self.simulation.people());
+        let crowd = people.crowd().iter().enumerate();
+        crowd
+            .flat_map(|(region, &people)| {
+                [ecology.view(region), people.saturating_mul(5).min(255) as u8, 0, 255]
+            })
+            .collect()
+    }
+
+    /// Nine numbers for each completed year: people alive, births, deaths from
+    /// hunger, thirst, cold, injury, illness and age, and regions lived in.
+    pub fn history(&self) -> Vec<u32> {
+        let years = self.simulation.people().history.iter();
+        years
+            .flat_map(|year| {
+                let [a, b, c, d, e, f] = year.deaths;
+                [year.alive, year.births, a, b, c, d, e, f, year.regions]
+            })
+            .collect()
+    }
+
+    /// One person as JSON, or nothing if they are not alive.
+    pub fn citizen(&self, id: u32) -> Option<String> {
+        citizen::describe(&self.simulation, self.world.params.seed, id)
     }
 
     pub fn snapshot(&self) -> Vec<u8> {

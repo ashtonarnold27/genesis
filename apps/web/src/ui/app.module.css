@@ -808,3 +808,297 @@
     width: max-content;
   }
 }
+
+/* People */
+
+.person {
+  display: flex;
+  flex-direction: column;
+  width: 320px;
+  padding: 12px 16px 0;
+  /* Leaves room for the bar above and the zoom buttons below. */
+  max-height: calc(100dvh - 240px);
+}
+
+.person .placeHead h2 {
+  flex: 1;
+}
+
+.person .placeHead .button[aria-pressed="true"] {
+  color: var(--amber);
+}
+
+.doing {
+  margin-top: 6px;
+  font-weight: 600;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  margin: 12px -16px 0;
+  padding: 0 16px 14px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--raised-strong) transparent;
+}
+
+.section {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.section h3 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.section h3 small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--quiet);
+}
+
+.choice,
+.other {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.choice {
+  margin-bottom: 8px;
+}
+
+.choice output,
+.other output,
+.reasons output {
+  font-variant-numeric: tabular-nums;
+}
+
+.other {
+  padding: 2px 0;
+  color: var(--quiet);
+}
+
+.also {
+  margin: 10px 0 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink);
+}
+
+.reasons li,
+.needs li {
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  min-height: 22px;
+  font-size: 13px;
+  color: var(--quiet);
+}
+
+.reasons li {
+  grid-template-columns: 66px 1fr 42px;
+}
+
+.reasons output {
+  text-align: right;
+  color: var(--ink);
+}
+
+/* What speaks for an option grows to the right, and against it to the left. */
+.reasons i {
+  position: relative;
+  height: 8px;
+  background:
+    linear-gradient(var(--raised-strong), var(--raised-strong)) center / 1px 100% no-repeat;
+}
+
+.reasons b {
+  position: absolute;
+  left: 50%;
+  height: 100%;
+  border-radius: 0 3px 3px 0;
+  background: #7fb3d5;
+}
+
+.reasons .against b {
+  right: 50%;
+  left: auto;
+  border-radius: 3px 0 0 3px;
+  background: #d08770;
+}
+
+.needs li {
+  grid-template-columns: 78px 1fr;
+}
+
+.needs i {
+  height: 5px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--raised-strong);
+}
+
+.needs b {
+  display: block;
+  height: 100%;
+  background: #8b98a8;
+  transition: width var(--quick);
+}
+
+.needs [data-state="pressing"] b {
+  background: #d9b38c;
+}
+
+.needs [data-state="desperate"] b {
+  background: #e0705a;
+}
+
+.needs [data-state="desperate"] span {
+  color: var(--ink);
+}
+
+.note {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--quiet);
+}
+
+.rows li,
+.story li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+  font-size: 13px;
+  color: var(--quiet);
+}
+
+.rows li > :last-child,
+.story li > :last-child {
+  text-align: right;
+}
+
+.story {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.strong {
+  color: var(--ink);
+}
+
+.link {
+  padding: 0;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: rgb(255 255 255 / 0.3);
+  text-underline-offset: 3px;
+}
+
+.link:hover {
+  text-decoration-color: currentcolor;
+}
+
+.population {
+  width: 284px;
+  padding: 12px 16px 14px;
+}
+
+.population .panelTitle {
+  padding: 0;
+}
+
+.headline {
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart {
+  margin: 10px 0 12px;
+}
+
+.chart svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.chart path {
+  fill: rgb(240 179 90 / 0.14);
+}
+
+.chart polyline {
+  fill: none;
+  stroke: var(--amber);
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+}
+
+.chart line {
+  stroke: rgb(255 255 255 / 0.25);
+}
+
+.chart circle {
+  fill: var(--amber);
+}
+
+.chart figcaption {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--quiet);
+}
+
+.meet {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 14px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--raised);
+  transition: background var(--quick);
+}
+
+.meet:hover {
+  background: var(--raised-strong);
+}
+
+.meet svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 860px) {
+  .population .chart,
+  .population .facts {
+    display: none;
+  }
+
+  .population {
+    width: auto;
+  }
+
+  .headline {
+    font-size: 20px;
+  }
+}
+
+@media (max-width: 620px) {
+  .person {
+    max-height: 46dvh;
+  }
+}

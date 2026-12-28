@@ -1,0 +1,119 @@
+import { YEAR_FIELDS, type YearField } from '@genesis/protocol';
+import { UserSearch } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import type { Session } from '../state/session';
+import { useStore } from '../state/store';
+import css from './app.module.css';
+
+const WIDTH = 252;
+const HEIGHT = 64;
+/** Room for the line's end marker and half its width. */
+const EDGE = 4;
+const CAUSES = ['hunger', 'thirst', 'cold', 'injury', 'illness', 'age'] as const;
+
+type Year = Record<YearField, number>;
+
+/** How everyone is doing. Shown while no place or person is selected. */
+export function PopulationPanel({ session }: { session: Session }) {
+  const alive = useStore((s) => (s.frame?.people.length ?? 0) / 4);
+  const history = useStore((s) => s.history);
+  const busy = useStore((s) => s.selection !== null || s.person !== null);
+  const years = useMemo(() => readYears(history), [history]);
+  if (busy) return null;
+
+  const recent = years.slice(-10);
+  const total = (field: YearField) => recent.reduce((sum, year) => sum + year[field], 0);
+  const births = total('births');
+  const deaths = CAUSES.map((cause) => ({ cause, count: total(cause) })).sort(
+    (a, b) => b.count - a.count,
+  );
+  const lost = deaths.reduce((sum, { count }) => sum + count, 0);
+  const span = recent.length === 1 ? 'last year' : `last ${recent.length} years`;
+  return (
+    <aside className={`${css.panel} ${css.right} ${css.population}`} aria-label="Population">
+      <h2 className={css.panelTitle}>People</h2>
+      <p className={css.headline}>{alive.toLocaleString()}</p>
+      {years.length > 1 && <Chart years={years} />}
+      {recent.length > 0 && (
+        <dl className={css.facts}>
+          <div>
+            <dt>Births, {span}</dt>
+            <dd>{births.toLocaleString()}</dd>
+          </div>
+          <div>
+            <dt>Deaths, {span}</dt>
+            <dd>{lost.toLocaleString()}</dd>
+          </div>
+          {lost > 0 && (
+            <div>
+              <dt>Most died of</dt>
+              <dd>{deaths[0]?.cause === 'age' ? 'old age' : deaths[0]?.cause}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+      {alive > 0 ? (
+        <button type="button" className={css.meet} onClick={() => session.meetSomeone()}>
+          <UserSearch aria-hidden />
+          Meet someone
+        </button>
+      ) : (
+        <p className={css.today}>Nobody is left. The land goes on without them.</p>
+      )}
+    </aside>
+  );
+}
+
+function readYears(history: Uint32Array | null): Year[] {
+  if (!history) return [];
+  const width = YEAR_FIELDS.length;
+  return Array.from(
+    { length: history.length / width },
+    (_, i) =>
+      Object.fromEntries(
+        YEAR_FIELDS.map((field, k) => [field, history[i * width + k] ?? 0]),
+      ) as Year,
+  );
+}
+
+/** Population over the whole of history, with a readout under the pointer. */
+function Chart({ years }: { years: Year[] }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const most = Math.max(...years.map((year) => year.alive), 1);
+  const x = (i: number) => EDGE + (i / (years.length - 1)) * (WIDTH - 2 * EDGE);
+  const y = (value: number) => HEIGHT - EDGE - (value / most) * (HEIGHT - 2 * EDGE);
+  // Centuries hold more years than the chart has pixels. Skip some.
+  const step = Math.max(1, Math.floor(years.length / WIDTH));
+  const shown = years.flatMap((year, i) =>
+    i % step === 0 || i === years.length - 1
+      ? [`${x(i).toFixed(1)},${y(year.alive).toFixed(1)}`]
+      : [],
+  );
+  const at = hover ?? years.length - 1;
+  const value = years[at]?.alive ?? 0;
+  return (
+    <figure className={css.chart}>
+      <svg
+        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+        role="img"
+        aria-label={`Population by year. ${value.toLocaleString()} at the end of year ${at + 1}, at most ${most.toLocaleString()}.`}
+        onPointerMove={(event) => {
+          const box = event.currentTarget.getBoundingClientRect();
+          const share = (event.clientX - box.left) / box.width;
+          const i = Math.round(share * (years.length - 1));
+          setHover(Math.min(years.length - 1, Math.max(0, i)));
+        }}
+        onPointerLeave={() => setHover(null)}
+      >
+        <path d={`M${x(0)},${HEIGHT} L${shown.join(' L')} L${x(years.length - 1)},${HEIGHT} Z`} />
+        <polyline points={shown.join(' ')} />
+        {hover !== null && <line x1={x(at)} x2={x(at)} y1={0} y2={HEIGHT} />}
+        <circle cx={x(at)} cy={y(value)} r={3} />
+      </svg>
+      <figcaption>
+        <span>Year {at + 1}</span>
+        <span>{value.toLocaleString()} people</span>
+      </figcaption>
+    </figure>
+  );
+}

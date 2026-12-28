@@ -2,6 +2,8 @@ import type { Camera, Point } from './camera';
 
 export interface InputHandlers {
   onTap(point: Point): void;
+  /** The person moved the map by hand. */
+  onPan(): void;
 }
 
 /** Movement below this many pixels still counts as a tap. */
@@ -45,6 +47,7 @@ export class CameraInput {
     if (dx || dy) {
       const step = (KEY_SPEED * seconds) / Math.hypot(dx, dy);
       this.camera()?.dragBy(-dx * step, -dy * step);
+      this.handlers.onPan();
     }
   }
 
@@ -71,7 +74,10 @@ export class CameraInput {
 
     if (this.#pointers.size === 1) {
       this.#travel += Math.hypot(point.x - before.x, point.y - before.y);
-      if (this.#travel > TAP_SLOP) camera.dragBy(point.x - before.x, point.y - before.y);
+      if (this.#travel > TAP_SLOP) {
+        camera.dragBy(point.x - before.x, point.y - before.y);
+        this.handlers.onPan();
+      }
       this.#samples.push({ time: event.timeStamp, ...point });
       if (this.#samples.length > 6) this.#samples.shift();
     } else {

@@ -1,0 +1,143 @@
+import type { Point } from './camera';
+
+/** Numbers per person in `Frame.people`: id, x, y, activity. */
+const STRIDE = 4;
+/** Numbers per person sent to the graphics card: from, to, id, activity. */
+export const CROWD_STRIDE = 6;
+/** Someone this far away, in cells, has not walked there: do not animate it. */
+const LEAP = 24;
+
+/**
+ * Where everyone is, between one simulation frame and the next.
+ *
+ * Both lists are ordered by id, so matching people up is one walk through
+ * them. The graphics card then blends each person from the old position to the
+ * new one, and no per-person work happens in the frame loop.
+ */
+export class Crowd {
+  /** For the graphics card: from x, from y, to x, to y, id, activity. */
+  data = new Float32Array(0);
+  count = 0;
+
+  /** Takes in new positions. `progress` says how far the last move had got. */
+  update(people: Float32Array, progress: number): void {
+    const before = this.data;
+    const beforeCount = this.count;
+    const count = people.length / STRIDE;
+    const next = new Float32Array(count * CROWD_STRIDE);
+    let j = 0;
+    for (let i = 0; i < count; i++) {
+      const id = people[i * STRIDE] ?? 0;
+      // Everyone at a camp stands a little apart.
+      const turn = id * 2.39996;
+      const ring = 0.1 + 0.34 * ((id * 0.137) % 1);
+      const x = (people[i * STRIDE + 1] ?? 0) + Math.cos(turn) * ring;
+      const y = (people[i * STRIDE + 2] ?? 0) + Math.sin(turn) * ring;
+      while (j < beforeCount && (before[j * CROWD_STRIDE + 4] ?? 0) < id) j++;
+      let fromX = x;
+      let fromY = y;
+      if (j < beforeCount && before[j * CROWD_STRIDE + 4] === id) {
+        const at = blend(before, j, progress);
+        if (Math.hypot(at.x - x, at.y - y) < LEAP) {
+          fromX = at.x;
+          fromY = at.y;
+        }
+      }
+      next.set([fromX, fromY, x, y, id, people[i * STRIDE + 3] ?? 0], i * CROWD_STRIDE);
+    }
+    this.data = next;
+    this.count = count;
+  }
+
+  /** Where a person is now, in cells. Null if they are not alive. */
+  find(id: number, progress: number): Point | null {
+    let low = 0;
+    let high = this.count - 1;
+    while (low <= high) {
+      const middle = (low + high) >> 1;
+      const found = this.data[middle * CROWD_STRIDE + 4] ?? 0;
+      if (found === id) return blend(this.data, middle, progress);
+      if (found < id) low = middle + 1;
+      else high = middle - 1;
+    }
+    return null;
+  }
+
+  /** The person nearest to a point, if there is one within `reach` cells. */
+  nearest(point: Point, reach: number, progress: number): number | null {
+    let best: number | null = null;
+    let least = reach;
+    for (let i = 0; i < this.count; i++) {
+      const at = blend(this.data, i, progress);
+      const distance = Math.hypot(at.x - point.x, at.y - point.y);
+      if (distance <= least) {
+        least = distance;
+        best = this.data[i * CROWD_STRIDE + 4] ?? null;
+      }
+    }
+    return best;
+  }
+}
+
+function blend(data: Float32Array, i: number, t: number): Point {
+  const [fromX = 0, fromY = 0, toX = 0, toY = 0] = data.subarray(
+    i * CROWD_STRIDE,
+    i * CROWD_STRIDE + 4,
+  );
+  return { x: fromX + (toX - fromX) * t, y: fromY + (toY - fromY) * t };
+}
+
+export const CROWD_VERTEX = /* glsl */ `#version 300 es
+in vec2 aCorner;
+in vec4 aMove; // from, to
+in vec2 aWho;  // id, activity
+
+uniform vec2 uCentre;
+uniform vec2 uHalfView;
+uniform float uPixel;
+uniform float uProgress;
+
+out vec2 vCorner;
+out float vCore; // radius of the solid part, as a share of the whole
+out float vNear;
+out float vSoft; // width of one pixel, as a share of the whole
+
+void main() {
+  vec2 cell = mix(aMove.xy, aMove.zw, uProgress);
+  float scale = 1.0 / uPixel;
+  bool child = aWho.y > 7.5;
+
+  vNear = smoothstep(6.0, 22.0, scale);
+  float core = mix(1.15, 4.6, smoothstep(1.5, 50.0, scale)) * (child ? 0.72 : 1.0);
+  float glow = mix(8.0, 17.0, smoothstep(1.0, 30.0, scale));
+  float size = max(glow, core + 2.0);
+  vCore = core / size;
+  vSoft = 1.0 / size;
+  vCorner = aCorner;
+  vec2 clip = (cell + aCorner * size * uPixel - uCentre) / uHalfView;
+  gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+}`;
+
+export const CROWD_FRAGMENT = /* glsl */ `#version 300 es
+precision highp float;
+
+in vec2 vCorner;
+in float vCore;
+in float vNear;
+in float vSoft;
+out vec4 outColour;
+
+void main() {
+  float r = length(vCorner);
+  if (r > 1.0) discard;
+  // The glow only adds light, so camps grow warmer as people gather.
+  float fall = 1.0 - r;
+  vec3 light = vec3(0.95, 0.50, 0.15) * fall * fall * mix(0.34, 0.15, vNear);
+  // Up close, a dark rim keeps people readable on snow and sand.
+  float rim = 1.0 - smoothstep(vCore, vCore + 1.6 * vSoft, r);
+  float core = 1.0 - smoothstep(vCore - vSoft, vCore, r);
+  vec3 body = mix(vec3(1.0, 0.83, 0.55), vec3(0.96, 0.71, 0.36), smoothstep(0.0, vCore, r));
+  float alpha = max(core, rim * 0.62 * vNear);
+  vec3 colour = mix(vec3(0.09, 0.06, 0.04), body, core) * alpha;
+  outColour = vec4(colour + light * (1.0 - alpha), alpha);
+}`;

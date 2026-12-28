@@ -3,6 +3,7 @@
 use std::sync::LazyLock;
 
 use genesis_sim::calendar::DAYS_PER_YEAR;
+use genesis_sim::people::record::{Activity, NOBODY};
 use genesis_sim::{Command, Simulation, SnapshotError};
 use genesis_worldgen::{World, WorldParams};
 use proptest::prelude::*;
@@ -56,16 +57,19 @@ proptest! {
     }
 
     #[test]
-    fn damaged_snapshots_are_refused(cut in 0_usize..400, flip in 0_usize..60) {
+    fn damaged_snapshots_are_refused(cut in 0_usize..400, flip in any::<prop::sample::Index>()) {
         let bytes = Simulation::new(&WORLD).snapshot();
         prop_assert_eq!(
             Simulation::restore(&WORLD, &bytes[..cut]).err(),
             Some(SnapshotError::Damaged)
         );
         let mut altered = bytes;
-        altered[flip] ^= 0xff;
-        // Any outcome is fine except a panic.
-        let _ = Simulation::restore(&WORLD, &altered);
+        let length = altered.len();
+        altered[flip.index(length)] ^= 0xff;
+        // Any outcome is fine except a panic, then or later.
+        if let Ok(mut simulation) = Simulation::restore(&WORLD, &altered) {
+            simulation.advance(10);
+        }
     }
 }
 
@@ -100,4 +104,85 @@ fn centuries_stay_stable() {
     let environment = simulation.environment();
     assert!(environment.greenness().data().iter().all(|v| (0.0..=1.0).contains(v)));
     assert_eq!(simulation.date().year, 201);
+}
+
+#[test]
+fn people_keep_their_records_straight() {
+    let mut simulation = Simulation::new(&WORLD);
+    for _ in 0..30 {
+        simulation.advance(DAYS_PER_YEAR);
+        let people = simulation.people();
+        assert!(people.ids.is_sorted(), "ids must stay in order");
+        for i in 0..people.len() {
+            let body = &people.bodies[i];
+            assert!(body.stock >= 0.0 && body.health > 0.0);
+            for need in [body.hunger, body.thirst, body.cold, body.fatigue, body.lonely] {
+                assert!((0.0..=1.0).contains(&need), "need out of range: {need}");
+            }
+            // Couples agree that they are one, unless one has just died.
+            if let Some(partner) = people.find(people.families[i].partner) {
+                assert_eq!(people.families[partner].partner, people.ids[i]);
+            }
+            let options = &people.decisions[i].options[..people.decisions[i].count as usize];
+            assert!(options.is_sorted_by(|a, b| a.score() >= b.score()));
+        }
+    }
+}
+
+#[test]
+fn everyone_stands_on_a_region_that_can_be_lived_in() {
+    let mut simulation = Simulation::new(&WORLD);
+    simulation.advance(DAYS_PER_YEAR * 10);
+    let land = simulation.land();
+    for plan in &simulation.people().plans {
+        assert!(land.regions[plan.here as usize].is_habitable());
+    }
+}
+
+#[test]
+fn news_travels_between_people() {
+    let mut simulation = Simulation::new(&WORLD);
+    simulation.advance(DAYS_PER_YEAR * 5);
+    let people = simulation.people();
+    let hearsay = people
+        .memories
+        .iter()
+        .flat_map(|memory| memory.places.iter())
+        .filter(|place| place.region > 0 && place.told_by != NOBODY)
+        .count();
+    assert!(hearsay > 0, "nobody knows a place from someone else");
+}
+
+#[test]
+fn hunger_and_not_habit_sends_people_to_work() {
+    let mut simulation = Simulation::new(&WORLD);
+    let (mut working, mut resting) = ((0.0, 0), (0.0, 0));
+    for _ in 0..200 {
+        simulation.advance(7);
+        let people = simulation.people();
+        for (plan, body) in people.plans.iter().zip(&people.bodies) {
+            match plan.activity {
+                Activity::Forage | Activity::Hunt | Activity::Fish => {
+                    working = (working.0 + body.stock, working.1 + 1);
+                }
+                Activity::Rest => resting = (resting.0 + body.stock, resting.1 + 1),
+                _ => {}
+            }
+        }
+    }
+    let mean = |(sum, count): (f32, i32)| sum / count.max(1) as f32;
+    assert!(mean(working) < mean(resting), "those at work should have less in store");
+}
+
+/// Two bitter, rainless decades against two ordinary ones.
+#[test]
+fn a_ruined_climate_costs_lives() {
+    let after = |warmth, rainfall| {
+        let mut simulation = Simulation::new(&WORLD);
+        simulation.apply(climate(warmth, rainfall));
+        simulation.advance(DAYS_PER_YEAR * 20);
+        simulation.people().len()
+    };
+    let (ordinary, ruined) = (after(0.0, 1.0), after(-9.0, 0.1));
+    assert!(ruined * 2 < ordinary, "{ruined} left, against {ordinary}");
 }

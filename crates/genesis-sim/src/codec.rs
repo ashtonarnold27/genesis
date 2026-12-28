@@ -5,6 +5,8 @@
 
 use std::fmt;
 
+use genesis_core::StateHasher;
+
 const MAGIC: &[u8; 4] = b"GNSS";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,6 +30,54 @@ impl fmt::Display for SnapshotError {
 }
 
 impl std::error::Error for SnapshotError {}
+
+/// Walks over the fields of a piece of state.
+///
+/// Saving, loading and hashing all go through one `visit` method per type, so
+/// a new field cannot be saved but forgotten in the hash, or the reverse.
+pub trait Fields {
+    fn number(&mut self, value: &mut u32);
+    fn float(&mut self, value: &mut f32);
+}
+
+/// Visits an array whose length both sides already know.
+pub fn visit_f32s(values: &mut [f32], fields: &mut impl Fields) {
+    for value in values {
+        fields.float(value);
+    }
+}
+
+impl Fields for Writer {
+    fn number(&mut self, value: &mut u32) {
+        self.u32(*value);
+    }
+
+    fn float(&mut self, value: &mut f32) {
+        self.f32(*value);
+    }
+}
+
+impl Fields for StateHasher {
+    fn number(&mut self, value: &mut u32) {
+        self.write_u64(u64::from(*value));
+    }
+
+    fn float(&mut self, value: &mut f32) {
+        self.write_u64(u64::from(value.to_bits()));
+    }
+}
+
+/// Fills fields from a snapshot. After damaged input it yields zeros and
+/// remembers the failure, which `finish` reports.
+impl Fields for Reader<'_> {
+    fn number(&mut self, value: &mut u32) {
+        *value = self.u32().unwrap_or_else(|_| self.spoil());
+    }
+
+    fn float(&mut self, value: &mut f32) {
+        *value = self.f32().unwrap_or_else(|_| self.spoil());
+    }
+}
 
 pub struct Writer(Vec<u8>);
 
@@ -60,16 +110,20 @@ impl Writer {
     }
 }
 
-pub struct Reader<'a>(&'a [u8]);
+pub struct Reader<'a> {
+    rest: &'a [u8],
+    spoiled: bool,
+}
 
 impl<'a> Reader<'a> {
     pub fn new(bytes: &'a [u8]) -> Result<Self, SnapshotError> {
-        bytes.strip_prefix(MAGIC).map(Self).ok_or(SnapshotError::Damaged)
+        let rest = bytes.strip_prefix(MAGIC).ok_or(SnapshotError::Damaged)?;
+        Ok(Self { rest, spoiled: false })
     }
 
     fn take<const N: usize>(&mut self) -> Result<[u8; N], SnapshotError> {
-        let (head, rest) = self.0.split_first_chunk::<N>().ok_or(SnapshotError::Damaged)?;
-        self.0 = rest;
+        let (head, rest) = self.rest.split_first_chunk::<N>().ok_or(SnapshotError::Damaged)?;
+        self.rest = rest;
         Ok(*head)
     }
 
@@ -98,7 +152,18 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
+    /// Reports whether any field so far could not be read.
+    pub fn check(&self) -> Result<(), SnapshotError> {
+        if self.spoiled { Err(SnapshotError::Damaged) } else { Ok(()) }
+    }
+
+    fn spoil<T: Default>(&mut self) -> T {
+        self.spoiled = true;
+        self.rest = &[];
+        T::default()
+    }
+
     pub fn finish(self) -> Result<(), SnapshotError> {
-        if self.0.is_empty() { Ok(()) } else { Err(SnapshotError::Damaged) }
+        if self.rest.is_empty() && !self.spoiled { Ok(()) } else { Err(SnapshotError::Damaged) }
     }
 }

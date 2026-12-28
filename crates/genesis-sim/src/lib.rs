@@ -6,7 +6,10 @@
 
 pub mod calendar;
 mod codec;
+pub mod ecology;
 pub mod environment;
+pub mod land;
+pub mod people;
 
 use genesis_core::StateHasher;
 use genesis_worldgen::World;
@@ -14,10 +17,14 @@ use genesis_worldgen::World;
 pub use calendar::Date;
 pub use codec::SnapshotError;
 use codec::{Reader, Writer};
+use ecology::Ecology;
 use environment::Environment;
+use land::Land;
+use people::People;
+use people::record::EPOCH;
 
 /// Raise this whenever the same inputs would produce different state.
-pub const ENGINE_VERSION: u32 = 1;
+pub const ENGINE_VERSION: u32 = 2;
 
 /// An outside influence on the world. Commands are the only way in.
 ///
@@ -47,15 +54,25 @@ pub struct Simulation {
     tick: u64,
     log: Vec<LoggedCommand>,
     environment: Environment,
+    land: Land,
+    ecology: Ecology,
+    people: People,
 }
 
 impl Simulation {
     pub fn new(world: &World) -> Self {
+        let environment = Environment::new(world);
+        let land = Land::new(world);
+        let ecology = Ecology::new(&land);
+        let people = People::new(world.params.seed, &land, &ecology, &environment);
         Self {
             world_hash: world.hash(),
             tick: 0,
             log: Vec::new(),
-            environment: Environment::new(world),
+            environment,
+            land,
+            ecology,
+            people,
         }
     }
 
@@ -86,6 +103,23 @@ impl Simulation {
         &self.environment
     }
 
+    pub fn land(&self) -> &Land {
+        &self.land
+    }
+
+    pub fn ecology(&self) -> &Ecology {
+        &self.ecology
+    }
+
+    pub fn people(&self) -> &People {
+        &self.people
+    }
+
+    /// Today on the scale that people's lives are recorded in.
+    pub fn today(&self) -> u32 {
+        EPOCH.saturating_add(u32::try_from(self.tick).unwrap_or(u32::MAX))
+    }
+
     /// Applies a command now and records it in history.
     pub fn apply(&mut self, command: Command) {
         match command {
@@ -108,6 +142,9 @@ impl Simulation {
     pub fn advance(&mut self, days: u64) {
         for _ in 0..days {
             self.environment.step(self.tick);
+            self.ecology.step(&self.land, &self.environment);
+            let today = self.today();
+            self.people.step(&self.land, &mut self.ecology, &self.environment, today);
             self.tick += 1;
         }
     }
@@ -118,6 +155,8 @@ impl Simulation {
         hasher.write_u64(self.world_hash);
         hasher.write_u64(self.tick);
         self.environment.hash_into(&mut hasher);
+        self.ecology.clone().visit(&mut hasher);
+        self.people.clone().visit(&mut hasher);
         hasher.finish()
     }
 
@@ -136,6 +175,8 @@ impl Simulation {
             writer.f32(rainfall);
         }
         self.environment.write(&mut writer);
+        self.ecology.clone().visit(&mut writer);
+        self.people.clone().visit(&mut writer);
         writer.finish()
     }
 
@@ -156,6 +197,8 @@ impl Simulation {
             simulation.log.push(LoggedCommand { tick, command });
         }
         simulation.environment.read(&mut reader)?;
+        simulation.ecology.visit(&mut reader);
+        simulation.people.read(&mut reader)?;
         reader.finish()?;
         Ok(simulation)
     }

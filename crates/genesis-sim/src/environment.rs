@@ -4,9 +4,9 @@
 //! per region keeps a simulated year down to a few milliseconds, and the
 //! renderer refines the result with the full-resolution terrain.
 
-use genesis_core::math::{cos, smoothstep, to_unorm8};
+use genesis_core::math::{cos, lerp, smoothstep, to_unorm8};
 use genesis_core::{Grid, Noise, StateHasher};
-use genesis_worldgen::World;
+use genesis_worldgen::{Biome, World};
 
 use crate::calendar::{DAYS_PER_YEAR, day_of_year};
 use crate::codec::{Reader, SnapshotError, Writer};
@@ -22,6 +22,9 @@ const MAX_SNOW: f32 = 2500.0;
 const MELT_RATE: f32 = 3.2;
 /// Water the soil can hold, in millimetres.
 const SOIL_CAPACITY: f32 = 160.0;
+/// Weather is worked out at every fourth region and blended in between. The
+/// smallest front spans eighteen regions, so nothing is lost.
+const WEATHER_STEP: usize = 4;
 /// Range of temperatures that the exported view can represent.
 const VIEW_SHIFT: f32 = 40.0;
 
@@ -31,6 +34,8 @@ pub struct Environment {
     mean_temperature: Grid<f32>,
     temperature_swing: Grid<f32>,
     daily_rain: Grid<f32>,
+    /// Whether any of the region is land. Snow and soil do not matter at sea.
+    has_land: Vec<bool>,
     fronts: Noise,
     showers: Noise,
 
@@ -60,6 +65,15 @@ impl Environment {
             daily_rain: Grid::from_fn(width, height, |x, y| {
                 rain[y * width + x] / DAYS_PER_YEAR as f32
             }),
+            has_land: (0..width * height)
+                .map(|i| {
+                    let (rx, ry) = (i % width * REGION_CELLS, i / width * REGION_CELLS);
+                    (0..REGION_CELLS * REGION_CELLS).any(|k| {
+                        let (x, y) = (rx + k % REGION_CELLS, ry + k / REGION_CELLS);
+                        *world.biome.clamped(x as i32, y as i32) != Biome::Ocean as u8
+                    })
+                })
+                .collect(),
             fronts: Noise::new(world.params.seed, "weather-fronts"),
             showers: Noise::new(world.params.seed, "weather-showers"),
             warmth: 0.0,
@@ -107,6 +121,22 @@ impl Environment {
         &self.greenness
     }
 
+    /// Today's temperature in degrees Celsius.
+    pub fn temperature(&self, region: usize) -> f32 {
+        self.mean_temperature[region] + self.departure[region]
+    }
+
+    /// The temperature that a region has over a whole year.
+    pub fn usual_temperature(&self, region: usize) -> f32 {
+        self.mean_temperature[region] + self.warmth
+    }
+
+    /// How easily drinking water is found away from rivers, from 0 to 1.
+    pub fn surface_water(&self, region: usize) -> f32 {
+        let springs = smoothstep(0.06, 0.28, self.soil[region] / SOIL_CAPACITY);
+        springs.max(smoothstep(1.0, 8.0, self.snow[region]))
+    }
+
     pub(crate) fn set_climate(&mut self, warmth: f32, rainfall: f32) {
         self.warmth = warmth;
         self.rainfall = rainfall;
@@ -122,16 +152,39 @@ impl Environment {
         let drift = (tick % (1 << 16)) as f32 * 0.11;
         let sway = (tick % (1 << 16)) as f32 * 0.023;
         let width = self.snow.width();
+        let across = width / WEATHER_STEP + 2;
+        let down = self.snow.height() / WEATHER_STEP + 2;
+        let sky: Vec<(f32, f32)> = (0..across * down)
+            .map(|k| {
+                let x = (k % across * WEATHER_STEP) as f32;
+                let y = (k / across * WEATHER_STEP) as f32;
+                (
+                    self.fronts.sample(x * 0.055 - drift, y * 0.055 + sway),
+                    self.showers.sample(x * 0.09 - drift * 1.3, y * 0.09 - sway),
+                )
+            })
+            .collect();
 
         for i in 0..self.snow.len() {
-            let (x, y) = ((i % width) as f32, (i / width) as f32);
-            let front = self.fronts.sample(x * 0.055 - drift, y * 0.055 + sway);
-            let shower = self.showers.sample(x * 0.09 - drift * 1.3, y * 0.09 - sway);
+            let (x, y) = (i % width, i / width);
+            let k = y / WEATHER_STEP * across + x / WEATHER_STEP;
+            let share = |v: usize| (v % WEATHER_STEP) as f32 / WEATHER_STEP as f32;
+            let (tx, ty) = (share(x), share(y));
+            let blend = |part: fn((f32, f32)) -> f32| {
+                let upper = lerp(part(sky[k]), part(sky[k + 1]), tx);
+                let lower = lerp(part(sky[k + across]), part(sky[k + across + 1]), tx);
+                lerp(upper, lower, ty)
+            };
+            let front = blend(|(front, _)| front);
+            let shower = blend(|(_, shower)| shower);
 
             let swing = self.temperature_swing[i];
             let departure = self.warmth + swing * season + front * (2.0 + 0.3 * swing);
             let temperature = self.mean_temperature[i] + departure;
             self.departure[i] = departure;
+            if !self.has_land[i] {
+                continue;
+            }
 
             // Showers average out to 1 over time.
             let water = self.daily_rain[i] * self.rainfall * (1.0 + 2.2 * shower).max(0.0);

@@ -3,7 +3,7 @@ import { type DBSchema, type IDBPDatabase, openDB } from 'idb';
 
 /**
  * A saved world. Geography is not stored: it is rebuilt from the settings, so
- * a save is a few hundred kilobytes instead of tens of megabytes.
+ * a save holds only the weather and the people.
  */
 export interface Save {
   id: string;

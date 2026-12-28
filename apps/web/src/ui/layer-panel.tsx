@@ -8,6 +8,8 @@ import {
   Puzzle,
   Thermometer,
   TreePine,
+  Users,
+  Wheat,
 } from 'lucide-react';
 import type { Session } from '../state/session';
 import { useStore } from '../state/store';
@@ -20,6 +22,8 @@ const ICONS: Record<LayerId, LucideIcon> = {
   rainfall: CloudRain,
   biomes: TreePine,
   plates: Puzzle,
+  food: Wheat,
+  people: Users,
 };
 
 const toCss = (colour: Rgb) => `rgb(${colour.map(Math.round).join(' ')})`;

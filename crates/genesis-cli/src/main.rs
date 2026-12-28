@@ -15,6 +15,7 @@ genesis map <seed> <file.png>   draw a world
 genesis hash <days> <seed>...   print world and history fingerprints
 genesis time <seed>             time generation and a decade of simulation
 genesis survey <count>          summarise many worlds
+genesis people <years> <seed>...  follow populations through time
 ";
 
 fn main() -> ExitCode {
@@ -42,6 +43,12 @@ fn main() -> ExitCode {
             Ok(count) => survey(count),
             Err(_) => return usage(),
         },
+        ["people", years, seeds @ ..] if !seeds.is_empty() => {
+            let Ok(years) = years.parse() else { return usage() };
+            for seed in seeds {
+                people(seed, years);
+            }
+        }
         _ => return usage(),
     }
     ExitCode::SUCCESS
@@ -100,4 +107,35 @@ fn survey(count: u64) {
             world.rivers.lengths.len(),
         );
     }
+}
+
+/// Prints a population's fortunes, one line for every tenth of the time.
+fn people(seed: &str, years: u64) {
+    let mut simulation = Simulation::new(&generate(seed));
+    println!("{seed}: {} founders", simulation.people().len());
+    println!(" year  alive  regions  births  hunger thirst cold injury illness age   ms/year");
+    for part in 1..=10 {
+        let from = simulation.people().history.len();
+        let start = Instant::now();
+        let days = years * DAYS_PER_YEAR / 10;
+        simulation.advance(days);
+        let pace = start.elapsed().as_secs_f32() * 1000.0 * DAYS_PER_YEAR as f32 / days as f32;
+        let recent = &simulation.people().history[from..];
+        let births: u32 = recent.iter().map(|year| year.births).sum();
+        let deaths: [u32; 6] =
+            std::array::from_fn(|cause| recent.iter().map(|year| year.deaths[cause]).sum());
+        let regions = simulation.people().crowd().iter().filter(|&&n| n > 0).count();
+        let [hunger, thirst, cold, injury, illness, age] = deaths;
+        println!(
+            "{:>5} {:>6} {regions:>8} {births:>7} {hunger:>7} {thirst:>6} {cold:>4} {injury:>6} \
+             {illness:>7} {age:>3} {pace:>9.0}",
+            years * part / 10,
+            simulation.people().len(),
+        );
+    }
+    let mut doing = [0; 9];
+    for plan in &simulation.people().plans {
+        doing[plan.activity as usize] += 1;
+    }
+    println!("rest forage hunt fish warm talk travel explore follow: {doing:?}\n");
 }

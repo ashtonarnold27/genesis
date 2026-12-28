@@ -16,7 +16,7 @@ const year = (page: Page) => page.getByRole('region', { name: 'Time' }).getByTex
 
 test.describe('pictures of fixed worlds', () => {
   // `still` stops time, clouds and water, which makes frames repeatable.
-  for (const layer of ['Terrain', 'Temperature']) {
+  for (const layer of ['Terrain', 'Temperature', 'Population']) {
     test(`${layer} layer`, async ({ page }) => {
       const problems = await open(page, '/?still#seed=ember-coast');
       await page.getByRole('radio', { name: layer }).click();
@@ -35,6 +35,29 @@ test('inspecting a place describes it and traces its water', async ({ page }) =>
   await expect(place.getByText('Downstream to the sea')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(place).toBeHidden();
+});
+
+test('a person can be met, understood and left again', async ({ page }) => {
+  const problems = await open(page, '/#seed=ember-coast');
+  await page.waitForTimeout(500);
+  await page.getByRole('button', { name: 'Meet someone' }).click();
+  const person = page.getByRole('complementary', { name: 'Selected person' });
+  await expect(person.getByText(/years old, of the/)).toBeVisible();
+  await expect(person.getByRole('heading', { name: 'Why' })).toBeVisible();
+  await expect(person.getByRole('img', { name: /^Hunger: \d+%$/ })).toBeVisible();
+
+  // Family and friends lead on to each other.
+  const name = await person.getByRole('heading', { level: 2 }).textContent();
+  const friend = person.locator('li button').first();
+  const friendName = await friend.textContent();
+  await friend.click();
+  await expect(person.getByRole('heading', { level: 2 })).toHaveText(friendName ?? '');
+  expect(friendName).not.toBe(name);
+
+  await page.keyboard.press('Escape');
+  await expect(person).toBeHidden();
+  await expect(page.getByRole('complementary', { name: 'Population' })).toBeVisible();
+  expect(problems).toEqual([]);
 });
 
 test('time passes, and a saved world continues where it stopped', async ({ page }) => {
