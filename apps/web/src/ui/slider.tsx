@@ -21,6 +21,8 @@ export function Slider({ label, value, text, min, max, step, onChange }: Props) 
       </span>
       <input
         type="range"
+        // The label would name the <output>, which comes first inside it.
+        aria-label={label}
         style={at}
         min={min}
         max={max}
