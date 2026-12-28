@@ -8,6 +8,7 @@ use std::time::Instant;
 use genesis_core::seed_from_text;
 use genesis_sim::Simulation;
 use genesis_sim::calendar::DAYS_PER_YEAR;
+use genesis_sim::market::Good;
 use genesis_worldgen::{Generator, World, WorldParams};
 
 const HELP: &str = "\
@@ -115,7 +116,7 @@ fn people(seed: &str, years: u64) {
     println!("{seed}: {} founders", simulation.people().len());
     println!(
         " year  alive  regions  births  hunger thirst cold injury illness age  \
-         farmers villages largest homes  road km  ms/year"
+         farmers villages largest homes  road km  trade/y crafters  ms/year"
     );
     for part in 1..=10 {
         let from = simulation.people().history.len();
@@ -136,16 +137,41 @@ fn people(seed: &str, years: u64) {
         let [hunger, thirst, cold, injury, illness, age] = deaths;
         println!(
             "{:>5} {:>6} {regions:>8} {births:>7} {hunger:>7} {thirst:>6} {cold:>4} {injury:>6} \
-             {illness:>7} {age:>3} {:>8} {:>8} {largest:>7} {homes:>5.0} {roads:>8.0} {pace:>8.0}",
+             {illness:>7} {age:>3} {:>8} {:>8} {largest:>7} {homes:>5.0} {roads:>8.0} {:>8} {:>8} {pace:>8.0}",
             years * part / 10,
             simulation.people().len(),
             recent.last().map_or(0, |year| year.farmers),
             recent.last().map_or(0, |year| year.settlements),
+            recent.last().map_or(0, |year| year.traded),
+            recent.last().map_or(0, |year| year.crafters),
         );
     }
-    let mut doing = [0; 11];
+    markets(&simulation);
+    let mut doing = [0; 16];
     for plan in &simulation.people().plans {
         doing[plan.activity as usize] += 1;
     }
-    println!("rest forage hunt fish warm talk travel explore follow farm build: {doing:?}\n");
+    println!(
+        "rest forage hunt fish warm talk travel explore follow farm build timber ore tools cloth trade: {doing:?}\n"
+    );
+}
+
+/// Prints what the largest settlements hold, and what it is worth there.
+fn markets(simulation: &Simulation) {
+    let crowd = simulation.people().crowd();
+    let mut sites: Vec<_> = simulation.works().settlements().collect();
+    sites.sort_by_key(|&(region, _)| std::cmp::Reverse(crowd[region]));
+    let (lodes, land) = (&simulation.works().lodes, simulation.land());
+    let habitable = || (0..lodes.len()).filter(|&region| land.regions[region].is_habitable());
+    let share = habitable().filter(|&region| lodes[region] > 0.0).count() as f32
+        / habitable().count().max(1) as f32;
+    println!("{:.0}% of the land has ore within reach", share * 100.0);
+    println!("people  units and worth of food, timber, ore, tools, cloth; trade");
+    for (region, site) in sites.into_iter().take(8) {
+        print!("{:>6}", crowd[region]);
+        for good in Good::ALL {
+            print!("  {:>6.0} at {:>4.1}", site.stock(good), site.market.worth(good));
+        }
+        println!("  {:>6.0}", site.commerce.volume());
+    }
 }

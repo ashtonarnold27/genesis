@@ -14,6 +14,8 @@ const HALF_WORN: f32 = 26.0;
 const REGROWTH: f32 = 0.0011;
 /// Below this, nothing is left to see.
 const FAINTEST: f32 = 0.4;
+/// Share of the trade on a road that is forgotten in a day.
+const FORGETTING: f32 = 0.006;
 /// How much of the walking time the best road saves.
 const SAVING: f32 = 0.45;
 
@@ -21,6 +23,8 @@ const SAVING: f32 = 0.45;
 pub struct Roads {
     /// Wear of the ways from each region to its onward neighbours.
     wear: Vec<[f32; WAYS_ONWARD]>,
+    /// Worth of the goods carried along each way lately, in days of food.
+    freight: Vec<[f32; WAYS_ONWARD]>,
 }
 
 /// One stretch of road between neighbouring regions.
@@ -30,17 +34,29 @@ pub struct Stretch {
     pub to: usize,
     /// From 0 (untouched) towards 1 (a road).
     pub quality: f32,
+    /// Worth of the goods carried along it lately, in days of food.
+    pub freight: f32,
 }
 
 impl Roads {
     pub fn new(land: &Land) -> Self {
-        Self { wear: vec![[0.0; WAYS_ONWARD]; land.regions.len()] }
+        let ways = vec![[0.0; WAYS_ONWARD]; land.regions.len()];
+        Self { wear: ways.clone(), freight: ways }
     }
 
     /// Notes that somebody walked from one region to the next.
     pub fn tread(&mut self, land: &Land, from: usize, to: usize) {
         if let Some((region, way)) = land.way_between(from, to) {
             self.wear[region][way] += 1.0;
+        }
+    }
+
+    /// Notes that goods were carried along with them. A loaded walker wears
+    /// the way more than one with empty hands.
+    pub fn haul(&mut self, land: &Land, from: usize, to: usize, worth: f32) {
+        if let Some((region, way)) = land.way_between(from, to) {
+            self.wear[region][way] += 1.0;
+            self.freight[region][way] += worth;
         }
     }
 
@@ -64,11 +80,13 @@ impl Roads {
     }
 
     pub(crate) fn step(&mut self) {
-        for wear in self.wear.as_flattened_mut() {
+        let ways = self.wear.as_flattened_mut().iter_mut();
+        for (wear, freight) in ways.zip(self.freight.as_flattened_mut()) {
             if *wear > 0.0 {
                 *wear *= 1.0 - REGROWTH;
+                *freight *= 1.0 - FORGETTING;
                 if *wear < FAINTEST {
-                    *wear = 0.0;
+                    (*wear, *freight) = (0.0, 0.0);
                 }
             }
         }
@@ -80,7 +98,12 @@ impl Roads {
             ways.iter().enumerate().filter(|(_, wear)| **wear > 0.0).filter_map(
                 move |(way, &wear)| {
                     let to = land.neighbour(from, way)?;
-                    Some(Stretch { from, to, quality: wear / (wear + HALF_WORN) })
+                    Some(Stretch {
+                        from,
+                        to,
+                        quality: wear / (wear + HALF_WORN),
+                        freight: self.freight[from][way],
+                    })
                 },
             )
         })
@@ -101,20 +124,22 @@ impl Roads {
         let worn = |ways: &[f32; WAYS_ONWARD]| ways.iter().any(|&wear| wear > 0.0);
         let mut count = self.wear.iter().filter(|ways| worn(ways)).count() as u32;
         f.number(&mut count);
-        for (i, ways) in self.wear.iter_mut().enumerate().filter(|(_, ways)| worn(ways)) {
+        let ways = self.wear.iter_mut().zip(&mut self.freight).enumerate();
+        for (i, (wear, freight)) in ways.filter(|(_, (wear, _))| worn(wear)) {
             f.number(&mut (i as u32));
-            ways.iter_mut().for_each(|wear| f.float(wear));
+            wear.iter_mut().chain(freight).for_each(|value| f.float(value));
         }
     }
 
     pub(crate) fn read(&mut self, reader: &mut Reader<'_>) -> Result<(), SnapshotError> {
         self.wear.fill([0.0; WAYS_ONWARD]);
+        self.freight.fill([0.0; WAYS_ONWARD]);
         for _ in 0..reader.u32()? {
             let region = reader.u32()? as usize;
             let ways = self.wear.get_mut(region).ok_or(SnapshotError::Damaged)?;
-            for wear in ways {
-                *wear = reader.f32()?;
-                if !(0.0..1e7).contains(wear) {
+            for value in ways.iter_mut().chain(&mut self.freight[region]) {
+                *value = reader.f32()?;
+                if !(0.0..1e9).contains(value) {
                     return Err(SnapshotError::Damaged);
                 }
             }

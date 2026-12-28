@@ -13,12 +13,20 @@ use super::record::*;
 use crate::ecology::Ecology;
 use crate::environment::Environment;
 use crate::land::Land;
+use crate::market::best_deal;
 use crate::works::{FieldWork, Works, growing};
 
 /// A day's food that counts as doing well.
 const GOOD_DAY: f32 = 3.0;
 /// The furthest journey anyone plans, in regions.
 const REACH: f32 = 9.0;
+/// The same for traders, who know that there is something at the other end.
+const TRADE_REACH: f32 = 13.0;
+/// The most that worth can count for, in good days. Nobody lets a high price
+/// come before hunger.
+const MOST_WORTH: f32 = 1.3;
+/// Days of food that a day's making has to bring before it is worth starting.
+const IDLE: f32 = 0.6;
 
 /// Everything a decision may look at.
 pub struct Scene<'a> {
@@ -177,6 +185,22 @@ impl People {
             );
         }
 
+        if site.is_settlement() {
+            for (good, activity) in Activity::CRAFTS {
+                let effort = 0.5 + 0.5 * living.crafts[good as usize - 1];
+                let worth = site.worth_of_making(good, region, scene.works.lodes[here], effort);
+                // Nobody piles up what is worth next to nothing.
+                let worth = worth - IDLE;
+                if worth > 0.0 {
+                    weigh(
+                        start(activity, here)
+                            .because(Reason::Worth, foresight * (worth / GOOD_DAY).min(MOST_WORTH))
+                            .because(Reason::Effort, -0.05 - 0.35 * tired),
+                    );
+                }
+            }
+        }
+
         // Places to go.
         let here_bounty = scene.bounty(here, people);
         let here_water = scene.water(here);
@@ -197,11 +221,11 @@ impl People {
                 0.0
             }
         };
+        let bitter = smoothstep(-4.0, -22.0, temperature);
         let journey = |activity: Activity, goal: usize, days: f32, bounty: f32, water: f32| {
             let patience = 1.0 / (1.0 + 0.13 * days);
             let gain = (bounty - here_bounty) / GOOD_DAY;
             let warmer = scene.environment.usual_temperature(goal) - here_warmth;
-            let bitter = smoothstep(-4.0, -22.0, temperature);
             start(activity, goal)
                 .because(Reason::Food, food_ahead * gain * patience)
                 .because(Reason::Water, (thirst + 0.10) * (water - here_water) * patience)
@@ -230,6 +254,37 @@ impl People {
                 journey(Activity::Travel, goal, days, place.bounty * trust, place.water)
                     .because(Reason::Company, hopes * gathering * trust / (1.0 + 0.1 * days)),
             );
+        }
+        let haul = |goal: usize, worth: f32, days: f32| {
+            start(Activity::Trade, goal)
+                .because(Reason::Worth, (0.25 + 0.4 * traits.bold) * worth.min(MOST_WORTH))
+                .because(Reason::Effort, -0.06 - 0.004 * days - 0.5 * tired - 0.04 * dependents)
+                .because(Reason::Danger, -(0.02 + 0.3 * bitter) * caution)
+        };
+        if living.cargo.load().is_some() {
+            // Somebody on the road with goods has to take them somewhere.
+            let bound = if plan.activity == Activity::Trade {
+                Some(plan.goal as usize)
+            } else {
+                living.home()
+            };
+            if let Some(goal) = bound.filter(|&goal| goal != here) {
+                let days = scene.land.distance(here, goal) * 1.7;
+                weigh(haul(goal, 0.5 + living.cargo.worth() / (days + 6.0) / GOOD_DAY, days));
+            }
+        } else if living.home() == Some(here) && site.is_settlement() {
+            let (prices, spare) = (site.market.worths(), site.spare(people));
+            for place in memory.places.iter().filter(|place| place.prices.is_known()) {
+                let Some(goal) = place.at().filter(|&goal| goal != here) else { continue };
+                let regions = scene.land.distance(here, goal);
+                if regions > TRADE_REACH {
+                    continue;
+                }
+                let Some(deal) = best_deal(prices, place.prices.unpack(), spare) else { continue };
+                let days = regions * 3.4 + 2.0;
+                let worth = deal.gain * place.trust(scene.today) / days / GOOD_DAY;
+                weigh(haul(goal, worth, days));
+            }
         }
         for (goal, days) in scene.land.ways(here) {
             let known = memory.of(goal).map_or(0.0, |place| place.trust(scene.today));
@@ -266,7 +321,12 @@ impl People {
         for bond in self.bonds[i].iter() {
             let Some(other) = self.find(bond.id) else { continue };
             let plan = &self.plans[other];
-            let bound = if plan.activity.is_journey() { plan.goal } else { plan.here };
+            // Traders come back, so nobody needs to go after them.
+            let bound = match plan.activity {
+                Activity::Trade => self.livings[other].home().map_or(plan.goal, |home| home as u32),
+                activity if activity.is_journey() => plan.goal,
+                _ => plan.here,
+            };
             company.dear[company.count] = Dear {
                 at: land.spot(bound as usize),
                 now: plan.here,
