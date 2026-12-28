@@ -1,0 +1,200 @@
+import { dateFromTick, type WorldSettings } from '@genesis/protocol';
+import { Dices, Trash2, X } from 'lucide-react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import type { Save } from '../saves/store';
+import { MAX_SEED_LENGTH, RANGES, randomSeed, type Tunable } from '../state/link';
+import type { Session } from '../state/session';
+import { notify, useStore } from '../state/store';
+import css from './app.module.css';
+import { percent, Slider, signedDegrees } from './slider';
+
+const close = () => useStore.setState({ dialog: null });
+
+function Dialog({ title, children }: { title: string; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Escape already closes a native dialog
+    <dialog
+      ref={ref}
+      className={css.dialog}
+      aria-label={title}
+      onClose={close}
+      onClick={(event) => {
+        // Only the backdrop reports the dialog itself as the target.
+        if (event.target !== event.currentTarget) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        const { clientX: x, clientY: y } = event;
+        if (x < box.left || x > box.right || y < box.top || y > box.bottom) close();
+      }}
+    >
+      <div className={css.dialogHead}>
+        <h2>{title}</h2>
+        <button type="button" className={css.button} aria-label="Close" onClick={close}>
+          <X aria-hidden />
+        </button>
+      </div>
+      {children}
+    </dialog>
+  );
+}
+
+const TUNING: { key: Tunable; label: string; text: (value: number) => string }[] = [
+  { key: 'land', label: 'Land', text: percent },
+  { key: 'plates', label: 'Tectonic plates', text: String },
+  { key: 'mountains', label: 'Mountain building', text: percent },
+  { key: 'warmth', label: 'Temperature', text: signedDegrees },
+  { key: 'rainfall', label: 'Rainfall', text: percent },
+];
+
+export function NewWorldDialog({ session }: { session: Session }) {
+  const current = useStore((s) => s.world?.settings);
+  const [settings, setSettings] = useState<WorldSettings | null>(
+    current ? { ...current, seed: randomSeed() } : null,
+  );
+  if (!settings) return null;
+  const seed = settings.seed.trim();
+  return (
+    <Dialog title="New world">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (seed) session.open({ ...settings, seed });
+        }}
+      >
+        <label className={css.seedField}>
+          Seed
+          <div className={css.seedRow}>
+            <input
+              value={settings.seed}
+              maxLength={MAX_SEED_LENGTH}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(event) => setSettings({ ...settings, seed: event.target.value })}
+            />
+            <button
+              type="button"
+              className={css.button}
+              aria-label="Random seed"
+              title="Random seed"
+              onClick={() => setSettings({ ...settings, seed: randomSeed() })}
+            >
+              <Dices aria-hidden />
+            </button>
+          </div>
+        </label>
+        {TUNING.map(({ key, label, text }) => (
+          <Slider
+            key={key}
+            label={label}
+            value={settings[key]}
+            text={text(settings[key])}
+            {...RANGES[key]}
+            onChange={(value) => setSettings({ ...settings, [key]: value })}
+          />
+        ))}
+        <div className={css.dialogActions}>
+          <button type="button" className={css.button} onClick={close}>
+            Cancel
+          </button>
+          <button type="submit" className={`${css.button} ${css.primary}`} disabled={!seed}>
+            Create world
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+export function SavesDialog({ session }: { session: Session }) {
+  const [saves, setSaves] = useState<Save[] | null>(null);
+  useEffect(() => {
+    session.saves.list().then(setSaves, () => {
+      setSaves([]);
+      notify('Saved worlds could not be read. This browser may be blocking storage.');
+    });
+  }, [session]);
+
+  const remove = async (id: string) => {
+    await session.saves.remove(id);
+    setSaves(await session.saves.list());
+  };
+  return (
+    <Dialog title="Saved worlds">
+      {saves?.length === 0 && (
+        <p className={css.hint}>Nothing saved yet. Choose Save to keep the world you are in.</p>
+      )}
+      <ul className={css.saves}>
+        {saves?.map((save) => (
+          <li key={save.id}>
+            <button
+              type="button"
+              className={css.save}
+              onClick={() => session.open(save.settings, save)}
+            >
+              <Thumbnail picture={save.thumbnail} />
+              <span>
+                <strong>{save.settings.seed}</strong>
+                <small>Year {dateFromTick(save.tick).year}</small>
+                <small>
+                  Saved{' '}
+                  {new Date(save.savedAt).toLocaleString(undefined, {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                  })}
+                </small>
+              </span>
+            </button>
+            <button
+              type="button"
+              className={css.button}
+              aria-label={`Delete ${save.settings.seed}`}
+              onClick={() => void remove(save.id)}
+            >
+              <Trash2 aria-hidden />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Dialog>
+  );
+}
+
+function Thumbnail({ picture }: { picture: Blob | null }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!picture) return;
+    const next = URL.createObjectURL(picture);
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [picture]);
+  return url ? <img src={url} alt="" /> : <i />;
+}
+
+const KEYS: [string, string][] = [
+  ['Move', 'Drag, arrow keys or W A S D'],
+  ['Zoom', 'Scroll, pinch, + and −'],
+  ['Show the whole map', '0'],
+  ['Inspect a place', 'Click, or Enter for the centre'],
+  ['Pause or play', 'Space'],
+  ['Switch layer', '1 to 6'],
+  ['New world', 'N'],
+];
+
+export function HelpDialog() {
+  return (
+    <Dialog title="Controls">
+      <dl className={css.keys}>
+        {KEYS.map(([what, how]) => (
+          <div key={what}>
+            <dt>{what}</dt>
+            <dd>{how}</dd>
+          </div>
+        ))}
+      </dl>
+    </Dialog>
+  );
+}

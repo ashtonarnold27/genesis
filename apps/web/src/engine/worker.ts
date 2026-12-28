@@ -1,0 +1,151 @@
+/// <reference lib="webworker" />
+import init, { type Engine, WorldBuilder } from '@genesis/engine';
+import wasmUrl from '@genesis/engine/wasm?url';
+import {
+  type Frame,
+  type FromWorker,
+  STAGES,
+  type ToWorker,
+  type WorldData,
+} from '@genesis/protocol';
+import { Pacer } from './pacer';
+
+declare const self: DedicatedWorkerGlobalScope;
+
+const FRAME_MS = 80;
+const ready = init({ module_or_path: wasmUrl });
+const pacer = new Pacer();
+let engine: Engine | null = null;
+/** Raised by each request, so an overtaken generation can stop early. */
+let generation = 0;
+let timer: ReturnType<typeof setInterval> | null = null;
+
+/** wasm-bindgen always copies results into fresh, transferable buffers. */
+const own = <T extends ArrayBufferView>(array: T) => array as T & { buffer: ArrayBuffer };
+
+function send(message: FromWorker, transfer: ArrayBuffer[] = []): void {
+  self.postMessage(message, transfer);
+}
+
+function frameOf(from: Engine): Frame {
+  return {
+    tick: from.tick(),
+    regionsWide: from.regionsWide(),
+    regionsHigh: from.regionsHigh(),
+    weather: own(from.weather()) as Uint8Array<ArrayBuffer>,
+    warmth: from.climateWarmth(),
+    rainfall: from.climateRainfall(),
+  };
+}
+
+function sendFrame(): void {
+  if (!engine) return;
+  const frame = frameOf(engine);
+  send({ type: 'frame', frame }, [frame.weather.buffer]);
+}
+
+/** Lets waiting messages in. A macrotask is needed: promises would not do. */
+const breathe = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+async function generate(message: Extract<ToWorker, { type: 'generate' }>): Promise<void> {
+  const turn = ++generation;
+  if (timer) clearInterval(timer);
+  timer = null;
+  await ready;
+  if (turn !== generation) return;
+
+  engine?.free();
+  engine = null;
+  const { settings } = message;
+  const builder = new WorldBuilder(
+    settings.seed,
+    settings.width,
+    settings.height,
+    settings.plates,
+    settings.land,
+    settings.warmth,
+    settings.rainfall,
+    settings.mountains,
+  );
+  while (!builder.advance()) {
+    send({
+      type: 'progress',
+      stage: STAGES[builder.stage()] ?? 'plates',
+      fraction: builder.progress(),
+    });
+    await breathe();
+    if (turn !== generation) {
+      builder.free();
+      return;
+    }
+  }
+  const next = builder.finish();
+  engine = next;
+
+  let snapshotRejected: string | null = null;
+  if (message.snapshot) {
+    try {
+      next.restore(message.snapshot);
+    } catch (error) {
+      snapshotRejected = error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  const world = {
+    settings,
+    width: next.width(),
+    height: next.height(),
+    hash: next.worldHash(),
+    terrain: own(next.terrainTexture()),
+    climate: own(next.climateTexture()),
+    elevation: own(next.elevation()),
+    temperature: own(next.temperature()),
+    rainfall: own(next.rainfall()),
+    discharge: own(next.discharge()),
+    biome: own(next.biome()),
+    plate: own(next.plate()),
+    riverPoints: own(next.riverPoints()),
+    riverLengths: own(next.riverLengths()),
+  } as WorldData;
+  const frame = frameOf(next);
+  const buffers = Object.values(world).flatMap((value) =>
+    ArrayBuffer.isView(value) ? [value.buffer as ArrayBuffer] : [],
+  );
+  send({ type: 'world', world, frame, snapshotRejected }, [...buffers, frame.weather.buffer]);
+
+  pacer.reset();
+  timer = setInterval(() => {
+    if (engine && pacer.run(engine, performance.now(), () => performance.now())) sendFrame();
+  }, FRAME_MS);
+}
+
+self.onmessage = async ({ data: message }: MessageEvent<ToWorker>) => {
+  try {
+    switch (message.type) {
+      case 'generate':
+        await generate(message);
+        break;
+      case 'speed':
+        pacer.daysPerSecond = message.daysPerSecond;
+        break;
+      case 'climate':
+        engine?.setClimate(message.warmth, message.rainfall);
+        break;
+      case 'downstream': {
+        const route = own(
+          engine?.downstream(message.cell) ?? new Float32Array(),
+        ) as Float32Array<ArrayBuffer>;
+        send({ type: 'downstream', request: message.request, route }, [route.buffer]);
+        break;
+      }
+      case 'snapshot': {
+        if (!engine) throw new Error('There is no world to save yet');
+        const bytes = own(engine.snapshot()) as Uint8Array<ArrayBuffer>;
+        send({ type: 'snapshot', request: message.request, bytes }, [bytes.buffer]);
+        break;
+      }
+    }
+  } catch (error) {
+    send({ type: 'failed', message: error instanceof Error ? error.message : String(error) });
+  }
+};

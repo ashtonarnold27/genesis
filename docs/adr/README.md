@@ -1,0 +1,11 @@
+# Decision records
+
+One page per decision that would be expensive to reverse: what was chosen, why, and what it costs.
+
+1. [Same seed, same world, on every machine](0001-determinism.md)
+2. [History is a command log with snapshots](0002-command-log.md)
+3. [Geography from simulated causes](0003-world-generation.md)
+4. [One worker and no shared memory](0004-single-worker.md)
+5. [Terrain in one shader, on WebGL](0005-terrain-shader.md)
+6. [Plain arrays instead of a game engine](0006-data-layout.md)
+7. [React stays out of the frame loop](0007-react-and-the-map.md)

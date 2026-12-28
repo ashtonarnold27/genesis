@@ -1,0 +1,25 @@
+[package]
+name = "genesis-wasm"
+description = "Browser bindings for the Genesis engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+genesis-core.workspace = true
+genesis-worldgen.workspace = true
+genesis-sim.workspace = true
+# Must match the wasm-bindgen-cli version in scripts/build-wasm.mjs.
+wasm-bindgen = "=0.2.131"
+
+# The wasm-bindgen macro expands to unsafe code, so this crate cannot inherit
+# the workspace ban on it.
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+disallowed_methods = "deny"

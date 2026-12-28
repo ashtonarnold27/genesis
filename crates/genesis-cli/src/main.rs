@@ -1,0 +1,103 @@
+//! Command-line access to the engine: `genesis help` lists the commands.
+
+mod picture;
+
+use std::process::ExitCode;
+use std::time::Instant;
+
+use genesis_core::seed_from_text;
+use genesis_sim::Simulation;
+use genesis_sim::calendar::DAYS_PER_YEAR;
+use genesis_worldgen::{Generator, World, WorldParams};
+
+const HELP: &str = "\
+genesis map <seed> <file.png>   draw a world
+genesis hash <days> <seed>...   print world and history fingerprints
+genesis time <seed>             time generation and a decade of simulation
+genesis survey <count>          summarise many worlds
+";
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    match args.as_slice() {
+        ["map", seed, path] => {
+            let world = generate(seed);
+            if let Err(error) = picture::save(&world, path) {
+                eprintln!("could not write {path}: {error}");
+                return ExitCode::FAILURE;
+            }
+        }
+        ["hash", days, seeds @ ..] if !seeds.is_empty() => {
+            let Ok(days) = days.parse() else { return usage() };
+            for seed in seeds {
+                let world = generate(seed);
+                let mut simulation = Simulation::new(&world);
+                simulation.advance(days);
+                println!("{seed} {days} {:016x} {:016x}", world.hash(), simulation.hash());
+            }
+        }
+        ["time", seed] => time(seed),
+        ["survey", count] => match count.parse() {
+            Ok(count) => survey(count),
+            Err(_) => return usage(),
+        },
+        _ => return usage(),
+    }
+    ExitCode::SUCCESS
+}
+
+fn usage() -> ExitCode {
+    eprint!("{HELP}");
+    ExitCode::FAILURE
+}
+
+fn generate(seed: &str) -> World {
+    World::generate(WorldParams::new(seed_from_text(seed)))
+}
+
+fn time(seed: &str) {
+    let mut generator = Generator::new(WorldParams::new(seed_from_text(seed)));
+    let start = Instant::now();
+    let (mut stage, mut since) = (generator.stage(), start);
+    loop {
+        let finished = generator.advance().is_some();
+        if finished || generator.stage() != stage {
+            println!("{:<8} {:>5} ms", format!("{stage:?}"), since.elapsed().as_millis());
+            (stage, since) = (generator.stage(), Instant::now());
+        }
+        if finished {
+            break;
+        }
+    }
+    println!("Total    {:>5} ms", start.elapsed().as_millis());
+
+    let mut simulation = Simulation::new(&generate(seed));
+    let start = Instant::now();
+    simulation.advance(DAYS_PER_YEAR * 10);
+    println!("Decade   {:>5} ms", start.elapsed().as_millis());
+}
+
+fn survey(count: u64) {
+    println!("seed   land  peak m  largest river m3/s  lakes  river paths  biomes");
+    for index in 0..count {
+        let world = generate(&format!("survey-{index}"));
+        let cells = world.elevation.len() as f32;
+        let land = world.biome.data().iter().filter(|&&b| b != 0).count() as f32 / cells;
+        let lakes = world.biome.data().iter().filter(|&&b| b == 1).count();
+        let max = |values: &[f32]| values.iter().copied().fold(f32::MIN, f32::max);
+        let kinds = (2..16_u8)
+            .filter(|kind| {
+                let found = world.biome.data().iter().filter(|&b| b == kind).count();
+                found as f32 > cells * 0.002
+            })
+            .count();
+        println!(
+            "{index:>4} {:>5.0}% {:>7.0} {:>19.0} {lakes:>6} {:>12} {kinds:>7}",
+            land * 100.0,
+            max(world.elevation.data()),
+            max(world.discharge.data()),
+            world.rivers.lengths.len(),
+        );
+    }
+}
