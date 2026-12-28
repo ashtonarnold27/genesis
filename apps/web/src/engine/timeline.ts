@@ -1,8 +1,11 @@
 import {
+  type Act,
   type Branch,
-  type ClimateChange,
+  type Change,
   DAYS_PER_YEAR,
+  DEEDS,
   type SavedTimeline,
+  type Toll,
   YEAR_FIELDS,
   yearEnd,
   yearsBy,
@@ -13,9 +16,11 @@ export interface TimeMachine {
   tick(): number;
   advance(days: number): void;
   setClimate(warmth: number, rainfall: number): void;
+  /** Returns the dead, homes lost and people reached. `kind` is from `DEEDS`. */
+  act(kind: number, x: number, y: number, radius: number, strength: number): Float32Array;
   snapshot(): Uint8Array;
   restore(bytes: Uint8Array): void;
-  /** `day, warmth, rainfall` for each command so far. */
+  /** `day, kind` and four numbers for each command so far. */
   log(): Float64Array;
   /** See `YEAR_FIELDS`. */
   history(): Uint32Array;
@@ -24,6 +29,14 @@ export interface TimeMachine {
 interface Keyframe {
   tick: number;
   bytes: Uint8Array<ArrayBuffer>;
+}
+
+/** The state of things before somebody acted. */
+interface Before {
+  line: Line;
+  tick: number;
+  changes: Change[];
+  bytes: Uint8Array;
 }
 
 /** A branch with its keyframes, ordered by day. The first is never dropped. */
@@ -42,6 +55,10 @@ const SPACING = 150_000;
 const ROOM = 128 * 1024 * 1024;
 /** The share of them that goes into a save. */
 const SAVED_ROOM = 16 * 1024 * 1024;
+/** Steps back that are kept. Each holds a snapshot of a megabyte or so. */
+const UNDO_STEPS = 12;
+/** Numbers for each command in `TimeMachine.log`. */
+const LOG_FIELDS = 6;
 
 /**
  * Every line of history of one world, and the way to any moment in it.
@@ -59,6 +76,7 @@ export class Timeline {
   #ahead = 0;
   #spacing = SPACING;
   #revision = 0;
+  #undo: Before[] = [];
 
   /**
    * Takes over an engine that stands at day 0. `present` is a snapshot to
@@ -145,6 +163,47 @@ export class Timeline {
   setClimate(warmth: number, rainfall: number): void {
     if (this.engine.tick() < this.#line.end) this.fork();
     this.engine.setClimate(warmth, rainfall);
+    this.#record();
+  }
+
+  /** Does something to one place, with the same care for the past. */
+  act({ kind, x, y, radius, strength }: Act): Toll {
+    if (this.engine.tick() < this.#line.end) this.fork();
+    const toll = this.engine.act(DEEDS.indexOf(kind), x, y, radius, strength);
+    this.#record();
+    const [dead = 0, homes = 0, touched = 0] = toll;
+    return { dead, homes, touched };
+  }
+
+  /** Notes how things are, so that `undo` can come back to this. */
+  mark(): void {
+    if (this.engine.tick() < this.#line.end) this.fork();
+    if (!this.canUndo) this.#undo = [];
+    if (this.#undo.length >= UNDO_STEPS) this.#undo.shift();
+    const { bytes, tick } = this.#capture();
+    this.#undo.push({ line: this.#line, tick, changes: this.#line.changes, bytes });
+  }
+
+  /** Only what was done today can be undone. After that, it is history. */
+  get canUndo(): boolean {
+    const last = this.#undo.at(-1);
+    return last?.line === this.#line && last.tick === this.engine.tick();
+  }
+
+  undo(): boolean {
+    const last = this.canUndo ? this.#undo.pop() : undefined;
+    if (!last) return false;
+    this.engine.restore(last.bytes);
+    const line = last.line;
+    line.changes = last.changes;
+    // A keyframe of today may hold what was just undone.
+    line.keyframes = line.keyframes.filter(({ tick }, i) => i === 0 || tick < last.tick);
+    this.#ahead = line.changes.length;
+    this.#revision += 1;
+    return true;
+  }
+
+  #record(): void {
     this.#line.changes = readLog(this.engine);
     this.#ahead = this.#line.changes.length;
     this.#revision += 1;
@@ -300,14 +359,24 @@ export class Timeline {
     }
   }
 
-  /** Applies today's recorded changes. Doing it twice makes no difference. */
+  /** Applies those of today's recorded changes that the engine has not seen. */
   #settle(): void {
     const { changes } = this.#line;
     const now = this.engine.tick();
     const ahead = changes.findIndex((change) => change.tick > now);
     this.#ahead = ahead < 0 ? changes.length : ahead;
-    const last = changes[this.#ahead - 1];
-    if (last?.tick === now) this.engine.setClimate(last.warmth, last.rainfall);
+    if (changes[this.#ahead - 1]?.tick !== now) return;
+    const seen = readLog(this.engine);
+    const last = seen.at(-1);
+    // A setting of the climate gives way to a later one on the same day.
+    const replaced = last && !isSame(last, changes[seen.length - 1]);
+    for (const change of changes.slice(seen.length - (replaced ? 1 : 0), this.#ahead)) {
+      if (change.kind === 'climate') this.engine.setClimate(change.warmth, change.rainfall);
+      else {
+        const { kind, x, y, radius, strength } = change;
+        this.engine.act(DEEDS.indexOf(kind), x, y, radius, strength);
+      }
+    }
   }
 
   #capture(): Keyframe {
@@ -378,13 +447,25 @@ function describe({ id, parent, fork, end, name, changes, alive }: Branch): Bran
   return { id, parent, fork, end, name, changes, alive };
 }
 
-function readLog(engine: TimeMachine): ClimateChange[] {
+const isSame = (a: Change, b: Change | undefined) =>
+  a.tick === b?.tick &&
+  a.kind === b.kind &&
+  (a.kind !== 'climate' ||
+    b.kind !== 'climate' ||
+    (a.warmth === b.warmth && a.rainfall === b.rainfall));
+
+function readLog(engine: TimeMachine): Change[] {
   const log = engine.log();
-  return Array.from({ length: log.length / 3 }, (_, i) => ({
-    tick: log[i * 3] ?? 0,
-    warmth: log[i * 3 + 1] ?? 0,
-    rainfall: log[i * 3 + 2] ?? 1,
-  }));
+  return Array.from({ length: log.length / LOG_FIELDS }, (_, i): Change => {
+    const [tick = 0, code = 0, a = 0, b = 0, c = 0, d = 0] = log.subarray(
+      i * LOG_FIELDS,
+      (i + 1) * LOG_FIELDS,
+    );
+    const kind = DEEDS[code] ?? 'climate';
+    return kind === 'climate'
+      ? { tick, kind, warmth: a, rainfall: b }
+      : { tick, kind, x: a, y: b, radius: c, strength: d };
+  });
 }
 
 function readAlive(engine: TimeMachine): number[] {

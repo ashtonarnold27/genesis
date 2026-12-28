@@ -34,6 +34,8 @@ pub struct Body {
     pub restless: f32,
     /// 1 is healthy. A person dies at 0.
     pub health: f32,
+    /// Day they last caught the plague, counted like birthdays. Zero is never.
+    pub infected: u32,
 }
 
 impl Body {
@@ -52,6 +54,7 @@ impl Body {
         ] {
             f.float(value);
         }
+        f.number(&mut self.infected);
     }
 }
 
@@ -595,10 +598,17 @@ pub enum Moment {
     WentToWar = 20,
     /// Had an idea. `other` says which one.
     Devised = 21,
+    // 22 and 23 are for later trades.
+    /// Lived through a disaster that could have killed them.
+    Survived = 24,
+    /// Got over the plague.
+    Recovered = 25,
+    /// Lost the ground under their feet.
+    Fled = 26,
 }
 
 impl Moment {
-    const ALL: [Self; 22] = [
+    const ALL: [Self; 25] = [
         Self::Nothing,
         Self::Born,
         Self::CameOfAge,
@@ -621,17 +631,24 @@ impl Moment {
         Self::Rebelled,
         Self::WentToWar,
         Self::Devised,
+        Self::Survived,
+        Self::Recovered,
+        Self::Fled,
     ];
+
+    fn from_code(code: u32) -> Self {
+        Self::ALL.into_iter().find(|&moment| moment as u32 == code).unwrap_or_default()
+    }
 
     /// Moments that matter less give way first when a life grows full.
     fn weight(self) -> u32 {
         match self {
             Self::Nothing => 0,
             Self::Discovered | Self::Hurt => 1,
-            Self::Starving | Self::WasFed | Self::Freezing | Self::Parched => 2,
-            Self::CameOfAge | Self::Lost | Self::Learned | Self::Settled => 3,
+            Self::Starving | Self::WasFed | Self::Freezing | Self::Parched | Self::Survived => 2,
+            Self::CameOfAge | Self::Lost | Self::Learned | Self::Settled | Self::Recovered => 3,
             Self::Traded | Self::Mastered | Self::Led => 3,
-            Self::HadChild | Self::Paired => 4,
+            Self::HadChild | Self::Paired | Self::Fled => 4,
             Self::Rebelled | Self::WentToWar => 4,
             Self::Born | Self::Invented | Self::Founded | Self::Devised => 5,
         }
@@ -663,7 +680,7 @@ impl Story {
             f.number(&mut moment);
             f.number(&mut event.other);
             f.number(&mut event.region);
-            event.moment = Moment::ALL.get(moment as usize).copied().unwrap_or_default();
+            event.moment = Moment::from_code(moment);
         }
     }
 

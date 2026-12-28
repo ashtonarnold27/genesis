@@ -206,7 +206,7 @@ impl Relation {
 /// The order is part of the page protocol.
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Deed {
+pub enum News {
     #[default]
     Nothing = 0,
     Founded = 1,
@@ -227,7 +227,7 @@ pub enum Deed {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Entry {
     pub day: u32,
-    pub deed: u32,
+    pub news: u32,
     pub who: u32,
     /// The other realm, or the idea.
     pub whom: u32,
@@ -300,15 +300,15 @@ impl Realms {
     }
 
     /// Writes a line in the annals.
-    fn record(&mut self, day: u32, deed: Deed, who: u32, whom: u32, region: usize) {
+    fn record(&mut self, day: u32, news: News, who: u32, whom: u32, region: usize) {
         if self.annals.len() >= ANNALS {
             // Pacts and small beginnings are forgotten before wars are.
-            let small = |entry: &Entry| entry.deed <= Deed::Pact as u32;
+            let small = |entry: &Entry| entry.news <= News::Pact as u32;
             let oldest = self.annals.iter().position(small).unwrap_or(0);
             self.annals.remove(oldest);
         }
         let region = region as u32;
-        self.annals.push(Entry { day, deed: deed as u32, who, whom, region });
+        self.annals.push(Entry { day, news: news as u32, who, whom, region });
     }
 
     /// Notes an idea if it is the first of its kind in the world.
@@ -316,7 +316,7 @@ impl Realms {
         if self.ideas & 1 << idea as u32 == 0 {
             self.ideas |= 1 << idea as u32;
             let name = self.find(realm).map_or(0, |realm| realm.name);
-            self.record(today, Deed::Idea, name, idea as u32, region);
+            self.record(today, News::Idea, name, idea as u32, region);
         }
     }
 
@@ -377,7 +377,7 @@ impl Realms {
                     ..Realm::default()
                 };
                 (site.realm, town.realm) = (realm.id, realm.id);
-                self.record(today, Deed::Founded, realm.name, 0, town.region);
+                self.record(today, News::Founded, realm.name, 0, town.region);
                 self.realms.push(realm);
             }
         }
@@ -427,9 +427,9 @@ impl Realms {
                     _ => Form::Chiefdom,
                 };
                 let told =
-                    |entry: &Entry| entry.deed == Deed::Crowned as u32 && entry.who == realm.name;
+                    |entry: &Entry| entry.news == News::Crowned as u32 && entry.who == realm.name;
                 if form == Form::Kingdom && !self.annals.iter().any(told) {
-                    self.record(today, Deed::Crowned, realm.name, 0, seat.region);
+                    self.record(today, News::Crowned, realm.name, 0, seat.region);
                 }
                 realm.form = form as u32;
                 let children = people.bonds[ruler].iter().filter(|bond| bond.tie == Tie::Child);
@@ -498,7 +498,7 @@ impl Realms {
                     (site.realm, town.realm, site.unrest) = (new.id, new.id, 0.0);
                 }
             }
-            self.record(today, Deed::BrokeAway, new.name, realm.name, region);
+            self.record(today, News::BrokeAway, new.name, realm.name, region);
             self.realms.push(new);
             let slot = self.relate(new.id, old, -0.4);
             self.relations[slot].since = today;
@@ -662,21 +662,21 @@ impl Realms {
             let slot = self.relate(realm.id, them.id, 0.15);
             (self.relations[slot].stance, self.relations[slot].since) =
                 (Stance::Pact as u32, today);
-            self.record(today, Deed::Pact, realm.name, them.name, realm.capital as usize);
+            self.record(today, News::Pact, realm.name, them.name, realm.capital as usize);
         } else if best.policy == Policy::Join as u32 {
             for town in towns.iter_mut().filter(|town| town.realm == realm.id) {
                 town.realm = them.id;
                 let site = &mut works.sites[town.region];
                 (site.realm, site.unrest) = (them.id, 0.1);
             }
-            self.record(today, Deed::Joined, realm.name, them.name, realm.capital as usize);
+            self.record(today, News::Joined, realm.name, them.name, realm.capital as usize);
         } else if best.policy == Policy::War as u32 {
             let slot = self.relate(realm.id, them.id, -0.3);
             let relation = &mut self.relations[slot];
             (relation.stance, relation.since) = (Stance::War as u32, today);
             (relation.attacker, relation.target) = (realm.id, target as u32);
             works.sites[target].siege = 0.0;
-            self.record(today, Deed::War, realm.name, them.name, target);
+            self.record(today, News::War, realm.name, them.name, target);
             people.mark(ruler, today, Moment::WentToWar);
         }
     }
@@ -697,9 +697,9 @@ impl Realms {
             if today < realm.founded + LASTING {
                 // It came to nothing, and nobody tells of it.
                 self.annals
-                    .retain(|entry| entry.deed != Deed::Founded as u32 || entry.who != realm.name);
+                    .retain(|entry| entry.news != News::Founded as u32 || entry.who != realm.name);
             } else {
-                self.record(today, Deed::Fell, realm.name, 0, realm.capital as usize);
+                self.record(today, News::Fell, realm.name, 0, realm.capital as usize);
             }
         }
         self.relations.retain(|relation| {
@@ -801,9 +801,9 @@ impl Realms {
             if taken {
                 let site = &mut works.sites[region];
                 (site.realm, site.unrest) = (war.attacker, 0.35);
-                self.record(today, Deed::Captured, one, two, region);
+                self.record(today, News::Captured, one, two, region);
             } else if !gone {
-                self.record(today, Deed::Repelled, two, one, region);
+                self.record(today, News::Repelled, two, one, region);
             }
         }
     }
@@ -819,7 +819,7 @@ impl Realms {
         for entry in &mut self.annals {
             for value in [
                 &mut entry.day,
-                &mut entry.deed,
+                &mut entry.news,
                 &mut entry.who,
                 &mut entry.whom,
                 &mut entry.region,
@@ -849,7 +849,7 @@ impl Realms {
         for entry in &mut self.annals {
             for value in [
                 &mut entry.day,
-                &mut entry.deed,
+                &mut entry.news,
                 &mut entry.who,
                 &mut entry.whom,
                 &mut entry.region,

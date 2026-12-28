@@ -6,20 +6,23 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use genesis_core::seed_from_text;
-use genesis_sim::Simulation;
 use genesis_sim::calendar::DAYS_PER_YEAR;
 use genesis_sim::ideas::Idea;
 use genesis_sim::market::Good;
-use genesis_sim::people::place_name;
+use genesis_sim::people::{CAUSES, Cause, place_name};
 use genesis_sim::realms::Realm;
+use genesis_sim::{Act, Command, Deed, Simulation};
 use genesis_worldgen::{Generator, World, WorldParams};
 
 const HELP: &str = "\
 genesis map <seed> <file.png>   draw a world
 genesis hash <days> <seed>...   print world and history fingerprints
+genesis upheaval <days> <seed>  the same for a world where every deed is done
 genesis time <seed>             time generation and a decade of simulation
 genesis survey <count>          summarise many worlds
 genesis people <years> <seed>...  follow populations through time
+genesis act <kind> <year> <years after> <seed>
+                                act where most people live, and compare
 ";
 
 fn main() -> ExitCode {
@@ -42,6 +45,12 @@ fn main() -> ExitCode {
                 println!("{seed} {days} {:016x} {:016x}", world.hash(), simulation.hash());
             }
         }
+        ["upheaval", days, seed] => {
+            let Ok(days) = days.parse() else { return usage() };
+            let world = generate(seed);
+            let simulation = upheaval(&world, days);
+            println!("{seed} {days} {:016x} {:016x}", simulation.land_key(), simulation.hash());
+        }
         ["time", seed] => time(seed),
         ["survey", count] => match count.parse() {
             Ok(count) => survey(count),
@@ -52,6 +61,14 @@ fn main() -> ExitCode {
             for seed in seeds {
                 people(seed, years);
             }
+        }
+        ["act", kind, before, after, seed] => {
+            let named = |deed: &Deed| format!("{deed:?}").eq_ignore_ascii_case(kind);
+            let deed = Deed::ALL.into_iter().find(named);
+            let (Some(deed), Ok(before), Ok(after)) = (deed, before.parse(), after.parse()) else {
+                return usage();
+            };
+            act(deed, before, after, seed);
         }
         _ => return usage(),
     }
@@ -118,7 +135,7 @@ fn people(seed: &str, years: u64) {
     let mut simulation = Simulation::new(&generate(seed));
     println!("{seed}: {} founders", simulation.people().len());
     println!(
-        " year  alive  regions  births  hunger thirst cold injury illness age  \
+        " year  alive  regions  births  hunger thirst cold injury illness age fire  \
          farmers villages largest homes  road km  trade/y crafters realms ideas  war  ms/year"
     );
     for part in 1..=10 {
@@ -129,7 +146,7 @@ fn people(seed: &str, years: u64) {
         let pace = start.elapsed().as_secs_f32() * 1000.0 * DAYS_PER_YEAR as f32 / days as f32;
         let recent = &simulation.people().history[from..];
         let births: u32 = recent.iter().map(|year| year.births).sum();
-        let deaths: [u32; 7] =
+        let deaths: [u32; CAUSES] =
             std::array::from_fn(|cause| recent.iter().map(|year| year.deaths[cause]).sum());
         let regions = simulation.people().crowd().iter().filter(|&&n| n > 0).count();
         let crowd = simulation.people().crowd();
@@ -137,10 +154,10 @@ fn people(seed: &str, years: u64) {
             simulation.works().settlements().map(|(region, _)| crowd[region]).max().unwrap_or(0);
         let homes: f32 = simulation.works().sites.iter().map(|site| site.homes).sum();
         let roads = simulation.roads().extent(simulation.land(), 0.3) * 2.0;
-        let [hunger, thirst, cold, injury, illness, age, war] = deaths;
+        let [hunger, thirst, cold, injury, illness, age, _, disaster, war] = deaths;
         println!(
             "{:>5} {:>6} {regions:>8} {births:>7} {hunger:>7} {thirst:>6} {cold:>4} {injury:>6} \
-             {illness:>7} {age:>3} {:>8} {:>8} {largest:>7} {homes:>5.0} {roads:>8.0} {:>8} {:>8} {:>6} {:>5} {war:>4} {pace:>8.0}",
+             {illness:>7} {age:>3} {disaster:>4} {:>8} {:>8} {largest:>7} {homes:>5.0} {roads:>8.0} {:>8} {:>8} {:>6} {:>5} {war:>4} {pace:>8.0}",
             years * part / 10,
             simulation.people().len(),
             recent.last().map_or(0, |year| year.farmers),
@@ -204,11 +221,75 @@ fn annals(simulation: &Simulation, seed: &str) {
     }
     for entry in realms.annals.iter().rev().take(70).rev() {
         let year = entry.day.saturating_sub(36000) / 360;
-        let whom = if entry.deed == 10 {
+        let whom = if entry.news == 10 {
             format!("{:?}", Idea::ALL[entry.whom as usize])
         } else {
             name(entry.whom)
         };
-        println!("{year:>4} {} deed {} {whom}", name(entry.who), entry.deed);
+        println!("{year:>4} {} news {} {whom}", name(entry.who), entry.news);
+    }
+}
+
+/// Does everything that can be done to a world, spread over these days.
+/// `scripts/check-parity.mjs` does the same in WebAssembly.
+fn upheaval(world: &World, days: u64) -> Simulation {
+    let mut simulation = Simulation::new(world);
+    let pause = days / (Deed::ALL.len() as u64 + 1);
+    for (i, deed) in (1_u16..).zip(Deed::ALL) {
+        simulation.advance(pause);
+        let (x, y) = (64 + i * 397 % 896, 64 + i * 211 % 512);
+        let radius = f32::from(8 + 2 * i);
+        let act = Act { deed, x: x.into(), y: y.into(), radius, strength: 0.75 };
+        simulation.apply(Command::Act(act));
+    }
+    simulation.advance(days - pause * Deed::ALL.len() as u64);
+    simulation
+}
+
+/// Follows two copies of a world, one of which somebody has meddled with.
+fn act(deed: Deed, before: u64, after: u64, seed: &str) {
+    let mut calm = Simulation::new(&generate(seed));
+    calm.advance(before * DAYS_PER_YEAR);
+    let mut other = calm.clone();
+    let crowd = calm.people().crowd();
+    let region = (0..crowd.len()).max_by_key(|&i| crowd[i]).unwrap_or(0);
+    let [x, y] = calm.land().regions[region].camp;
+    let radius = match deed {
+        Deed::Fire | Deed::Plague | Deed::Arrival => 8.0,
+        Deed::Eruption => 28.0,
+        Deed::Meteor => 20.0,
+        _ => 45.0,
+    };
+    let start = Instant::now();
+    let toll = other.apply(Command::Act(Act { deed, x, y, radius, strength: 1.0 }));
+    other.refresh();
+    println!("{deed:?} at {x},{y}: {toll:?} in {} ms", start.elapsed().as_millis());
+    println!(
+        "  day   calm  other  plague disaster  ill  dust burning  burnt   homes (calm, other)"
+    );
+    let died = |simulation: &Simulation, cause: Cause| -> u32 {
+        let people = simulation.people();
+        let years = people.history.iter().chain([&people.this_year]);
+        years.map(|year| year.deaths[cause as usize]).sum()
+    };
+    let homes = |s: &Simulation| s.works().sites.iter().map(|site| site.homes).sum::<f32>();
+    let step = (after * DAYS_PER_YEAR / 12).max(1);
+    for part in 0..=12 {
+        println!(
+            "{:>5} {:>6} {:>6} {:>7} {:>8} {:>4} {:>5.2} {:>7} {:>6.0} {:>7.0} {:>6.0}",
+            part * step,
+            calm.people().len(),
+            other.people().len(),
+            died(&other, Cause::Plague),
+            died(&other, Cause::Disaster).saturating_sub(died(&calm, Cause::Disaster)),
+            other.people().count_ill(other.today()),
+            other.environment().dust(),
+            other.fires().fire.iter().filter(|&&fire| fire > 0.0).count(),
+            other.fires().scar.iter().sum::<f32>(),
+            homes(&calm),
+            homes(&other),
+        );
+        calm.advance(step);
+        other.advance(step);
     }
 }

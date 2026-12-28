@@ -11,13 +11,25 @@ const WIDTH = 252;
 const HEIGHT = 64;
 /** Room for the line's end marker and half its width. */
 const EDGE = 4;
-const CAUSES = ['hunger', 'thirst', 'cold', 'injury', 'illness', 'age', 'war'] as const;
+const CAUSES = [
+  'hunger',
+  'thirst',
+  'cold',
+  'injury',
+  'illness',
+  'age',
+  'plague',
+  'disaster',
+  'war',
+] as const;
 
 type Year = Record<YearField, number>;
 
 /** How everyone is doing. Shown while no place or person is selected. */
 export function PopulationPanel({ session }: { session: Session }) {
   const alive = useStore((s) => (s.frame?.people.length ?? 0) / 4);
+  const ill = useStore((s) => s.frame?.ill ?? 0);
+  const dust = useStore((s) => s.frame?.dust ?? 0);
   const history = useStore((s) => s.history);
   const busy = useStore((s) => s.selection !== null || s.person !== null || s.realm !== null);
   const years = useMemo(() => readYears(history), [history]);
@@ -31,11 +43,18 @@ export function PopulationPanel({ session }: { session: Session }) {
   );
   const lost = deaths.reduce((sum, { count }) => sum + count, 0);
   const latest = years.at(-1);
+  const worst = deaths[0]?.cause;
   const span = recent.length === 1 ? 'last year' : `last ${recent.length} years`;
   return (
     <aside className={`${css.panel} ${css.right} ${css.population}`} aria-label="Population">
       <h2 className={css.panelTitle}>People</h2>
       <p className={css.headline}>{alive.toLocaleString()}</p>
+      {ill > 0 && <p className={css.ill}>{ill.toLocaleString()} ill with the plague</p>}
+      {dust > 0.03 && (
+        <p className={css.note}>
+          {dust > 0.3 ? 'Ash and dust darken the sky.' : 'A veil of dust dims the sun.'}
+        </p>
+      )}
       {years.length > 1 && <Chart years={years} />}
       {recent.length > 0 && (
         <dl className={css.facts}>
@@ -74,7 +93,7 @@ export function PopulationPanel({ session }: { session: Session }) {
           {lost > 0 && (
             <div>
               <dt>Most died of</dt>
-              <dd>{deaths[0]?.cause === 'age' ? 'old age' : deaths[0]?.cause}</dd>
+              <dd>{worst === 'age' ? 'old age' : worst === 'disaster' ? 'a disaster' : worst}</dd>
             </div>
           )}
         </dl>

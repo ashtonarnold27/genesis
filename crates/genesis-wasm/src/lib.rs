@@ -9,10 +9,12 @@ mod politics;
 mod settlement;
 mod textures;
 
+use genesis_core::math::to_unorm8;
 use genesis_core::seed_from_text;
-use genesis_sim::people::{place_name, record::band_of};
+use genesis_sim::environment::REGION_CELLS;
+use genesis_sim::people::{Sickness, place_name, record::band_of};
 use genesis_sim::survey::Surveyor;
-use genesis_sim::{Command, ENGINE_VERSION, Simulation};
+use genesis_sim::{Act, Command, Deed, ENGINE_VERSION, Simulation};
 use genesis_worldgen::{Generator, World, WorldParams};
 use wasm_bindgen::prelude::*;
 
@@ -68,8 +70,9 @@ impl WorldBuilder {
     pub fn finish(self) -> Result<Engine, JsError> {
         let world = self.world.ok_or_else(|| JsError::new("the world is not finished"))?;
         let origin = Simulation::new(&world);
+        drop(world);
         let (simulation, surveyor) = (origin.clone(), Surveyor::default());
-        Ok(Engine { simulation, origin, world, surveyor })
+        Ok(Engine { simulation, origin, surveyor, surveyed: 0 })
     }
 }
 
@@ -79,27 +82,28 @@ const SEEN: f32 = 0.08;
 /// A finished world and its running simulation.
 #[wasm_bindgen]
 pub struct Engine {
-    world: World,
     /// The first day, kept so that going back in time is quick.
     origin: Simulation,
     simulation: Simulation,
     surveyor: Surveyor,
+    /// The land that the surveyor's routes were found on.
+    surveyed: u64,
 }
 
 #[wasm_bindgen]
 impl Engine {
     pub fn width(&self) -> usize {
-        self.world.elevation.width()
+        self.simulation.world().elevation.width()
     }
 
     pub fn height(&self) -> usize {
-        self.world.elevation.height()
+        self.simulation.world().elevation.height()
     }
 
     /// Fingerprint of the generated world, as 16 hexadecimal digits.
     #[wasm_bindgen(js_name = worldHash)]
     pub fn world_hash(&self) -> String {
-        format!("{:016x}", self.world.hash())
+        format!("{:016x}", self.origin.world().hash())
     }
 
     /// Fingerprint of the running simulation, as 16 hexadecimal digits.
@@ -111,54 +115,55 @@ impl Engine {
     /// Half floats: elevation in km, slope east, slope south, shore distance.
     #[wasm_bindgen(js_name = terrainTexture)]
     pub fn terrain_texture(&self) -> Vec<u16> {
-        textures::terrain(&self.world)
+        textures::terrain(self.simulation.world())
     }
 
     /// Bytes: temperature, rainfall, sunlight, exposure.
     #[wasm_bindgen(js_name = climateTexture)]
     pub fn climate_texture(&self) -> Vec<u8> {
-        textures::climate(&self.world)
+        textures::climate(self.simulation.world())
     }
 
     pub fn elevation(&self) -> Vec<f32> {
-        self.world.elevation.data().to_vec()
+        self.simulation.world().elevation.data().to_vec()
     }
 
     pub fn temperature(&self) -> Vec<f32> {
-        self.world.temperature.data().to_vec()
+        self.simulation.world().temperature.data().to_vec()
     }
 
     pub fn rainfall(&self) -> Vec<f32> {
-        self.world.rainfall.data().to_vec()
+        self.simulation.world().rainfall.data().to_vec()
     }
 
     pub fn discharge(&self) -> Vec<f32> {
-        self.world.discharge.data().to_vec()
+        self.simulation.world().discharge.data().to_vec()
     }
 
     pub fn biome(&self) -> Vec<u8> {
-        self.world.biome.data().to_vec()
+        self.simulation.world().biome.data().to_vec()
     }
 
     pub fn plate(&self) -> Vec<u8> {
-        self.world.plate.data().to_vec()
+        self.simulation.world().plate.data().to_vec()
     }
 
     /// `x, y, discharge` for each river point.
     #[wasm_bindgen(js_name = riverPoints)]
     pub fn river_points(&self) -> Vec<f32> {
-        self.world.rivers.points.clone()
+        self.simulation.world().rivers.points.clone()
     }
 
     #[wasm_bindgen(js_name = riverLengths)]
     pub fn river_lengths(&self) -> Vec<u32> {
-        self.world.rivers.lengths.clone()
+        self.simulation.world().rivers.lengths.clone()
     }
 
     /// The line that water follows from a cell to the sea, as `x, y` pairs.
     pub fn downstream(&self, cell: usize) -> Vec<f32> {
-        let crossing = |&i: &u32| <[f32; 2]>::from(self.world.rivers.crossings[i as usize]);
-        self.world.downstream(cell).iter().flat_map(crossing).collect()
+        let crossing =
+            |&i: &u32| <[f32; 2]>::from(self.simulation.world().rivers.crossings[i as usize]);
+        self.simulation.world().downstream(cell).iter().flat_map(crossing).collect()
     }
 
     // The simulation.
@@ -230,20 +235,18 @@ impl Engine {
             .collect()
     }
 
-    /// Sixteen numbers for each completed year: people alive, births, deaths
-    /// from hunger, thirst, cold, injury, illness, age and war, regions lived in,
-    /// settlements, farmers, worth of trade and people known for a craft,
-    /// realms and ideas.
+    /// Eighteen numbers for each completed year: people alive, births, deaths
+    /// from hunger, thirst, cold, injury, illness, age, plague, disaster and
+    /// war, regions lived in, settlements, farmers, worth of trade, people known
+    /// for a craft, realms and ideas.
     pub fn history(&self) -> Vec<u32> {
         let years = self.simulation.people().history.iter();
         years
             .flat_map(|year| {
-                let [a, b, c, d, e, f, g] = year.deaths;
                 let place =
                     [year.regions, year.settlements, year.farmers, year.traded, year.crafters];
                 let place = place.into_iter().chain([year.realms, year.ideas]);
-                let life = [year.alive, year.births, a, b, c, d, e, f, g];
-                life.into_iter().chain(place)
+                [year.alive, year.births].into_iter().chain(year.deaths).chain(place)
             })
             .collect()
     }
@@ -271,21 +274,25 @@ impl Engine {
     #[wasm_bindgen(js_name = settlementName)]
     pub fn settlement_name(&self, region: usize) -> Option<String> {
         let site = self.simulation.works().sites.get(region)?;
-        let (seed, band) = (self.world.params.seed, band_of(site.founder));
-        site.is_settlement().then(|| place_name(seed, self.simulation.land(), region, band))
+        let (seed, band) = (self.simulation.world().params.seed, band_of(site.founder));
+        site.is_settlement().then(|| place_name(seed, self.simulation.first_land(), region, band))
     }
 
     /// One region's works as JSON, or nothing if there are none.
     pub fn site(&self, region: usize) -> Option<String> {
-        settlement::describe(&self.simulation, self.world.params.seed, region)
+        settlement::describe(&self.simulation, self.simulation.world().params.seed, region)
     }
 
     /// `x, y, quality` for each point of each road.
     #[wasm_bindgen(js_name = roadPoints)]
     pub fn road_points(&mut self) -> Vec<f32> {
+        let key = self.simulation.land_key();
+        if key != self.surveyed {
+            (self.surveyor, self.surveyed) = (Surveyor::default(), key);
+        }
         let (land, mut points) = (self.simulation.land(), Vec::new());
         for road in self.simulation.roads().stretches(land).filter(|road| road.quality > SEEN) {
-            let route = self.surveyor.route(&self.world, land, road.from, road.to);
+            let route = self.surveyor.route(self.simulation.world(), land, road.from, road.to);
             points.extend(route.iter().flat_map(|&[x, y]| [x, y, road.quality]));
         }
         points
@@ -297,7 +304,9 @@ impl Engine {
         let land = self.simulation.land();
         let roads = self.simulation.roads().stretches(land).filter(|road| road.quality > SEEN);
         roads
-            .map(|road| self.surveyor.route(&self.world, land, road.from, road.to).len() as u32)
+            .map(|road| {
+                self.surveyor.route(self.simulation.world(), land, road.from, road.to).len() as u32
+            })
             .collect()
     }
 
@@ -312,7 +321,7 @@ impl Engine {
     }
 
     fn teller(&self) -> citizen::Teller<'_> {
-        citizen::Teller { simulation: &self.simulation, seed: self.world.params.seed }
+        citizen::Teller { simulation: &self.simulation, seed: self.simulation.world().params.seed }
     }
 
     /// Worth of the goods carried along each road lately, in the same order.
@@ -325,16 +334,89 @@ impl Engine {
 
     /// One person as JSON, or nothing if they are not alive.
     pub fn citizen(&self, id: u32) -> Option<String> {
-        citizen::describe(&self.simulation, self.world.params.seed, id)
+        citizen::describe(&self.simulation, self.simulation.world().params.seed, id)
     }
 
-    /// `day, warmth, rainfall` for each command so far, oldest first.
+    /// `day, kind` and four numbers for each command so far, oldest first. For
+    /// kind 0 the numbers are warmth and rainfall. Others are a `Deed` with
+    /// `x, y, radius, strength`.
     pub fn log(&self) -> Vec<f64> {
         let entries = self.simulation.log().iter();
         entries
             .flat_map(|entry| {
-                let Command::SetClimate { warmth, rainfall } = entry.command;
-                [entry.tick as f64, f64::from(warmth), f64::from(rainfall)]
+                let (kind, numbers) = entry.command.to_code();
+                [entry.tick as f64, f64::from(kind)].into_iter().chain(numbers.map(f64::from))
+            })
+            .collect()
+    }
+
+    // Acting on the world.
+
+    /// Does something to one place. Returns how many died, homes lost and how
+    /// many people were reached.
+    pub fn act(&mut self, kind: u32, x: f32, y: f32, radius: f32, strength: f32) -> Vec<f32> {
+        let Some(deed) = Deed::from_code(kind) else { return vec![0.0; 3] };
+        let act = Act { deed, x, y, radius, strength };
+        let toll = self.simulation.apply(Command::Act(act));
+        vec![toll.dead as f32, toll.homes, toll.touched as f32]
+    }
+
+    /// Works out what changes to the land lead to. Until then, geography is
+    /// what it was before them.
+    pub fn refresh(&mut self) {
+        self.simulation.refresh();
+    }
+
+    /// Differs whenever the land does.
+    #[wasm_bindgen(js_name = landKey)]
+    pub fn land_key(&self) -> String {
+        format!("{:016x}", self.simulation.land_key())
+    }
+
+    /// Part of the terrain texture as it looks while somebody is still at it.
+    #[wasm_bindgen(js_name = terrainPatch)]
+    pub fn terrain_patch(&self, left: usize, top: usize, width: usize, height: usize) -> Vec<u16> {
+        textures::patch(&self.simulation, left, top, width, height)
+    }
+
+    /// Bytes per region: fire, burnt ground, people who are ill (ten steps
+    /// each), unused.
+    pub fn hazards(&self) -> Vec<u8> {
+        let (fires, people) = (self.simulation.fires(), self.simulation.people());
+        let today = self.simulation.today();
+        let mut ill = vec![0_u8; fires.fire.len()];
+        for (body, plan) in people.bodies.iter().zip(&people.plans) {
+            if body.sickness(today) == Sickness::Ill {
+                let count = &mut ill[plan.here as usize];
+                *count = count.saturating_add(10);
+            }
+        }
+        let regions = fires.fire.iter().zip(&fires.scar).zip(ill);
+        regions
+            .flat_map(|((&fire, &scar), ill)| [to_unorm8(fire), to_unorm8(scar), ill, 255])
+            .collect()
+    }
+
+    /// Everyone who is ill with the plague today.
+    #[wasm_bindgen(js_name = countIll)]
+    pub fn count_ill(&self) -> u32 {
+        self.simulation.people().count_ill(self.simulation.today())
+    }
+
+    /// Dust in the air that keeps out the sun, from 0 to 1.
+    pub fn dust(&self) -> f32 {
+        self.simulation.environment().dust()
+    }
+
+    /// `x, y, radius, days, warmth, rain` for each spell of unusual weather.
+    /// Lengths are in cells, and rain above 1 is more than usual.
+    pub fn spells(&self) -> Vec<f32> {
+        let cells = REGION_CELLS as f32;
+        let spells = self.simulation.environment().spells().iter();
+        spells
+            .flat_map(|spell| {
+                let [x, y, radius] = [spell.x, spell.y, spell.radius].map(|v| v * cells);
+                [x, y, radius, spell.days as f32, spell.warmth, spell.rainfall]
             })
             .collect()
     }

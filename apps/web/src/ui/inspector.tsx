@@ -202,14 +202,25 @@ function describe(world: WorldData, frame: Frame, place: Selection) {
   const now = temperature + (weather(3) - 0.5) * 80;
   const isWater = biome < 2;
 
+  const hazard = (channel: number) => (frame.hazards[region * 4 + channel] ?? 0) / 255;
+
   let ground = '';
   if (!isWater) {
-    if (weather(0) > 0.35 && now < 4) ground = ', snow on the ground';
+    if (hazard(0) > 0.02) ground = ', on fire';
+    else if (hazard(1) > 0.4) ground = ', burnt ground';
+    else if (weather(0) > 0.35 && now < 4) ground = ', snow on the ground';
     else if (weather(2) < 0.1) ground = ', parched soil';
     else if (weather(1) > 0.6) ground = ', in full leaf';
   }
 
   const facts: [string, string][] = [];
+  const ill = Math.round(hazard(2) * 25.5);
+  if (ill > 0) facts.push(['Ill with the plague', whole(ill)]);
+  for (const { days, warmth, rain, reach } of spellsOf(frame.spells)) {
+    if (Math.hypot(place.x - reach.x, place.y - reach.y) > reach.radius) continue;
+    const name = warmth < -4 ? 'Deep cold' : rain > 1 ? 'Long rain' : 'Drought';
+    facts.push([name, `${whole(Math.max(1, days / 30))} months left`]);
+  }
   if (biome === 0) {
     facts.push(['Depth', `${whole(-elevation)} m`]);
   } else {
@@ -228,6 +239,13 @@ function describe(world: WorldData, frame: Frame, place: Selection) {
     today: `${degrees(now)} today${ground}`,
     facts,
   };
+}
+
+function spellsOf(spells: Float32Array) {
+  return Array.from({ length: spells.length / 6 }, (_, i) => {
+    const [x = 0, y = 0, radius = 0, days = 0, warmth = 0, rain = 1] = spells.subarray(i * 6);
+    return { reach: { x, y, radius }, days, warmth, rain };
+  });
 }
 
 function routeKm(route: Float32Array): number {

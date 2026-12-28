@@ -6,19 +6,29 @@
 //!
 //! If a change is meant to alter worlds, raise `ENGINE_VERSION` when it affects
 //! the simulation, then write the output of `genesis hash <days> <seed>` for
-//! each line of `fixtures/golden.txt` back into it.
+//! each line of `fixtures/golden.txt` back into it. `upheaval.txt` is the same
+//! for worlds in which every possible deed is done.
 
 use std::process::Command;
 
-#[test]
-fn output_matches_the_recorded_fingerprints() {
-    for golden in include_str!("../../../fixtures/golden.txt").lines() {
+fn check(command: &str, fixture: &str) {
+    for golden in fixture.lines() {
         let mut fields = golden.split(' ');
         let (seed, days) = (fields.next().unwrap(), fields.next().unwrap());
         let output = Command::new(env!("CARGO_BIN_EXE_genesis"))
-            .args(["hash", days, seed])
+            .args([command, days, seed])
             .output()
             .unwrap();
         assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), golden);
     }
+}
+
+#[test]
+fn output_matches_the_recorded_fingerprints() {
+    check("hash", include_str!("../../../fixtures/golden.txt"));
+}
+
+#[test]
+fn deeds_have_the_recorded_outcome() {
+    check("upheaval", include_str!("../../../fixtures/upheaval.txt"));
 }

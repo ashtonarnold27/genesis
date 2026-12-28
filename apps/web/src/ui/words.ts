@@ -1,15 +1,16 @@
 import {
   ACTIVITIES,
+  type Act,
   type Annal,
   CELL_KM,
   type Citizen,
   DAYS_PER_YEAR,
-  DEEDS,
   dateFromTick,
   FORMS,
   GOODS,
   IDEAS,
   MOTIVES,
+  NEWS,
   type Option,
   POLICIES,
   REASONS,
@@ -17,6 +18,7 @@ import {
   type Site,
   type Spot,
   seasonName,
+  type Toll,
   type Ware,
 } from '@genesis/protocol';
 
@@ -186,6 +188,14 @@ export function momentText(
   idea: number | null = null,
 ): string {
   const them = other ?? 'someone';
+  // Set apart, because the engine leaves room for others between the two.
+  const later = {
+    24: 'Survived a disaster',
+    25: 'Recovered from the plague',
+    26: 'Fled for their life',
+  };
+  const text = later[moment as keyof typeof later];
+  if (text) return text;
   return (
     [
       '',
@@ -356,9 +366,9 @@ export function unrestText(unrest: number): string | null {
 }
 
 /** One line of the annals, as a sentence. */
-export function annalText({ deed, who, whom, idea, place }: Annal): string {
+export function annalText({ news, who, whom, idea, place }: Annal): string {
   const [one, two] = [who ?? 'A lone village', whom ?? 'a neighbour'];
-  switch (DEEDS[deed]) {
+  switch (NEWS[news]) {
     case 'founded':
       return `${one} became a realm of its own.`;
     case 'pact':
@@ -381,5 +391,35 @@ export function annalText({ deed, who, whom, idea, place }: Annal): string {
       return `${IDEAS[idea ?? 0] ?? 'Something new'} was thought of for the first time${place ? `, in ${place}` : ''}.`;
     default:
       return '';
+  }
+}
+
+/** What an act did at once, for the moment after it. */
+export function tollText({ kind }: Act, { dead, homes, touched }: Toll): string {
+  const people = (count: number) => (count === 1 ? '1 person' : `${count.toLocaleString()} people`);
+  const lost = Math.round(homes);
+  const ruined = lost > 0 ? `${lost.toLocaleString()} ${lost === 1 ? 'home' : 'homes'} lost` : '';
+  const died = dead > 0 ? `${people(dead)} died` : '';
+  switch (kind) {
+    case 'plague':
+      return touched > 0
+        ? `${people(touched)} fell ill. It will take a week before it spreads.`
+        : 'Nobody lives here, so the plague found no one.';
+    case 'arrival':
+      return touched > 0 ? `${people(touched)} arrived.` : 'Nobody can live here.';
+    case 'bounty':
+      return touched > 0
+        ? `The land is rich again for ${people(touched)}.`
+        : 'The land is rich again.';
+    case 'rains':
+      return 'Months of rain begin.';
+    case 'drought':
+      return 'The rain stays away from today.';
+    case 'frost':
+      return 'Bitter cold sets in.';
+    case 'fire':
+      return 'The fire is lit. The wind decides where it goes.';
+    default:
+      return died || ruined ? `${[died, ruined].filter(Boolean).join(', ')}.` : 'Nobody was hurt.';
   }
 }

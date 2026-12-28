@@ -6,6 +6,7 @@
 
 pub mod biome;
 pub mod climate;
+pub mod edit;
 pub mod erosion;
 pub mod hydrology;
 pub mod params;
@@ -17,6 +18,7 @@ use genesis_core::math::{lerp, smoothstep};
 use genesis_core::{Grid, Noise, StateHasher};
 
 pub use biome::Biome;
+pub use edit::{Brush, Canvas, Dab};
 pub use params::{CELL_KM, WorldParams};
 use relief::Relief;
 use rivers::Rivers;
@@ -30,6 +32,7 @@ const DRY_STEPS: u32 = 14;
 const FINE_STEPS: u32 = 7;
 
 /// A finished world. Everything the simulation and the renderer start from.
+#[derive(Clone)]
 pub struct World {
     pub params: WorldParams,
     /// Metres above sea level. Negative under the sea; lake beds are included.
@@ -307,6 +310,26 @@ impl Generator {
             broad[y * width + x] * (1.0 + 0.22 * patchy.fbm(u * 18.0, v * 18.0, 4))
         });
 
+        let plate = std::mem::replace(&mut self.plate, Grid::filled(0, 0, 0));
+        World::assemble(params, elevation, drainage, &lake, coast, climate, rainfall, plate)
+    }
+}
+
+impl World {
+    /// Works out everything that follows from the shape of the land and its
+    /// climate: rivers, light and biomes.
+    #[allow(clippy::too_many_arguments)]
+    fn assemble(
+        params: WorldParams,
+        elevation: Grid<f32>,
+        drainage: hydrology::Drainage,
+        lake: &[bool],
+        coast: Grid<f32>,
+        climate: climate::Temperature,
+        rainfall: Grid<f32>,
+        plate: Grid<u8>,
+    ) -> Self {
+        let (width, height) = (params.width, params.height);
         // What is left of the rain after evaporation, as a flow of water.
         let cell_area = CELL_KM * CELL_KM * 1e6;
         let discharge = drainage.accumulate(|i| {
@@ -318,7 +341,7 @@ impl Generator {
             rainfall[i] * kept / 1000.0 * cell_area / 31_557_600.0
         });
         let discharge = Grid::from_fn(width, height, |x, y| discharge[y * width + x]);
-        let rivers = rivers::trace(params.seed, &discharge, &drainage, &lake);
+        let rivers = rivers::trace(params.seed, &discharge, &drainage, lake);
 
         let relief = relief::compute(&drainage.surface);
         let biome = Grid::from_fn(width, height, |x, y| {
@@ -335,7 +358,7 @@ impl Generator {
             biome::classify(t, s, rainfall[i], elevation[i], slope) as u8
         });
 
-        World {
+        Self {
             params,
             elevation,
             surface: drainage.surface,
@@ -344,7 +367,7 @@ impl Generator {
             rainfall,
             discharge,
             biome,
-            plate: std::mem::replace(&mut self.plate, Grid::filled(0, 0, 0)),
+            plate,
             coast,
             receiver: drainage.receiver,
             rivers,

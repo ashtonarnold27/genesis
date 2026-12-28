@@ -63,7 +63,7 @@ test('a person can be met, understood and left again', async ({ page }) => {
 test('people settle down, and a settlement can be visited', async ({ page }) => {
   // Farming is invented early in this world, but it still takes some decades.
   test.setTimeout(180_000);
-  const problems = await open(page, '/#seed=early-12');
+  const problems = await open(page, '/#seed=early-23');
   await page.getByRole('radio', { name: '1 year a second' }).click();
   const visit = page.getByRole('button', { name: 'Visit the largest settlement' });
   await expect(visit).toBeVisible({ timeout: 140_000 });
@@ -165,5 +165,73 @@ test('history can be revisited, changed and saved', async ({ page }) => {
   await expect(people).toHaveText(latest ?? '');
   await warmer.click();
   await expect(warmer).toHaveAttribute('aria-pressed', 'true');
+  expect(problems).toEqual([]);
+});
+
+test('land can be shaped and put back', async ({ page }) => {
+  const problems = await open(page, '/?still#seed=ember-coast');
+  const spot = { x: 380, y: 420 };
+  const place = page.getByRole('complementary', { name: 'Selected place' });
+  const height = async () => {
+    const text = await place.locator('dt', { hasText: 'Elevation' }).locator('+ dd').textContent();
+    return Number(text?.replace(/[^\d-]/g, ''));
+  };
+  await map(page).click({ position: spot });
+  const before = await height();
+
+  await page.keyboard.press('g');
+  const tools = page.getByRole('region', { name: 'Shape the world' });
+  const undo = tools.getByRole('button', { name: 'Undo' });
+  await expect(undo).toBeDisabled();
+  await tools.getByRole('button', { name: 'Volcano' }).click();
+  await map(page).click({ position: spot });
+  await expect(undo).toBeEnabled();
+  await expect.poll(height).toBeGreaterThan(before + 800);
+
+  // A stroke of the brush is one step, however long it is.
+  const volcano = await height();
+  await tools.getByRole('button', { name: 'Lower' }).click();
+  await page.mouse.move(spot.x - 40, spot.y);
+  await page.mouse.down();
+  await page.mouse.move(spot.x + 40, spot.y, { steps: 12 });
+  await page.mouse.up();
+  await expect.poll(height).toBeLessThan(volcano);
+  await page.keyboard.press('Control+z');
+  await expect.poll(height).toBe(volcano);
+  await undo.click();
+  await expect.poll(height).toBe(before);
+  await expect(undo).toBeDisabled();
+
+  // Without a tool, a click looks at places again.
+  await page.keyboard.press('Escape');
+  await map(page).click({ position: { x: spot.x + 60, y: spot.y } });
+  await expect(undo).toBeDisabled();
+  expect(problems).toEqual([]);
+});
+
+test('a disaster in the past starts a timeline of its own', async ({ page }) => {
+  const problems = await open(page, '/#seed=genesis&land=0.3');
+  await page.getByRole('radio', { name: '1 year a second' }).click();
+  await expect(year(page)).toHaveText('Year 3');
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.waitForTimeout(500);
+  await page.keyboard.press('[');
+  const timeline = page.getByRole('region', { name: 'Timeline' });
+  await expect(timeline.getByText('Watching the past')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Shape the world' }).click();
+  await page.getByRole('button', { name: 'Meteor' }).click();
+  await expect(page.getByText('it starts a new timeline')).toBeVisible();
+  await map(page).click({ position: { x: 640, y: 300 } });
+  await expect(page.getByText(/died|hurt|lost/)).toBeVisible();
+  await expect(page.getByText('Ash and dust darken the sky.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Close tools' }).click();
+  await expect(timeline.getByRole('button', { name: 'Watch meteor' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await timeline.getByRole('button', { name: 'Watch Original' }).click();
+  await expect(page.getByText('Ash and dust darken the sky.')).toBeHidden();
   expect(problems).toEqual([]);
 });

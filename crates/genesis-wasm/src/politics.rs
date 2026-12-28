@@ -2,7 +2,7 @@
 //! `Realm` and `Annal` in `packages/protocol/src/index.ts`.
 
 use genesis_sim::people::place_name;
-use genesis_sim::realms::{Deed, Entry, Realm, Relation};
+use genesis_sim::realms::{Entry, News, Realm, Relation};
 
 use crate::citizen::{Teller, list};
 
@@ -66,11 +66,11 @@ fn annal(tell: &Teller<'_>, entry: &Entry) -> String {
     let quoted = |key: u32| {
         if key == 0 { "null".into() } else { format!(r#""{}""#, name(tell, key)) }
     };
-    let is_idea = entry.deed == Deed::Idea as u32;
+    let is_idea = entry.news == News::Idea as u32;
     format!(
         r#"{{"day":{},"deed":{},"who":{},"whom":{},"idea":{},"spot":{},"place":{}}}"#,
         tell.day(entry.day),
-        entry.deed,
+        entry.news,
         quoted(entry.who),
         if is_idea { "null".into() } else { quoted(entry.whom) },
         if is_idea { entry.whom.to_string() } else { "null".into() },

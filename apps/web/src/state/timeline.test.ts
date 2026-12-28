@@ -1,4 +1,4 @@
-import type { Branch, Frame } from '@genesis/protocol';
+import type { Branch, Change, Frame } from '@genesis/protocol';
 import { describe, expect, it } from 'vitest';
 import { axisYears, branchName, curveOf, playhead, sharedUntil } from './timeline';
 
@@ -26,9 +26,11 @@ describe('sharedUntil', () => {
 });
 
 describe('branchName', () => {
-  const root = branch(0, null, 0, { changes: [{ tick: 100, warmth: 1, rainfall: 1 }] });
+  const root = branch(0, null, 0, {
+    changes: [{ tick: 100, kind: 'climate', warmth: 1, rainfall: 1 }],
+  });
   const nameAfter = (warmth: number, rainfall: number) => {
-    const changes = [...root.changes, { tick: 900, warmth, rainfall }];
+    const changes = [...root.changes, { tick: 900, kind: 'climate' as const, warmth, rainfall }];
     const child = branch(1, 0, 900, { changes });
     return branchName(child, [root, child]);
   };
@@ -39,6 +41,23 @@ describe('branchName', () => {
     expect(nameAfter(1, 0)).toBe('no rain');
     expect(nameAfter(1, 1)).toBe('Timeline 2');
     expect(branchName(root, [root])).toBe('Original');
+  });
+
+  it('names a branch after what was done there', () => {
+    const at = { x: 1, y: 1, radius: 9, strength: 1 };
+    const nameWith = (...changes: Change[]) => {
+      const child = branch(1, 0, 900, { changes: [...root.changes, ...changes] });
+      return branchName(child, [root, child]);
+    };
+    expect(nameWith({ tick: 900, kind: 'meteor', ...at })).toBe('meteor');
+    expect(
+      nameWith(
+        { tick: 900, kind: 'climate', warmth: 0, rainfall: 1 },
+        { tick: 900, kind: 'raise', ...at },
+        { tick: 901, kind: 'raise', ...at },
+        { tick: 5000, kind: 'fire', ...at },
+      ),
+    ).toBe('1° colder, new hills');
   });
 
   it('prefers a given name', () => {

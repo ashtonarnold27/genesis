@@ -124,7 +124,7 @@ export function ChronicleDialog({ session }: { session: Session }) {
       </p>
       <ol className={css.chronicle}>
         {annals.toReversed().map((annal) => (
-          <li key={[annal.day, annal.deed, annal.who, annal.whom, annal.place].join()}>
+          <li key={[annal.day, annal.news, annal.who, annal.whom, annal.place].join()}>
             <button
               type="button"
               onClick={() => {
@@ -222,6 +222,8 @@ const KEYS: [string, string][] = [
   ['Pause or play', 'Space'],
   ['Go back or forward a year', '[ and ]'],
   ['Show or hide the timeline', 'T'],
+  ['Shape the world', 'G, then click or paint. Escape puts the tool away'],
+  ['Undo what you did today', 'Ctrl or ⌘ Z'],
   ['Switch layer', `1 to ${LAYERS.length}`],
   ['Meet someone', 'M'],
   ['New world', 'N'],

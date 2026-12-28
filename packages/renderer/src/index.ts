@@ -9,4 +9,10 @@ export {
   rampColour,
 } from './layers';
 export { realmColour } from './realms';
-export { type Marks, WorldView, type WorldViewEvents, type WorldViewOptions } from './world-view';
+export {
+  type Brush,
+  type Marks,
+  WorldView,
+  type WorldViewEvents,
+  type WorldViewOptions,
+} from './world-view';

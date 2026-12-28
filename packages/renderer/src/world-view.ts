@@ -1,6 +1,12 @@
 // Builds uniform uploads without `eval`, so strict security policies can stay on.
 import 'pixi.js/unsafe-eval';
-import { type Frame, SITE_FIELDS, type WorldData } from '@genesis/protocol';
+import {
+  type Act,
+  type Frame,
+  type LandPatch,
+  SITE_FIELDS,
+  type WorldData,
+} from '@genesis/protocol';
 import {
   BufferImageSource,
   BufferUsage,
@@ -22,6 +28,7 @@ import { BIOME_COLOURS, GROUND, LAYERS, type LayerId, plateColour } from './laye
 import { QualityGovernor } from './quality';
 import { drawTerritory, TERRITORY_CELLS } from './realms';
 import { buildRibbons, RIVER_FRAGMENT, RIVER_STRIDE, RIVER_VERTEX, type Ribbon } from './rivers';
+import { Strikes } from './strikes';
 import { softenBorders } from './terrain/ground';
 import { TERRAIN_FRAGMENT, TERRAIN_VERTEX } from './terrain/shader';
 import { TRADE_FRAGMENT, TRADE_VERTEX, tradeRoutes } from './trade';
@@ -42,12 +49,20 @@ const REALMS_LAYER = LAYERS.findIndex((layer) => layer.id === 'realms');
 const LAYER_FADE_SECONDS = 0.35;
 /** How quickly drawn weather catches up with the simulation, per second. */
 const WEATHER_RATE = 7;
+/** Spells of weather that the shader has room for. */
+const SPELLS = 6;
+const SPELL_FIELDS = 6;
 
 export interface WorldViewEvents {
   /** The person picked a cell, or picked nothing (open space beyond the map). */
   onPick(cell: { x: number; y: number } | null): void;
   /** The person picked someone. */
   onPerson(id: number): void;
+  /** The person used a tool that acts at once. */
+  onStrike(spot: Point): void;
+  /** A brush is on the land. Called on every frame until it is lifted. */
+  onPaint(spot: Point): void;
+  onPaintEnd(): void;
   /** The map was moved by hand, which ends following someone. */
   onPan(): void;
   /** The camera moved. Called at most once per frame. */
@@ -60,6 +75,17 @@ export interface WorldViewOptions {
   clouds: boolean;
   /** Stops all ambient movement, for screenshots and reduced motion. */
   still: boolean;
+}
+
+/** A tool in hand. The next touch of the map uses it. */
+export interface Brush {
+  /** Cells. */
+  radius: number;
+  colour: number;
+  /** Whether it paints for as long as it is held down. */
+  paints: boolean;
+  /** Whether to show where it has been, because the land itself will not yet. */
+  trail: boolean;
 }
 
 /** What to show on the map about the person who is selected. */
@@ -78,14 +104,22 @@ interface Instances {
   stride: number;
 }
 
+/** Values on their way to the latest state. */
+interface Fade {
+  now: Float32Array;
+  target: Uint8Array;
+}
+
 /** Everything that belongs to one world and is thrown away with it. */
 interface Scene {
   world: WorldData;
   camera: Camera;
   sources: BufferImageSource[];
   weather: BufferImageSource;
-  weatherNow: Float32Array;
-  weatherTarget: Uint8Array;
+  weatherFade: Fade;
+  hazard: BufferImageSource;
+  hazardFade: Fade;
+  terrain: BufferImageSource;
   climate: BufferImageSource;
   life: BufferImageSource;
   territory: BufferImageSource;
@@ -131,6 +165,12 @@ export class WorldView {
   #layerTo = 0;
   #layerMix = 1;
   #cameraKey = '';
+  #brush: Brush | null = null;
+  /** Where the pointer is, in pixels. */
+  #pointer: Point | null = null;
+  #painting = false;
+  #trail: Point[] = [];
+  #strikes = new Strikes();
 
   #uniforms = new UniformGroup({
     uWorld: { value: new Float32Array(2), type: 'vec2<f32>' },
@@ -146,6 +186,11 @@ export class WorldView {
     uRealmsShown: { value: 0, type: 'f32' },
     uTrade: { value: 0, type: 'f32' },
     uProgress: { value: 1, type: 'f32' },
+    uDust: { value: 0, type: 'f32' },
+    uSpellAt: { value: new Float32Array(SPELLS * 4), type: 'vec4<f32>', size: SPELLS },
+    uSpellKind: { value: new Float32Array(SPELLS * 2), type: 'vec2<f32>', size: SPELLS },
+    uStrikeAt: { value: this.#strikes.at, type: 'vec4<f32>', size: Strikes.MOST },
+    uStrikeKind: { value: this.#strikes.kind, type: 'vec4<f32>', size: Strikes.MOST },
   });
 
   private constructor(
@@ -159,6 +204,12 @@ export class WorldView {
       onTap: (point) => this.#tap(point),
       onPan: () => {
         if (this.#following) events.onPan();
+      },
+      tool: () => this.#brush && (this.#brush.paints ? 'brush' : 'other'),
+      onPaint: (point) => this.#paint(point),
+      onPaintEnd: () => this.#endPaint(),
+      onHover: (point) => {
+        this.#pointer = point;
       },
     });
     this.#marker.circle(0, 0, 15).fill({ color: AMBER, alpha: 0.14 });
@@ -215,9 +266,20 @@ export class WorldView {
     this.#layerMix = this.#options.still ? 1 : 0;
   }
 
-  /** Replaces the world on screen. */
-  setWorld(world: WorldData, frame: Frame): void {
+  /**
+   * Replaces the world on screen. If only its land has changed, the camera and
+   * whatever is marked stay.
+   */
+  setWorld(world: WorldData, frame: Frame, reshaped = false): void {
+    const [before, marked, marks, following] = [
+      reshaped ? this.#scene : null,
+      this.#marked,
+      this.#marks,
+      this.#following,
+    ];
     this.#clearScene();
+    this.#trail = [];
+    if (!reshaped) this.#strikes.clear();
     const { width, height } = world;
     const cells = width * height;
 
@@ -254,8 +316,10 @@ export class WorldView {
     const wide = Math.ceil(width / TERRITORY_CELLS);
     const high = Math.ceil(height / TERRITORY_CELLS);
     const territory = texture(new Uint8Array(wide * high * 4), wide, high);
+    const hazard = texture(frame.hazards.slice(), frame.regionsWide, frame.regionsHigh);
+    const terrain = texture(world.terrain);
     const sources = {
-      uTerrain: texture(world.terrain),
+      uTerrain: terrain,
       uClimate: climate,
       uGround: texture(ground),
       uBiomes: texture(biomes),
@@ -263,6 +327,7 @@ export class WorldView {
       uWeather: weather,
       uLife: life,
       uRealms: territory,
+      uHazard: hazard,
     };
 
     const root = new Container();
@@ -281,13 +346,13 @@ export class WorldView {
       }),
     );
 
-    const camera = new Camera(width, height);
+    const camera = before?.camera ?? new Camera(width, height);
     camera.reducedMotion = this.#options.still;
     camera.resize(this.#viewport());
-    camera.fit();
+    if (!before) camera.fit();
     // A wide map in a tall window would be a thin strip. Start closer there.
     const { width: across, height: down } = camera.viewport;
-    if (down > across) camera.moveTo(camera.x, camera.y, (down * 0.55) / height);
+    if (!before && down > across) camera.moveTo(camera.x, camera.y, (down * 0.55) / height);
 
     const crowd = new Crowd();
     const people = this.#instances(
@@ -321,8 +386,10 @@ export class WorldView {
       trade: null,
       labels: new Labels(this.host),
       weather,
-      weatherNow: Float32Array.from(frame.weather),
-      weatherTarget: frame.weather,
+      weatherFade: fadeTo(frame.weather, before?.weatherFade),
+      hazard,
+      hazardFade: fadeTo(frame.hazards, before?.hazardFade),
+      terrain,
       sources: Object.values(sources),
       root,
       highlight: null,
@@ -333,11 +400,12 @@ export class WorldView {
     root.addChild(people.mesh);
     root.addChild(this.#sketch);
     root.addChild(this.#marker);
-    this.mark(null);
-    this.markPerson(null);
-    this.#following = false;
+    this.#marked = before ? marked : null;
+    this.#marks = before ? marks : null;
+    this.#following = before !== null && following;
     this.#moveCrowd(this.#scene, frame.people);
     this.#build(this.#scene, frame);
+    this.#setSky(frame);
     this.#progress = 1;
     this.#uniforms.uniforms.uWorld = new Float32Array([width, height]);
     this.#cameraKey = '';
@@ -346,7 +414,8 @@ export class WorldView {
   setFrame(frame: Frame): void {
     const scene = this.#scene;
     if (!scene) return;
-    scene.weatherTarget = frame.weather;
+    scene.weatherFade.target = frame.weather;
+    scene.hazardFade.target = frame.hazards;
     (scene.life.resource as Uint8Array).set(frame.life);
     scene.life.update();
     // Aim to arrive just as the next frame is due.
@@ -354,6 +423,58 @@ export class WorldView {
     this.#sinceFrame = 0;
     this.#moveCrowd(scene, frame.people);
     this.#build(scene, frame);
+    this.#setSky(frame);
+  }
+
+  #setSky({ dust, spells }: Frame): void {
+    const { uniforms } = this.#uniforms;
+    uniforms.uDust = dust;
+    const [at, kind] = [new Float32Array(SPELLS * 4), new Float32Array(SPELLS * 2)];
+    // With more than fit, the latest ones are shown.
+    const first = Math.max(0, spells.length / SPELL_FIELDS - SPELLS);
+    for (let i = 0; i < SPELLS; i++) {
+      const spell = spells.subarray((first + i) * SPELL_FIELDS, (first + i + 1) * SPELL_FIELDS);
+      if (spell.length < SPELL_FIELDS) break;
+      at.set(spell.subarray(0, 4), i * 4);
+      kind.set(spell.subarray(4), i * 2);
+    }
+    uniforms.uSpellAt = at;
+    uniforms.uSpellKind = kind;
+  }
+
+  /** Shows part of the land as it is while somebody shapes it. */
+  patch({ left, top, width, height, terrain }: LandPatch): void {
+    const scene = this.#scene;
+    if (!scene) return;
+    const whole = scene.world.terrain;
+    for (let row = 0; row < height; row++) {
+      const line = terrain.subarray(row * width * 4, (row + 1) * width * 4);
+      whole.set(line, ((top + row) * scene.world.width + left) * 4);
+    }
+    scene.terrain.update();
+  }
+
+  /** Takes a tool in hand, or puts it away. */
+  setBrush(brush: Brush | null): void {
+    this.#brush = brush;
+    if (!brush?.paints) this.#endPaint();
+    this.host.style.cursor = brush ? 'crosshair' : '';
+  }
+
+  /** Shows somebody's act as it happens. */
+  strike(act: Act): void {
+    if (!this.#options.still) this.#strikes.add(act);
+  }
+
+  #paint(point: Point): void {
+    this.#pointer = point;
+    this.#painting = true;
+  }
+
+  #endPaint(): void {
+    if (!this.#painting) return;
+    this.#painting = false;
+    this.events.onPaintEnd();
   }
 
   /** Updates what people have built. */
@@ -440,14 +561,43 @@ export class WorldView {
   #tap(point: Point): void {
     const scene = this.#scene;
     if (!scene) return;
+    if (this.#brush) {
+      if (!this.#cellAt(point)) return;
+      const spot = scene.camera.toWorld(point);
+      if (!this.#brush.paints) this.events.onStrike(spot);
+      else {
+        this.events.onPaint(spot);
+        this.events.onPaintEnd();
+      }
+      return;
+    }
     const reach = 13 / scene.camera.scale;
     const id = scene.crowd.nearest(scene.camera.toWorld(point), reach, this.#progress);
     if (id === null) this.events.onPick(this.#cellAt(point));
     else this.events.onPerson(id);
   }
 
+  #drawBrush({ camera }: Scene): void {
+    const brush = this.#brush;
+    if (!brush) return;
+    const { colour } = brush;
+    const size = brush.radius * camera.scale;
+    for (const spot of this.#trail) {
+      const { x, y } = camera.toScreen(spot);
+      this.#sketch.circle(x, y, size * 0.85).fill({ color: colour, alpha: 0.05 });
+    }
+    if (!this.#pointer) return;
+    const { x, y } = this.#pointer;
+    // Dark under light, so that it shows on snow and on the deep sea.
+    this.#sketch.circle(x, y, size).stroke({ color: 0x080c11, width: 4, alpha: 0.35 });
+    this.#sketch.circle(x, y, size).stroke({ color: colour, width: 1.75, alpha: 0.95 });
+    if (this.#painting) this.#sketch.circle(x, y, size).fill({ color: colour, alpha: 0.07 });
+    this.#sketch.circle(x, y, 1.75).fill(colour);
+  }
+
   #drawMarks(scene: Scene): void {
     const sketch = this.#sketch.clear();
+    this.#drawBrush(scene);
     const { camera, crowd } = scene;
     const marks = this.#marks;
     const at = marks ? crowd.find(marks.person, this.#progress) : null;
@@ -620,7 +770,19 @@ export class WorldView {
     this.#layerMix = Math.min(1, this.#layerMix + seconds / LAYER_FADE_SECONDS);
     this.#sinceFrame += elapsed / 1000;
     this.#progress = Math.min(1, this.#progress + seconds / Math.max(this.#interval, 0.03));
-    this.#blendWeather(scene, this.#options.still ? 1 : 1 - Math.exp(-WEATHER_RATE * seconds));
+    const share = this.#options.still ? 1 : 1 - Math.exp(-WEATHER_RATE * seconds);
+    blend(scene.weather, scene.weatherFade, share);
+    blend(scene.hazard, scene.hazardFade, share);
+    this.#strikes.update(seconds);
+    if (this.#painting && this.#pointer) {
+      const spot = scene.camera.toWorld(this.#pointer);
+      this.events.onPaint(spot);
+      const last = this.#trail.at(-1);
+      const step = (this.#brush?.radius ?? 0) * 0.2;
+      if (this.#brush?.trail && !(last && Math.hypot(last.x - spot.x, last.y - spot.y) < step)) {
+        this.#trail.push(spot);
+      }
+    }
     this.#draw();
 
     const { x, y, scale } = scene.camera;
@@ -631,24 +793,6 @@ export class WorldView {
     }
   };
 
-  /** Eases towards the latest snapshot, so seasons flow instead of stepping. */
-  #blendWeather(scene: Scene, share: number): void {
-    const { weatherNow, weatherTarget, weather } = scene;
-    const pixels = weather.resource as Uint8Array;
-    let changed = false;
-    for (let i = 0; i < weatherNow.length; i++) {
-      const now = weatherNow[i] ?? 0;
-      const next = now + ((weatherTarget[i] ?? 0) - now) * share;
-      weatherNow[i] = next;
-      const rounded = Math.round(next);
-      if (pixels[i] !== rounded) {
-        pixels[i] = rounded;
-        changed = true;
-      }
-    }
-    if (changed) weather.update();
-  }
-
   #draw(): void {
     const scene = this.#scene;
     if (!scene) return;
@@ -657,7 +801,13 @@ export class WorldView {
     scene.labels.place(camera, this.#layerTo === REALMS_LAYER);
     const { width, height } = camera.viewport;
     const uniforms = this.#uniforms.uniforms;
-    uniforms.uCentre = new Float32Array([camera.x, camera.y]);
+    const [shakeX, shakeY] = this.#strikes.shake();
+    uniforms.uCentre = new Float32Array([
+      camera.x + shakeX / camera.scale,
+      camera.y + shakeY / camera.scale,
+    ]);
+    uniforms.uStrikeAt = this.#strikes.at;
+    uniforms.uStrikeKind = this.#strikes.kind;
     uniforms.uHalfView = new Float32Array([width / 2 / camera.scale, height / 2 / camera.scale]);
     uniforms.uPixel = 1 / camera.scale;
     uniforms.uProgress = this.#progress;
@@ -705,4 +855,26 @@ function fill({ mesh, buffer, stride }: Instances, data: Float32Array<ArrayBuffe
   if (count === 0) return;
   buffer.data = data;
   mesh.geometry.instanceCount = count;
+}
+
+const fadeTo = (target: Uint8Array, before?: Fade): Fade => ({
+  now: before?.now ?? Float32Array.from(target),
+  target,
+});
+
+/** Eases towards the latest state, so that seasons flow instead of stepping. */
+function blend(source: BufferImageSource, { now, target }: Fade, share: number): void {
+  const pixels = source.resource as Uint8Array;
+  let changed = false;
+  for (let i = 0; i < now.length; i++) {
+    const before = now[i] ?? 0;
+    const next = before + ((target[i] ?? 0) - before) * share;
+    now[i] = next;
+    const rounded = Math.round(next);
+    if (pixels[i] !== rounded) {
+      pixels[i] = rounded;
+      changed = true;
+    }
+  }
+  if (changed) source.update();
 }

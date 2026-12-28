@@ -1,4 +1,10 @@
-import { type Branch, DAYS_PER_YEAR, dateFromTick, seasonName } from '@genesis/protocol';
+import {
+  type Branch,
+  type Change,
+  DAYS_PER_YEAR,
+  dateFromTick,
+  seasonName,
+} from '@genesis/protocol';
 import {
   GitBranchPlus,
   Pencil,
@@ -29,9 +35,13 @@ import {
   isPast,
   playhead,
 } from '../state/timeline';
+import { TOOLS } from '../state/tools';
 import shared from './app.module.css';
 import css from './timeline.module.css';
 
+const DISASTERS: ReadonlySet<string> = new Set(
+  TOOLS.find(({ group }) => group === 'Disasters')?.tools.map(({ deed }) => deed),
+);
 const ROW = 38;
 /** The population curve leaves this much room above and below itself. */
 const PAD = 5;
@@ -249,7 +259,11 @@ const Lane = memo(function Lane({ branch, top, rise, scale, most, end, seen }: L
     return { line: `M${line}`, fill: `M${left},${base} L${line} L${right},${base} Z` };
   }, [branch, base, most, scale, end, left, right]);
   // Only what was done on this branch. The rest is drawn on its parent.
-  const changes = branch.changes.filter(({ tick }) => tick >= branch.fork);
+  const changes = new Map<string, Change>();
+  for (const change of branch.changes) {
+    // A stroke of the brush is many changes, and one mark is enough for it.
+    if (change.tick >= branch.fork) changes.set(`${change.tick} ${change.kind}`, change);
+  }
   const shape = area && (
     <>
       <path className={css.fill} d={area.fill} />
@@ -271,8 +285,14 @@ const Lane = memo(function Lane({ branch, top, rise, scale, most, end, seen }: L
           <g clipPath={`url(#${clip})`}>{shape}</g>
         </>
       )}
-      {changes.map(({ tick }) => (
-        <circle key={tick} className={css.change} cx={tick * scale} cy={base} r={2.5} />
+      {[...changes].map(([key, { tick, kind }]) => (
+        <circle
+          key={key}
+          className={DISASTERS.has(kind) ? css.disaster : css.change}
+          cx={tick * scale}
+          cy={base}
+          r={2.5}
+        />
       ))}
     </g>
   );

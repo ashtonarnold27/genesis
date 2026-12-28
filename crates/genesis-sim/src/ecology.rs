@@ -65,6 +65,29 @@ impl Ecology {
         }
     }
 
+    /// Takes away what changed land can no longer hold. New land starts bare,
+    /// and life finds its own way there.
+    pub(crate) fn fit(&mut self, land: &Land) {
+        for (i, region) in land.regions.iter().enumerate() {
+            let room = if region.is_habitable() { 1.0 } else { 0.0 };
+            self.plants[i] = self.plants[i].min(region.plants * PLANT_STORE * room);
+            self.game[i] = self.game[i].min(region.game * room);
+            self.fish[i] = self.fish[i].min(region.fish * room);
+        }
+    }
+
+    /// Fills a region up by this share of what it lacks.
+    pub(crate) fn restock(&mut self, land: &Land, i: usize, share: f32) {
+        let region = &land.regions[i];
+        for (now, most) in [
+            (&mut self.plants[i], region.plants * PLANT_STORE * 0.9),
+            (&mut self.game[i], region.game),
+            (&mut self.fish[i], region.fish),
+        ] {
+            *now += (most - *now).max(0.0) * share;
+        }
+    }
+
     /// Food that a day of gathering is likely to bring, at full ability.
     pub fn forage_yield(&self, region: usize) -> f32 {
         FORAGE_BEST * scarcity(self.plants[region], 180.0)

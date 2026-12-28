@@ -2,7 +2,7 @@
 
 ## Decision
 
-Everything that influences a running world is a `Command`, recorded with the day it happened. A snapshot holds the present state and that log. Geography is never saved, because it can be rebuilt from the settings.
+Everything that influences a running world is a `Command`, recorded with the day it happened. A snapshot holds the present state and that log. Geography is never saved, because it can be rebuilt from the settings and the log. That stays true when [people reshape the land](0012-god-mode.md).
 
 ## Why
 
