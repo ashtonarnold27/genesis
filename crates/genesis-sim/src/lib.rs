@@ -1,0 +1,157 @@
+//! The running world: time, commands and the systems that change state.
+//!
+//! State is a pure function of the world parameters, the command log and the
+//! tick. Nothing else may influence it: no clocks, no thread timing, no
+//! unordered collections. See `docs/adr/0002-command-log.md`.
+
+pub mod calendar;
+mod codec;
+pub mod environment;
+
+use genesis_core::StateHasher;
+use genesis_worldgen::World;
+
+pub use calendar::Date;
+pub use codec::SnapshotError;
+use codec::{Reader, Writer};
+use environment::Environment;
+
+/// Raise this whenever the same inputs would produce different state.
+pub const ENGINE_VERSION: u32 = 1;
+
+/// An outside influence on the world. Commands are the only way in.
+///
+/// Pausing and changing speed are not commands: they change how fast a person
+/// watches history, not what happens in it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Command {
+    /// Shifts the climate for good, until the next such command.
+    SetClimate {
+        /// Degrees Celsius relative to the generated climate.
+        warmth: f32,
+        /// Multiplier on the generated rainfall.
+        rainfall: f32,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LoggedCommand {
+    pub tick: u64,
+    pub command: Command,
+}
+
+/// One timeline of one world. A tick is one day.
+#[derive(Clone)]
+pub struct Simulation {
+    world_hash: u64,
+    tick: u64,
+    log: Vec<LoggedCommand>,
+    environment: Environment,
+}
+
+impl Simulation {
+    pub fn new(world: &World) -> Self {
+        Self {
+            world_hash: world.hash(),
+            tick: 0,
+            log: Vec::new(),
+            environment: Environment::new(world),
+        }
+    }
+
+    /// Rebuilds a timeline from nothing but its command log.
+    pub fn replay(world: &World, log: &[LoggedCommand], until: u64) -> Self {
+        let mut simulation = Self::new(world);
+        for entry in log.iter().take_while(|entry| entry.tick <= until) {
+            simulation.advance(entry.tick - simulation.tick);
+            simulation.apply(entry.command);
+        }
+        simulation.advance(until - simulation.tick);
+        simulation
+    }
+
+    pub fn tick(&self) -> u64 {
+        self.tick
+    }
+
+    pub fn date(&self) -> Date {
+        Date::from_tick(self.tick)
+    }
+
+    pub fn log(&self) -> &[LoggedCommand] {
+        &self.log
+    }
+
+    pub fn environment(&self) -> &Environment {
+        &self.environment
+    }
+
+    /// Applies a command now and records it in history.
+    pub fn apply(&mut self, command: Command) {
+        match command {
+            Command::SetClimate { warmth, rainfall } => {
+                let finite = |v: f32, fallback: f32| if v.is_finite() { v } else { fallback };
+                let warmth = finite(warmth, 0.0).clamp(-15.0, 15.0);
+                let rainfall = finite(rainfall, 1.0).clamp(0.0, 3.0);
+                self.environment.set_climate(warmth, rainfall);
+                let command = Command::SetClimate { warmth, rainfall };
+                self.log.push(LoggedCommand { tick: self.tick, command });
+            }
+        }
+    }
+
+    pub fn advance(&mut self, days: u64) {
+        for _ in 0..days {
+            self.environment.step(self.tick);
+            self.tick += 1;
+        }
+    }
+
+    /// A fingerprint of the complete state. Equal hashes mean equal futures.
+    pub fn hash(&self) -> u64 {
+        let mut hasher = StateHasher::new();
+        hasher.write_u64(self.world_hash);
+        hasher.write_u64(self.tick);
+        self.environment.hash_into(&mut hasher);
+        hasher.finish()
+    }
+
+    /// Everything needed to continue, apart from the world itself, which is
+    /// cheaper to regenerate than to store.
+    pub fn snapshot(&self) -> Vec<u8> {
+        let mut writer = Writer::new();
+        writer.u32(ENGINE_VERSION);
+        writer.u64(self.world_hash);
+        writer.u64(self.tick);
+        writer.u32(self.log.len() as u32);
+        for entry in &self.log {
+            let Command::SetClimate { warmth, rainfall } = entry.command;
+            writer.u64(entry.tick);
+            writer.f32(warmth);
+            writer.f32(rainfall);
+        }
+        self.environment.write(&mut writer);
+        writer.finish()
+    }
+
+    /// Continues from a snapshot of the same world.
+    pub fn restore(world: &World, bytes: &[u8]) -> Result<Self, SnapshotError> {
+        let mut reader = Reader::new(bytes)?;
+        if reader.u32()? != ENGINE_VERSION {
+            return Err(SnapshotError::WrongVersion);
+        }
+        let mut simulation = Self::new(world);
+        if reader.u64()? != simulation.world_hash {
+            return Err(SnapshotError::WrongWorld);
+        }
+        simulation.tick = reader.u64()?;
+        for _ in 0..reader.u32()? {
+            let tick = reader.u64()?;
+            let command = Command::SetClimate { warmth: reader.f32()?, rainfall: reader.f32()? };
+            simulation.log.push(LoggedCommand { tick, command });
+        }
+        simulation.environment.read(&mut reader)?;
+        reader.finish()?;
+        Ok(simulation)
+    }
+}
