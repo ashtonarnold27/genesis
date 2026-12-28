@@ -6,6 +6,9 @@ import {
   dateFromTick,
   type Frame,
   type FromWorker,
+  type RoadMap,
+  SITE_FIELDS,
+  type Site,
   STAGES,
   type ToWorker,
   type WorldData,
@@ -15,12 +18,16 @@ import { Pacer } from './pacer';
 declare const self: DedicatedWorkerGlobalScope;
 
 const FRAME_MS = 80;
+/** Roads and names change slowly, and are costly to draw anew. */
+const ROADS_MS = 900;
 const ready = init({ module_or_path: wasmUrl });
 const pacer = new Pacer();
 let engine: Engine | null = null;
 /** The person whose details go along with each frame. */
 let watched: number | null = null;
+let watchedPlace: number | null = null;
 let lastYear = -1;
+let lastRoads = { tick: -1, at: 0 };
 /** Raised by each request, so an overtaken generation can stop early. */
 let generation = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -37,6 +44,8 @@ function frameOf(from: Engine): Frame {
   const history = year === lastYear ? null : (own(from.history()) as Uint32Array<ArrayBuffer>);
   lastYear = year;
   const citizen = watched === null ? undefined : from.citizen(watched);
+  const site = watchedPlace === null ? undefined : from.site(watchedPlace);
+  const sites = own(from.sites()) as Float32Array<ArrayBuffer>;
   return {
     tick: from.tick(),
     regionsWide: from.regionsWide(),
@@ -44,10 +53,30 @@ function frameOf(from: Engine): Frame {
     weather: own(from.weather()) as Uint8Array<ArrayBuffer>,
     life: own(from.life()) as Uint8Array<ArrayBuffer>,
     people: own(from.people()) as Float32Array<ArrayBuffer>,
+    sites,
+    roads: roadsOf(from, sites),
+    site: site ? (JSON.parse(site) as Site) : null,
     history,
     citizen: citizen ? (JSON.parse(citizen) as Citizen) : null,
     warmth: from.climateWarmth(),
     rainfall: from.climateRainfall(),
+  };
+}
+
+function roadsOf(from: Engine, sites: Float32Array): RoadMap | null {
+  const [tick, at] = [from.tick(), performance.now()];
+  if (tick === lastRoads.tick || (lastRoads.tick >= 0 && at - lastRoads.at < ROADS_MS)) return null;
+  lastRoads = { tick, at };
+  const names = new Map<number, string>();
+  for (let i = 0; i < sites.length; i += SITE_FIELDS) {
+    const region = sites[i] ?? 0;
+    const name = sites[i + 8] ? from.settlementName(region) : undefined;
+    if (name) names.set(region, name);
+  }
+  return {
+    points: own(from.roadPoints()) as Float32Array<ArrayBuffer>,
+    lengths: own(from.roadLengths()) as Uint32Array<ArrayBuffer>,
+    names,
   };
 }
 
@@ -58,8 +87,10 @@ function sendFrame(): void {
 }
 
 function buffersOf(frame: Frame): ArrayBuffer[] {
-  const { weather, life, people, history } = frame;
-  return [weather, life, people, history].flatMap((array) => (array ? [array.buffer] : []));
+  const { weather, life, people, sites, roads, history } = frame;
+  return [weather, life, people, sites, roads?.points, roads?.lengths, history].flatMap((array) =>
+    array ? [array.buffer] : [],
+  );
 }
 
 /** Lets waiting messages in. A macrotask is needed: promises would not do. */
@@ -110,7 +141,9 @@ async function generate(message: Extract<ToWorker, { type: 'generate' }>): Promi
   }
 
   watched = null;
+  watchedPlace = null;
   lastYear = -1;
+  lastRoads = { tick: -1, at: 0 };
   const world = {
     settings,
     width: next.width(),
@@ -151,6 +184,10 @@ self.onmessage = async ({ data: message }: MessageEvent<ToWorker>) => {
       case 'watch':
         watched = message.id;
         // Time may be paused, and then no frame would come by itself.
+        sendFrame();
+        break;
+      case 'watch-place':
+        watchedPlace = message.region;
         sendFrame();
         break;
       case 'climate':
