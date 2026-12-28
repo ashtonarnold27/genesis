@@ -66,7 +66,9 @@ impl WorldBuilder {
     /// Hands over the finished world, ready to run.
     pub fn finish(self) -> Result<Engine, JsError> {
         let world = self.world.ok_or_else(|| JsError::new("the world is not finished"))?;
-        Ok(Engine { simulation: Simulation::new(&world), world, surveyor: Surveyor::default() })
+        let origin = Simulation::new(&world);
+        let (simulation, surveyor) = (origin.clone(), Surveyor::default());
+        Ok(Engine { simulation, origin, world, surveyor })
     }
 }
 
@@ -77,6 +79,8 @@ const SEEN: f32 = 0.08;
 #[wasm_bindgen]
 pub struct Engine {
     world: World,
+    /// The first day, kept so that going back in time is quick.
+    origin: Simulation,
     simulation: Simulation,
     surveyor: Surveyor,
 }
@@ -295,13 +299,24 @@ impl Engine {
         citizen::describe(&self.simulation, self.world.params.seed, id)
     }
 
+    /// `day, warmth, rainfall` for each command so far, oldest first.
+    pub fn log(&self) -> Vec<f64> {
+        let entries = self.simulation.log().iter();
+        entries
+            .flat_map(|entry| {
+                let Command::SetClimate { warmth, rainfall } = entry.command;
+                [entry.tick as f64, f64::from(warmth), f64::from(rainfall)]
+            })
+            .collect()
+    }
+
     pub fn snapshot(&self) -> Vec<u8> {
         self.simulation.snapshot()
     }
 
     /// Continues from a snapshot of this same world.
     pub fn restore(&mut self, bytes: &[u8]) -> Result<(), JsError> {
-        self.simulation = Simulation::restore(&self.world, bytes)?;
+        self.simulation = Simulation::restore_from(&self.origin, bytes)?;
         Ok(())
     }
 }

@@ -122,3 +122,32 @@ impl Roads {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use genesis_worldgen::{World, WorldParams};
+
+    use super::*;
+
+    #[test]
+    fn paths_quicken_with_use_and_fade_without() {
+        let world =
+            World::generate(WorldParams { width: 256, height: 160, ..WorldParams::new(11) });
+        let land = Land::new(&world);
+        let mut roads = Roads::new(&land);
+        let (from, (to, days)) = (0..land.regions.len())
+            .find_map(|from| land.ways(from).find(|&(_, days)| days > 1.0).map(|way| (from, way)))
+            .unwrap();
+        for _ in 0..100 {
+            // Either direction wears the same path.
+            roads.tread(&land, from, to);
+            roads.tread(&land, to, from);
+        }
+        let quality = roads.quality(&land, from, to);
+        assert!(quality > 0.8 && quality == roads.quality(&land, to, from));
+        assert!(roads.shorten(days, quality) < days * 0.7);
+        assert_eq!(roads.stretches(&land).count(), 1);
+        (0..360 * 20).for_each(|_| roads.step());
+        assert_eq!(roads.stretches(&land).count(), 0);
+    }
+}

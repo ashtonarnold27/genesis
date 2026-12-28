@@ -189,9 +189,8 @@ impl People {
         self.age_in_days(i, today) < GROWN
     }
 
-    /// Lives through one day.
+    /// Lives through one day. `gather` comes first.
     pub(crate) fn step(&mut self, around: &mut Surroundings<'_>, today: u32) {
-        self.gather();
         let mut leaving: Vec<(usize, Cause)> = Vec::new();
         let mut arriving: Vec<(usize, usize)> = Vec::new();
         for i in 0..self.len() {
@@ -234,7 +233,7 @@ impl People {
     }
 
     /// Notes who is where, and who looks after whom.
-    fn gather(&mut self) {
+    pub(crate) fn gather(&mut self) {
         let count = self.len();
         self.crowd.fill(0);
         for plan in &self.plans {
@@ -1016,6 +1015,7 @@ impl People {
                 return Err(SnapshotError::Damaged);
             }
         }
+        self.gather();
         Ok(())
     }
 

@@ -87,3 +87,29 @@ fn trace(world: &World, land: &Land, a: [f32; 2], b: [f32; 2]) -> Vec<[f32; 2]> 
     points.push(b);
     points
 }
+
+#[cfg(test)]
+mod tests {
+    use genesis_worldgen::WorldParams;
+
+    use super::*;
+
+    #[test]
+    fn roads_join_camps_and_keep_out_of_the_water() {
+        let world =
+            World::generate(WorldParams { width: 256, height: 160, ..WorldParams::new(11) });
+        let land = Land::new(&world);
+        let mut surveyor = Surveyor::default();
+        let (mut wet, mut all) = (0, 0);
+        for from in 0..land.regions.len() {
+            for (to, _) in land.ways(from).filter(|&(to, _)| to > from) {
+                let route = surveyor.route(&world, &land, from, to);
+                assert_eq!(route.first(), Some(&land.regions[from].camp));
+                assert_eq!(route.last(), Some(&land.regions[to].camp));
+                wet += route.iter().filter(|p| !land.is_dry(p[0], p[1])).count();
+                all += route.len();
+            }
+        }
+        assert!(all > 1000 && wet * 50 < all, "{wet} of {all} points are in the water");
+    }
+}

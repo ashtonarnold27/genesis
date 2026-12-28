@@ -161,6 +161,7 @@ impl Simulation {
         for _ in 0..days {
             self.environment.step(self.tick);
             self.ecology.step(&self.land, &self.environment);
+            self.people.gather();
             self.works.step(&self.land, &self.environment, self.people.crowd());
             self.roads.step();
             let today = self.today();
@@ -213,11 +214,18 @@ impl Simulation {
 
     /// Continues from a snapshot of the same world.
     pub fn restore(world: &World, bytes: &[u8]) -> Result<Self, SnapshotError> {
+        Self::restore_from(&Self::new(world), bytes)
+    }
+
+    /// Like `restore`, but takes everything fixed by the world from its first
+    /// day. That is dozens of times faster, which scrubbing depends on.
+    pub fn restore_from(origin: &Self, bytes: &[u8]) -> Result<Self, SnapshotError> {
+        debug_assert!(origin.tick == 0 && origin.log.is_empty(), "the origin must be untouched");
         let mut reader = Reader::new(bytes)?;
         if reader.u32()? != ENGINE_VERSION {
             return Err(SnapshotError::WrongVersion);
         }
-        let mut simulation = Self::new(world);
+        let mut simulation = origin.clone();
         if reader.u64()? != simulation.world_hash {
             return Err(SnapshotError::WrongWorld);
         }

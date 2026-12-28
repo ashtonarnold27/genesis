@@ -111,6 +111,42 @@ export interface Frame {
   /** Present climate, as changed by commands. */
   warmth: number;
   rainfall: number;
+  /** The branch of history being watched. */
+  branch: number;
+  /** The day being travelled to, or null when not travelling. */
+  heading: number | null;
+  /** The latest `seek` that this frame knows of. */
+  seek: number;
+}
+
+/** A change of climate, as the command log records it. */
+export interface ClimateChange {
+  tick: number;
+  warmth: number;
+  rainfall: number;
+}
+
+/** One line of history. Before `fork` it is the same as its parent. */
+export interface Branch {
+  id: number;
+  parent: number | null;
+  /** The day it left its parent, or 0 for the first branch. */
+  fork: number;
+  /** The latest day anyone has seen. */
+  end: number;
+  /** Given by a person. Null until then. */
+  name: string | null;
+  /** Everything done to this world since day 0, oldest first. */
+  changes: ClimateChange[];
+  /** People alive at the end of each completed year. See `yearEnd`. */
+  alive: number[];
+}
+
+/** What a save holds besides the present: all branches, and some moments. */
+export interface SavedTimeline {
+  current: number;
+  branches: Branch[];
+  keyframes: { branch: number; tick: number; bytes: Uint8Array<ArrayBuffer> }[];
 }
 
 /** Numbers for each place in `Frame.sites`. */
@@ -261,23 +297,48 @@ export interface Citizen {
 }
 
 export type ToWorker =
-  | { type: 'generate'; settings: WorldSettings; snapshot: Uint8Array<ArrayBuffer> | null }
+  | {
+      type: 'generate';
+      settings: WorldSettings;
+      snapshot: Uint8Array<ArrayBuffer> | null;
+      timeline: SavedTimeline | null;
+    }
   | { type: 'speed'; daysPerSecond: number }
   /** Asks for details of one person in every frame. Null stops that. */
   | { type: 'watch'; id: number | null }
   /** The same for one region of the map. */
   | { type: 'watch-place'; region: number | null }
+  /** In the past this starts a new branch, because history is never rewritten. */
   | { type: 'climate'; warmth: number; rainfall: number }
+  /** Travels to a day of a branch. A later request overtakes an earlier one. */
+  | { type: 'seek'; request: number; branch: number; tick: number }
+  /** Starts a new branch at the present moment and moves to it. */
+  | { type: 'fork' }
+  | { type: 'rename'; branch: number; name: string | null }
+  | { type: 'remove'; branch: number }
   | { type: 'downstream'; request: number; cell: number }
   | { type: 'snapshot'; request: number };
 
 export type FromWorker =
   | { type: 'progress'; stage: Stage; fraction: number }
-  | { type: 'world'; world: WorldData; frame: Frame; snapshotRejected: string | null }
+  | {
+      type: 'world';
+      world: WorldData;
+      frame: Frame;
+      branches: Branch[];
+      snapshotRejected: string | null;
+    }
   | { type: 'frame'; frame: Frame }
+  /** Sent when a branch changes shape, completes a year or is left, before the frame. */
+  | { type: 'branches'; branches: Branch[] }
   /** `x, y` for each point of the way to the sea. */
   | { type: 'downstream'; request: number; route: Float32Array<ArrayBuffer> }
-  | { type: 'snapshot'; request: number; bytes: Uint8Array<ArrayBuffer> }
+  | {
+      type: 'snapshot';
+      request: number;
+      bytes: Uint8Array<ArrayBuffer>;
+      timeline: SavedTimeline;
+    }
   | { type: 'failed'; message: string };
 
 export interface CalendarDate {
@@ -296,6 +357,12 @@ export function dateFromTick(tick: number): CalendarDate {
     day: (days % 30) + 1,
   };
 }
+
+/** The number of years completed by a day. */
+export const yearsBy = (tick: number) => dateFromTick(tick).year - 1;
+
+/** The day on which a year, counted from 0, is complete. The first is short. */
+export const yearEnd = (year: number) => (year + 1) * DAYS_PER_YEAR - 60;
 
 const SEASONS = ['winter', 'spring', 'summer', 'autumn'] as const;
 const PARTS = ['Early', 'Mid', 'Late'] as const;

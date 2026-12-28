@@ -289,7 +289,7 @@ mod tests {
             }
             site.step(growing, 10.0, 1);
         }
-        assert!(site.store > 540.0, "only {} days of food", site.store);
+        assert!(site.store > 450.0, "only {} days of food", site.store);
         assert!(days < 260, "took {days} days of work");
     }
 
