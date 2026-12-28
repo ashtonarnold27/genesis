@@ -13,6 +13,7 @@ import {
 } from '@genesis/protocol';
 import { type LayerId, WorldView } from '@genesis/renderer';
 import { EngineClient } from '../engine/client';
+import { loadShowcase } from '../saves/showcase';
 import { type Save, SaveStore } from '../saves/store';
 import { positionOf } from '../ui/person';
 import { isJourney, tollText } from '../ui/words';
@@ -180,6 +181,18 @@ export class Session {
     history.replaceState(null, '', `#${toLink(settings)}`);
     this.#engine.setSpeed(0);
     this.#engine.generate(settings, from?.snapshot ?? null, from?.timeline ?? null);
+  }
+
+  /** Opens a world that has grown old already. Returns whether that worked. */
+  async openShowcase(): Promise<boolean> {
+    try {
+      const save = await loadShowcase();
+      this.open(save.settings, save);
+      return true;
+    } catch {
+      notify('The old world could not be loaded. Check your connection and try again.');
+      return false;
+    }
   }
 
   setLayer(layer: LayerId): void {
@@ -480,9 +493,9 @@ export class Session {
   }
 
   /** Brings a spot into view, near enough to see the towns around it. */
-  look([x, y]: Spot): void {
+  look([x, y]: Spot, scale?: number): void {
     const camera = this.#view?.camera;
-    if (camera) camera.moveTo(x, y, Math.min(Math.max(camera.scale, 5), 12));
+    if (camera) camera.moveTo(x, y, scale ?? Math.min(Math.max(camera.scale, 5), 12));
   }
 
   /** Goes to a place and shows what is there. */

@@ -123,6 +123,52 @@ test('a realm can be looked into, and its history retraced', async ({ page }) =>
   expect(problems).toEqual([]);
 });
 
+test('newcomers are shown around once', async ({ page }) => {
+  const problems = await open(page, '/#seed=ember-coast');
+  const tour = page.getByRole('region', { name: 'Guided tour' });
+  await tour.getByRole('button', { name: 'Take the tour' }).click();
+  await expect(tour.getByRole('heading', { name: 'Nobody designed this' })).toBeVisible();
+  await tour.getByRole('button', { name: 'Next' }).click();
+  await expect(tour.getByRole('heading', { name: 'Everyone has reasons' })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Selected person' })).toBeVisible();
+  // How many stops there are depends on what the world has to show.
+  while (await tour.getByRole('button', { name: 'Next' }).isVisible()) {
+    await tour.getByRole('button', { name: 'Next' }).click();
+  }
+  await tour.getByRole('button', { name: 'Done' }).click();
+  await expect(tour).toBeHidden();
+
+  await open(page, '/?again#seed=ember-coast');
+  await page.waitForTimeout(500);
+  await expect(tour).toBeHidden();
+  expect(problems).toEqual([]);
+});
+
+test('analytics shows history and leads back into it', async ({ page }) => {
+  const problems = await open(page, '/#seed=genesis');
+  await page.getByRole('radio', { name: '1 year a second' }).click();
+  await expect(year(page)).toHaveText(/^Year ([5-9]|\d\d+)$/);
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Analytics' }).click();
+  const analytics = page.getByRole('dialog', { name: 'Analytics' });
+  await expect(analytics.getByRole('img', { name: /^People, year \d+\. \d+\.$/ })).toBeVisible();
+  await analytics.getByRole('slider', { name: 'Year' }).fill('0');
+  await expect(analytics.getByRole('img', { name: /^Births, year 1\./ })).toBeVisible();
+
+  const file = page.waitForEvent('download');
+  await analytics.getByRole('button', { name: 'CSV' }).click();
+  expect((await file).suggestedFilename()).toBe('genesis-original.csv');
+  await analytics.getByRole('button', { name: 'Show table' }).click();
+  await expect(analytics.getByRole('rowheader', { name: '1', exact: true })).toBeVisible();
+
+  const hardest = analytics.getByRole('button', { name: /The hardest year/ });
+  const then = (await hardest.textContent())?.match(/^\d+/)?.[0];
+  await hardest.click();
+  await expect(analytics).toBeHidden();
+  await expect(year(page)).toHaveText(`Year ${then}`);
+  expect(problems).toEqual([]);
+});
+
 test('time passes, and a saved world continues where it stopped', async ({ page }) => {
   await open(page, '/#seed=genesis&land=0.3');
   await page.getByRole('radio', { name: '1 year a second' }).click();

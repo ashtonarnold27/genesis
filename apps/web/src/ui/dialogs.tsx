@@ -1,18 +1,27 @@
 import { type Annal, dateFromTick, type WorldSettings } from '@genesis/protocol';
 import { LAYERS } from '@genesis/renderer';
-import { Dices, Trash2, X } from 'lucide-react';
+import { Dices, Landmark, Signpost, Trash2, X } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Save } from '../saves/store';
 import { MAX_SEED_LENGTH, RANGES, randomSeed, type Tunable } from '../state/link';
 import type { Session } from '../state/session';
 import { notify, useStore } from '../state/store';
+import { startTour } from '../state/tour';
 import css from './app.module.css';
 import { percent, Slider, signedDegrees } from './slider';
 import { annalText } from './words';
 
-const close = () => useStore.setState({ dialog: null });
+export const close = () => useStore.setState({ dialog: null });
 
-function Dialog({ title, children }: { title: string; children: ReactNode }) {
+export function Dialog({
+  title,
+  children,
+  wide = false,
+}: {
+  title: string;
+  children: ReactNode;
+  wide?: boolean;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -22,7 +31,7 @@ function Dialog({ title, children }: { title: string; children: ReactNode }) {
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape already closes a native dialog
     <dialog
       ref={ref}
-      className={css.dialog}
+      className={`${css.dialog} ${wide ? css.wide : ''}`}
       aria-label={title}
       onClose={close}
       onClick={(event) => {
@@ -171,6 +180,7 @@ export function ChronicleDialog({ session }: { session: Session }) {
 
 export function SavesDialog({ session }: { session: Session }) {
   const [saves, setSaves] = useState<Save[] | null>(null);
+  const showcase = useStore((s) => s.showcase);
   useEffect(() => {
     session.saves.list().then(setSaves, () => {
       setSaves([]);
@@ -186,6 +196,12 @@ export function SavesDialog({ session }: { session: Session }) {
     <Dialog title="Saved worlds">
       {saves?.length === 0 && (
         <p className={css.hint}>Nothing saved yet. Choose Save to keep the world you are in.</p>
+      )}
+      {showcase && (
+        <button type="button" className={css.meet} onClick={() => void session.openShowcase()}>
+          <Landmark aria-hidden />
+          Visit a world that is 250 years old
+        </button>
       )}
       <ul className={css.saves}>
         {saves?.map((save) => (
@@ -254,9 +270,13 @@ const KEYS: [string, string][] = [
   ['New world', 'N'],
 ];
 
-export function HelpDialog() {
+export function HelpDialog({ session }: { session: Session }) {
   return (
     <Dialog title="Controls">
+      <button type="button" className={css.meet} onClick={() => void startTour(session)}>
+        <Signpost aria-hidden />
+        Take the guided tour
+      </button>
       <dl className={css.keys}>
         {KEYS.map(([what, how]) => (
           <div key={what}>

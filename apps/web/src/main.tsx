@@ -5,12 +5,15 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { fromLink, randomSeed } from './state/link';
 import { Session } from './state/session';
+import { invite } from './state/tour';
 import { App } from './ui/app';
 
 // `?still` freezes time, clouds and water so that screenshots are repeatable.
 const query = new URLSearchParams(location.search);
 const session = new Session({ still: query.has('still') });
 session.open(fromLink(location.hash) ?? { seed: randomSeed(), ...DEFAULT_SETTINGS });
+
+if (!query.has('still')) void invite();
 
 // Following a different world link in the same tab only changes the hash.
 addEventListener('hashchange', () => {

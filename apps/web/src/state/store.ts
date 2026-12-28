@@ -27,7 +27,7 @@ export interface Moment {
   tick: number;
 }
 
-export type Dialog = 'new' | 'saves' | 'help' | 'chronicle' | null;
+export type Dialog = 'new' | 'saves' | 'help' | 'chronicle' | 'analytics' | null;
 
 export const SPEEDS = [
   { days: 6, label: '1×', name: '6 days a second' },
@@ -73,6 +73,12 @@ interface State {
   /** Whether the brush is on the land. Time stands still meanwhile. */
   painting: boolean;
   dialog: Dialog;
+  /** The step of the guided tour. Null while there is none. */
+  tour: number | null;
+  /** Whether a newcomer is offered the tour. */
+  invited: boolean;
+  /** Whether this copy of the page comes with a world that has grown old. */
+  showcase: boolean;
   notice: { id: number; text: string } | null;
   /** Pixels per cell, for the scale bar. */
   scale: number;
@@ -109,6 +115,9 @@ export const useStore = create<State>()(() => ({
   toolStrength: 0.5,
   painting: false,
   dialog: null,
+  tour: null,
+  invited: false,
+  showcase: false,
   notice: null,
   scale: 1,
 }));

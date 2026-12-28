@@ -3,6 +3,7 @@ import { LAYERS } from '@genesis/renderer';
 import { useEffect, useRef } from 'react';
 import type { Session } from '../state/session';
 import { useStore } from '../state/store';
+import { AnalyticsDialog } from './analytics';
 import css from './app.module.css';
 import { ChronicleDialog, HelpDialog, NewWorldDialog, SavesDialog } from './dialogs';
 import { Inspector } from './inspector';
@@ -15,6 +16,7 @@ import { TimeBar } from './time-bar';
 import { TimelinePanel } from './timeline';
 import { ToolsPanel } from './tools';
 import { TopBar } from './top-bar';
+import { Tour } from './tour';
 
 const STAGE_TEXT: Record<Stage, string> = {
   plates: 'Setting plates adrift',
@@ -64,6 +66,7 @@ export function App({ session }: { session: Session }) {
           <TimelinePanel session={session} />
         </div>
       )}
+      {hasWorld && !building && !failure && <Tour session={session} />}
       {building && !failure && <Building />}
       {failure && (
         <div className={css.building} role="alert">
@@ -83,7 +86,8 @@ export function App({ session }: { session: Session }) {
       {dialog === 'new' && <NewWorldDialog session={session} />}
       {dialog === 'saves' && <SavesDialog session={session} />}
       {dialog === 'chronicle' && <ChronicleDialog session={session} />}
-      {dialog === 'help' && <HelpDialog />}
+      {dialog === 'analytics' && <AnalyticsDialog session={session} />}
+      {dialog === 'help' && <HelpDialog session={session} />}
       <div role="status">
         {notice && (
           <div key={notice.id} className={`${css.panel} ${css.notice}`}>

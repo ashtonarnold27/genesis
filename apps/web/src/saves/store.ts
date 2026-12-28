@@ -14,7 +14,8 @@ export interface Save {
   snapshot: Uint8Array<ArrayBuffer>;
   /** All branches of history. Missing in saves from before time travel. */
   timeline?: SavedTimeline;
-  camera: { x: number; y: number; scale: number };
+  /** Null shows the whole map. */
+  camera: { x: number; y: number; scale: number } | null;
   thumbnail: Blob | null;
 }
 
