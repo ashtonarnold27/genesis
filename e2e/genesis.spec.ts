@@ -161,7 +161,7 @@ test('analytics shows history and leads back into it', async ({ page }) => {
   const problems = await open(page, '/#seed=genesis');
   await page.getByRole('radio', { name: '1 year a second' }).click();
   await expect(year(page)).toHaveText(/^Year ([5-9]|\d\d+)$/);
-  await page.getByRole('button', { name: 'Pause' }).click();
+  await pause(page);
   await page.getByRole('button', { name: 'Analytics' }).click();
   const analytics = page.getByRole('dialog', { name: 'Analytics' });
   await expect(analytics.getByRole('img', { name: /^People, year \d+\. \d+\.$/ })).toBeVisible();
