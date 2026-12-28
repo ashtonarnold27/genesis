@@ -94,7 +94,16 @@ describe('QualityGovernor', () => {
 
   it('ignores time spent in a hidden tab', () => {
     const governor = new QualityGovernor();
-    feed(governor, 5000, 100);
+    for (let visit = 0; visit < 100; visit++) {
+      feed(governor, 5000, 1);
+      feed(governor, 12, 10);
+    }
     expect(governor.renderScale).toBe(1);
+  });
+
+  it('reacts within seconds when drawing is extremely slow', () => {
+    const governor = new QualityGovernor();
+    feed(governor, 800, 10);
+    expect(governor.renderScale).toBe(0.5);
   });
 });
