@@ -105,7 +105,7 @@ out float vSoft; // width of one pixel, as a share of the whole
 void main() {
   vec2 cell = mix(aMove.xy, aMove.zw, uProgress);
   float scale = 1.0 / uPixel;
-  bool child = aWho.y > 7.5;
+  bool child = aWho.y > 7.5 && aWho.y < 8.5;
 
   vNear = smoothstep(6.0, 22.0, scale);
   float core = mix(1.15, 4.6, smoothstep(1.5, 50.0, scale)) * (child ? 0.72 : 1.0);
