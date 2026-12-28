@@ -11,6 +11,7 @@ use genesis_core::math::smoothstep;
 use crate::codec::{Fields, Reader, SnapshotError};
 use crate::crafts::find_lodes;
 use crate::environment::Environment;
+use crate::ideas::{Idea, Ideas};
 use crate::land::{Land, Region};
 use crate::market::{Commerce, GOODS, Market};
 use crate::people::record::{Id, NOBODY};
@@ -55,6 +56,16 @@ pub struct Site {
     pub goods: [f32; GOODS - 1],
     pub market: Market,
     pub commerce: Commerce,
+    /// What its people have found out.
+    pub ideas: Ideas,
+    /// The realm it belongs to, or zero.
+    pub realm: u32,
+    /// Whoever its people look up to most.
+    pub leader: Id,
+    /// How close it is to leaving its realm, from 0 to 1.
+    pub unrest: f32,
+    /// How close it is to falling to an attacker, from 0 to 1.
+    pub siege: f32,
 }
 
 /// The most useful thing to do in the fields today.
@@ -84,7 +95,9 @@ impl Site {
 
     /// Food that one plot will bring.
     pub fn plot(&self, region: &Region) -> f32 {
-        PLOT_YIELD * region.fertility * (1.0 - self.wear)
+        let watered =
+            if region.fresh_water { self.ideas.times(Idea::Irrigation, 1.25) } else { 1.0 };
+        PLOT_YIELD * region.fertility * (1.0 - self.wear) * watered
     }
 
     /// Food in store and on the way.
@@ -118,6 +131,7 @@ impl Site {
 
     /// Does a day of field work.
     pub fn till(&mut self, region: &Region, work: FieldWork, skill: f32) {
+        let skill = skill * self.ideas.times(Idea::Plough, 1.3);
         match work {
             FieldWork::Harvest => {
                 let plots = (HARVEST * skill).min(self.sown);
@@ -180,14 +194,18 @@ impl Site {
         let resting = 1.0 - 0.6 * self.sown / self.fields.max(1.0);
         self.wear = (self.wear - SOIL_REST * resting).max(0.0);
 
-        let dry = self.homes * STORE_PER_HOME + 300.0;
-        self.store -= 0.000_5 * self.store + 0.012 * (self.store - dry).max(0.0);
+        // Pots keep out damp and mice.
+        let dry = (self.homes * STORE_PER_HOME + 300.0) * self.ideas.times(Idea::Pottery, 1.5);
+        self.store -= self.ideas.times(Idea::Pottery, 0.4) * 0.000_5 * self.store
+            + 0.012 * (self.store - dry).max(0.0);
 
         self.spend(temperature, f32::from(people));
 
         // Empty places fall down and grow over.
         let lived_in = people > 0;
-        self.homes *= 1.0 - if lived_in { 1.0 / 18000.0 } else { 1.0 / 3600.0 };
+        self.homes *= 1.0
+            - self.ideas.times(Idea::Masonry, 0.4)
+                * if lived_in { 1.0 / 18000.0 } else { 1.0 / 3600.0 };
         self.fields *= 1.0 - if lived_in { 1.0 / 7200.0 } else { 1.0 / 2000.0 };
         self.sown = self.sown.min(self.fields);
         if !lived_in && self.fields < 1.0 && self.homes < 0.3 {
@@ -198,6 +216,9 @@ impl Site {
     fn visit(&mut self, f: &mut impl Fields) {
         f.number(&mut self.founded);
         f.number(&mut self.founder);
+        f.number(&mut self.ideas.0);
+        f.number(&mut self.realm);
+        f.number(&mut self.leader);
         for value in [
             &mut self.fields,
             &mut self.sown,
@@ -205,6 +226,8 @@ impl Site {
             &mut self.wear,
             &mut self.store,
             &mut self.homes,
+            &mut self.unrest,
+            &mut self.siege,
         ] {
             f.float(value);
         }
@@ -217,6 +240,9 @@ impl Site {
     fn is_sound(&self, regions: usize) -> bool {
         let amounts = [self.fields, self.sown, self.growth, self.wear, self.store, self.homes];
         amounts.iter().chain(&self.goods).all(|amount| (0.0..1e7).contains(amount))
+            && self.ideas.is_sound()
+            && (0.0..=1.0).contains(&self.unrest)
+            && (0.0..=2.0).contains(&self.siege)
             && self.market.is_sound()
             && self.commerce.is_sound(regions)
             && self.wear <= 1.0

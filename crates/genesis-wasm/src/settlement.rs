@@ -18,6 +18,7 @@ pub fn describe(simulation: &Simulation, seed: u64, region: usize) -> Option<Str
         .count();
     // The most seasoned adult is a good person to introduce.
     let elder = here().max_by_key(|&i| people.age_in_days(i, simulation.today()));
+    let realm = simulation.realms().find(site.realm);
     let market = Good::ALL.into_iter().filter(|_| site.is_settlement()).map(|good| {
         format!(
             r#"{{"stock":{:.1},"worth":{:.2},"usual":{:.2},"balance":{:.1}}}"#,
@@ -42,7 +43,8 @@ pub fn describe(simulation: &Simulation, seed: u64, region: usize) -> Option<Str
         concat!(
             r#"{{"region":{},"name":{},"founded":{},"founder":{},"band":{},"people":{},"#,
             r#""farmers":{},"elder":{},"homes":{:.2},"fields":{:.1},"sown":{:.1},"#,
-            r#""growth":{:.3},"wear":{:.3},"store":{:.1},"market":{},"partners":{}}}"#
+            r#""growth":{:.3},"wear":{:.3},"store":{:.1},"market":{},"partners":{},"#,
+            r#""realm":{},"leader":{},"unrest":{:.3},"ideas":{}}}"#
         ),
         region,
         tell.settlement(region),
@@ -60,5 +62,9 @@ pub fn describe(simulation: &Simulation, seed: u64, region: usize) -> Option<Str
         site.store,
         list(market),
         list(partners),
+        realm.map_or(0, |realm| realm.id),
+        if people.find(site.leader).is_some() { tell.who(site.leader) } else { "null".into() },
+        site.unrest,
+        list(site.ideas.iter().map(|idea| (idea as u32).to_string())),
     ))
 }

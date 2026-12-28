@@ -198,19 +198,25 @@ pub struct Deal {
 }
 
 /// The best trade between home and a place, going by its remembered prices.
-/// `spare` is what home can do without.
-pub fn best_deal(home: [f32; GOODS], there: [f32; GOODS], spare: [f32; GOODS]) -> Option<Deal> {
+/// `spare` is what home can do without, and `carts` how many people's loads
+/// one of them can move.
+pub fn best_deal(
+    home: [f32; GOODS],
+    there: [f32; GOODS],
+    spare: [f32; GOODS],
+    carts: f32,
+) -> Option<Deal> {
     // How much further each good goes in one place than in the other.
     let ratio = |g: usize| there[g] / home[g];
     let fetch = (0..GOODS).min_by(|&a, &b| ratio(a).total_cmp(&ratio(b)))?;
     let mut best: Option<Deal> = None;
     for bring in (0..GOODS).filter(|&g| g != fetch) {
-        let load = Good::ALL[bring].load().min(spare[bring]);
+        let load = (Good::ALL[bring].load() * carts).min(spare[bring]);
         if load <= 0.0 {
             continue;
         }
-        let back =
-            (load * there[bring] * (1.0 - FRICTION) / there[fetch]).min(Good::ALL[fetch].load());
+        let back = (load * there[bring] * (1.0 - FRICTION) / there[fetch])
+            .min(Good::ALL[fetch].load() * carts);
         let gain = back * home[fetch] - load * home[bring];
         if gain > best.map_or(0.0, |deal| deal.gain) {
             best = Some(Deal { bring: Good::ALL[bring], fetch: Good::ALL[fetch], load, gain });
@@ -226,13 +232,14 @@ pub fn swap(
     spare: [f32; GOODS],
     home: [f32; GOODS],
     (good, load): (Good, f32),
+    carts: f32,
 ) -> Option<(Good, f32, f32)> {
     let offered = load * market.worth(good) * (1.0 - FRICTION);
     let mut best = None;
     let mut most = load * home[good as usize];
     for other in Good::ALL.into_iter().filter(|&other| other != good) {
         let price = market.worth(other);
-        let units = (offered / price).min(other.load()).min(spare[other as usize]);
+        let units = (offered / price).min(other.load() * carts).min(spare[other as usize]);
         let worth = units * home[other as usize];
         if units > 0.0 && worth > most {
             most = worth;
@@ -276,19 +283,19 @@ mod tests {
     #[test]
     fn trade_needs_a_difference() {
         let even = Market::default().tell().unpack();
-        assert_eq!(best_deal(even, even, [100.0; GOODS]), None);
+        assert_eq!(best_deal(even, even, [100.0; GOODS], 1.0), None);
 
         // Plenty of ore here and plenty of cloth there.
         let home = market([0.0, 0.0, -2.0, 0.0, 1.5]);
         let away = market([0.0, 0.0, 1.0, 0.0, -1.5]);
         let (home, there) = (home.tell().unpack(), away.tell().unpack());
-        let deal = best_deal(home, there, [100.0; GOODS]).unwrap();
+        let deal = best_deal(home, there, [100.0; GOODS], 1.0).unwrap();
         assert_eq!((deal.bring, deal.fetch), (Good::Ore, Good::Cloth));
         let (good, units, taken) =
-            swap(&away, [100.0; GOODS], home, (deal.bring, deal.load)).unwrap();
+            swap(&away, [100.0; GOODS], home, (deal.bring, deal.load), 1.0).unwrap();
         assert_eq!(good, Good::Cloth);
         assert!(units * home[4] > deal.load * home[2] && taken <= deal.load);
         // Nothing to spare means nothing to swap.
-        assert_eq!(swap(&away, [0.0; GOODS], home, (deal.bring, deal.load)), None);
+        assert_eq!(swap(&away, [0.0; GOODS], home, (deal.bring, deal.load), 1.0), None);
     }
 }

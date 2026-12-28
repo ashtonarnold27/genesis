@@ -9,14 +9,16 @@ mod codec;
 pub mod crafts;
 pub mod ecology;
 pub mod environment;
+pub mod ideas;
 pub mod land;
 pub mod market;
 pub mod people;
+pub mod realms;
 pub mod roads;
 pub mod survey;
 pub mod works;
 
-use genesis_core::StateHasher;
+use genesis_core::{StateHasher, Stream};
 use genesis_worldgen::World;
 
 pub use calendar::Date;
@@ -27,11 +29,12 @@ use environment::Environment;
 use land::Land;
 use people::record::EPOCH;
 use people::{People, Surroundings};
+use realms::Realms;
 use roads::Roads;
 use works::Works;
 
 /// Raise this whenever the same inputs would produce different state.
-pub const ENGINE_VERSION: u32 = 4;
+pub const ENGINE_VERSION: u32 = 6;
 
 /// An outside influence on the world. Commands are the only way in.
 ///
@@ -66,6 +69,9 @@ pub struct Simulation {
     works: Works,
     roads: Roads,
     people: People,
+    realms: Realms,
+    /// The luck of wars, fixed by the world.
+    fortune: Stream,
 }
 
 impl Simulation {
@@ -85,6 +91,8 @@ impl Simulation {
             works,
             roads,
             people,
+            realms: Realms::default(),
+            fortune: Stream::new(world.params.seed, "realms"),
         }
     }
 
@@ -135,6 +143,10 @@ impl Simulation {
         &self.people
     }
 
+    pub fn realms(&self) -> &Realms {
+        &self.realms
+    }
+
     /// Today on the scale that people's lives are recorded in.
     pub fn today(&self) -> u32 {
         EPOCH.saturating_add(u32::try_from(self.tick).unwrap_or(u32::MAX))
@@ -167,12 +179,14 @@ impl Simulation {
             self.works.step(&self.land, &self.environment, self.people.crowd());
             self.roads.step();
             let today = self.today();
+            self.realms.step(&self.land, &mut self.works, &mut self.people, &self.fortune, today);
             let mut surroundings = Surroundings {
                 land: &self.land,
                 environment: &self.environment,
                 ecology: &mut self.ecology,
                 works: &mut self.works,
                 roads: &mut self.roads,
+                realms: &mut self.realms,
             };
             self.people.step(&mut surroundings, today);
             self.tick += 1;
@@ -189,6 +203,7 @@ impl Simulation {
         self.works.clone().visit(&mut hasher);
         self.roads.clone().visit(&mut hasher);
         self.people.clone().visit(&mut hasher);
+        self.realms.clone().visit(&mut hasher);
         hasher.finish()
     }
 
@@ -211,6 +226,7 @@ impl Simulation {
         self.works.clone().visit(&mut writer);
         self.roads.clone().visit(&mut writer);
         self.people.clone().visit(&mut writer);
+        self.realms.clone().visit(&mut writer);
         writer.finish()
     }
 
@@ -242,6 +258,8 @@ impl Simulation {
         simulation.works.read(&mut reader)?;
         simulation.roads.read(&mut reader)?;
         simulation.people.read(&mut reader)?;
+        let regions = simulation.land.regions.len();
+        simulation.realms.read(&mut reader, regions)?;
         reader.finish()?;
         Ok(simulation)
     }

@@ -5,6 +5,7 @@
 //! memory growth cannot invalidate it.
 
 mod citizen;
+mod politics;
 mod settlement;
 mod textures;
 
@@ -229,23 +230,25 @@ impl Engine {
             .collect()
     }
 
-    /// Thirteen numbers for each completed year: people alive, births, deaths
-    /// from hunger, thirst, cold, injury, illness and age, regions lived in,
-    /// settlements, farmers, worth of trade and people known for a craft.
+    /// Sixteen numbers for each completed year: people alive, births, deaths
+    /// from hunger, thirst, cold, injury, illness, age and war, regions lived in,
+    /// settlements, farmers, worth of trade and people known for a craft,
+    /// realms and ideas.
     pub fn history(&self) -> Vec<u32> {
         let years = self.simulation.people().history.iter();
         years
             .flat_map(|year| {
-                let [a, b, c, d, e, f] = year.deaths;
+                let [a, b, c, d, e, f, g] = year.deaths;
                 let place =
                     [year.regions, year.settlements, year.farmers, year.traded, year.crafters];
-                let life = [year.alive, year.births, a, b, c, d, e, f];
+                let place = place.into_iter().chain([year.realms, year.ideas]);
+                let life = [year.alive, year.births, a, b, c, d, e, f, g];
                 life.into_iter().chain(place)
             })
             .collect()
     }
 
-    /// `region, x, y, people, homes, fields, sown, growth, named` for each place
+    /// `region, x, y, people, homes, fields, sown, growth, named, realm` for each place
     /// that people have worked on, ordered by region.
     pub fn sites(&self) -> Vec<f32> {
         let (land, crowd) = (self.simulation.land(), self.simulation.people().crowd());
@@ -255,8 +258,10 @@ impl Engine {
             .flat_map(|(region, site)| {
                 let [x, y] = land.regions[region].camp;
                 let people = f32::from(crowd[region]);
+                let realm = self.simulation.realms().find(site.realm);
+                let realm = realm.map_or(0.0, |realm| realm.id as f32);
                 let named = f32::from(u8::from(site.is_settlement()));
-                let work = [site.homes, site.fields, site.sown, site.growth, named];
+                let work = [site.homes, site.fields, site.sown, site.growth, named, realm];
                 [region as f32, x, y, people].into_iter().chain(work)
             })
             .collect()
@@ -294,6 +299,20 @@ impl Engine {
         roads
             .map(|road| self.surveyor.route(&self.world, land, road.from, road.to).len() as u32)
             .collect()
+    }
+
+    /// Every realm as JSON.
+    pub fn realms(&self) -> String {
+        politics::realms(&self.teller())
+    }
+
+    /// What is told of the realms so far, oldest first, as JSON.
+    pub fn annals(&self) -> String {
+        politics::annals(&self.teller())
+    }
+
+    fn teller(&self) -> citizen::Teller<'_> {
+        citizen::Teller { simulation: &self.simulation, seed: self.world.params.seed }
     }
 
     /// Worth of the goods carried along each road lately, in the same order.

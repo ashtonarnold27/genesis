@@ -8,7 +8,10 @@ use std::time::Instant;
 use genesis_core::seed_from_text;
 use genesis_sim::Simulation;
 use genesis_sim::calendar::DAYS_PER_YEAR;
+use genesis_sim::ideas::Idea;
 use genesis_sim::market::Good;
+use genesis_sim::people::place_name;
+use genesis_sim::realms::Realm;
 use genesis_worldgen::{Generator, World, WorldParams};
 
 const HELP: &str = "\
@@ -116,7 +119,7 @@ fn people(seed: &str, years: u64) {
     println!("{seed}: {} founders", simulation.people().len());
     println!(
         " year  alive  regions  births  hunger thirst cold injury illness age  \
-         farmers villages largest homes  road km  trade/y crafters  ms/year"
+         farmers villages largest homes  road km  trade/y crafters realms ideas  war  ms/year"
     );
     for part in 1..=10 {
         let from = simulation.people().history.len();
@@ -126,7 +129,7 @@ fn people(seed: &str, years: u64) {
         let pace = start.elapsed().as_secs_f32() * 1000.0 * DAYS_PER_YEAR as f32 / days as f32;
         let recent = &simulation.people().history[from..];
         let births: u32 = recent.iter().map(|year| year.births).sum();
-        let deaths: [u32; 6] =
+        let deaths: [u32; 7] =
             std::array::from_fn(|cause| recent.iter().map(|year| year.deaths[cause]).sum());
         let regions = simulation.people().crowd().iter().filter(|&&n| n > 0).count();
         let crowd = simulation.people().crowd();
@@ -134,25 +137,28 @@ fn people(seed: &str, years: u64) {
             simulation.works().settlements().map(|(region, _)| crowd[region]).max().unwrap_or(0);
         let homes: f32 = simulation.works().sites.iter().map(|site| site.homes).sum();
         let roads = simulation.roads().extent(simulation.land(), 0.3) * 2.0;
-        let [hunger, thirst, cold, injury, illness, age] = deaths;
+        let [hunger, thirst, cold, injury, illness, age, war] = deaths;
         println!(
             "{:>5} {:>6} {regions:>8} {births:>7} {hunger:>7} {thirst:>6} {cold:>4} {injury:>6} \
-             {illness:>7} {age:>3} {:>8} {:>8} {largest:>7} {homes:>5.0} {roads:>8.0} {:>8} {:>8} {pace:>8.0}",
+             {illness:>7} {age:>3} {:>8} {:>8} {largest:>7} {homes:>5.0} {roads:>8.0} {:>8} {:>8} {:>6} {:>5} {war:>4} {pace:>8.0}",
             years * part / 10,
             simulation.people().len(),
             recent.last().map_or(0, |year| year.farmers),
             recent.last().map_or(0, |year| year.settlements),
             recent.last().map_or(0, |year| year.traded),
             recent.last().map_or(0, |year| year.crafters),
+            recent.last().map_or(0, |year| year.realms),
+            recent.last().map_or(0, |year| year.ideas),
         );
     }
     markets(&simulation);
-    let mut doing = [0; 16];
+    annals(&simulation, seed);
+    let mut doing = [0; 18];
     for plan in &simulation.people().plans {
         doing[plan.activity as usize] += 1;
     }
     println!(
-        "rest forage hunt fish warm talk travel explore follow farm build timber ore tools cloth trade: {doing:?}\n"
+        "rest forage hunt fish warm talk travel explore follow farm build timber ore tools cloth trade march fight: {doing:?}\n"
     );
 }
 
@@ -173,5 +179,36 @@ fn markets(simulation: &Simulation) {
             print!("  {:>6.0} at {:>4.1}", site.stock(good), site.market.worth(good));
         }
         println!("  {:>6.0}", site.commerce.volume());
+    }
+}
+
+/// Prints the realms that stand, and what is told of them.
+fn annals(simulation: &Simulation, seed: &str) {
+    let realms = simulation.realms();
+    let name = |key: u32| {
+        let (region, band) = Realm::named_after(key);
+        place_name(seed_from_text(seed), simulation.land(), region, band)
+    };
+    for realm in &realms.realms {
+        let towns = simulation.works().sites.iter().filter(|site| site.realm == realm.id);
+        println!(
+            "{} (form {}): {} towns, {} people, line {}, weary {:.2}, policy {}",
+            name(realm.name),
+            realm.form,
+            towns.count(),
+            simulation.people().living_in(simulation.works(), realm.id),
+            realm.line,
+            realm.weary,
+            realm.verdict.policy,
+        );
+    }
+    for entry in realms.annals.iter().rev().take(70).rev() {
+        let year = entry.day.saturating_sub(36000) / 360;
+        let whom = if entry.deed == 10 {
+            format!("{:?}", Idea::ALL[entry.whom as usize])
+        } else {
+            name(entry.whom)
+        };
+        println!("{year:>4} {} deed {} {whom}", name(entry.who), entry.deed);
     }
 }

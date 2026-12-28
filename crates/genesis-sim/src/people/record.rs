@@ -5,6 +5,7 @@
 //! so splitting there keeps the common loop compact.
 
 use crate::codec::Fields;
+use crate::ideas::Ideas;
 use crate::market::{GOODS, Good, Prices};
 
 /// Ids never repeat. The lowest three bits hold the founding band that a
@@ -127,6 +128,10 @@ pub struct Living {
     pub crafts: [f32; GOODS - 1],
     /// What they are carrying to trade, or are bringing home.
     pub cargo: Cargo,
+    /// Region index plus one of the war they are called to, or zero.
+    pub duty: u32,
+    /// Ideas they have seen at work somewhere.
+    pub seen: Ideas,
 }
 
 /// A load of one good. Nothing is carried if there are no units of it.
@@ -185,6 +190,8 @@ impl Living {
         self.crafts.iter_mut().for_each(|skill| f.float(skill));
         f.number(&mut self.cargo.good);
         f.float(&mut self.cargo.units);
+        f.number(&mut self.duty);
+        f.number(&mut self.seen.0);
     }
 }
 
@@ -215,10 +222,13 @@ pub enum Activity {
     MakeCloth = 14,
     /// Carrying goods to another settlement, or home from one.
     Trade = 15,
+    /// Walking to a war, and fighting in it.
+    March = 16,
+    Fight = 17,
 }
 
 impl Activity {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 18] = [
         Self::Rest,
         Self::Forage,
         Self::Hunt,
@@ -235,6 +245,8 @@ impl Activity {
         Self::MakeTools,
         Self::MakeCloth,
         Self::Trade,
+        Self::March,
+        Self::Fight,
     ];
 
     /// The work that makes a good, for each good besides food.
@@ -250,7 +262,7 @@ impl Activity {
     }
 
     pub fn is_journey(self) -> bool {
-        matches!(self, Self::Travel | Self::Explore | Self::Trade)
+        matches!(self, Self::Travel | Self::Explore | Self::Trade | Self::March)
     }
 }
 
@@ -300,9 +312,11 @@ pub enum Reason {
     Future = 10,
     /// What the work or the goods are worth to the place they live in.
     Worth = 11,
+    /// Being called up by a ruler.
+    Duty = 12,
 }
 
-pub const REASONS: usize = 12;
+pub const REASONS: usize = 13;
 
 /// One thing a person could do, with what speaks for and against it.
 #[derive(Clone, Copy, Debug, Default)]
@@ -574,10 +588,17 @@ pub enum Moment {
     Traded = 16,
     /// Became known for a craft.
     Mastered = 17,
+    /// Was chosen to lead a settlement.
+    Led = 18,
+    /// Led a settlement out of its realm.
+    Rebelled = 19,
+    WentToWar = 20,
+    /// Had an idea. `other` says which one.
+    Devised = 21,
 }
 
 impl Moment {
-    const ALL: [Self; 18] = [
+    const ALL: [Self; 22] = [
         Self::Nothing,
         Self::Born,
         Self::CameOfAge,
@@ -596,6 +617,10 @@ impl Moment {
         Self::Founded,
         Self::Traded,
         Self::Mastered,
+        Self::Led,
+        Self::Rebelled,
+        Self::WentToWar,
+        Self::Devised,
     ];
 
     /// Moments that matter less give way first when a life grows full.
@@ -605,9 +630,10 @@ impl Moment {
             Self::Discovered | Self::Hurt => 1,
             Self::Starving | Self::WasFed | Self::Freezing | Self::Parched => 2,
             Self::CameOfAge | Self::Lost | Self::Learned | Self::Settled => 3,
-            Self::Traded | Self::Mastered => 3,
+            Self::Traded | Self::Mastered | Self::Led => 3,
             Self::HadChild | Self::Paired => 4,
-            Self::Born | Self::Invented | Self::Founded => 5,
+            Self::Rebelled | Self::WentToWar => 4,
+            Self::Born | Self::Invented | Self::Founded | Self::Devised => 5,
         }
     }
 }
@@ -616,7 +642,7 @@ impl Moment {
 pub struct Event {
     pub day: u32,
     pub moment: Moment,
-    /// The other person involved, if any.
+    /// The other person involved, if any, or the idea that they had.
     pub other: Id,
     pub region: u32,
 }

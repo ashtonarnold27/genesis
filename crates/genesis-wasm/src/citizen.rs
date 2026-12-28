@@ -7,7 +7,7 @@
 use std::fmt::Write;
 
 use genesis_sim::Simulation;
-use genesis_sim::people::record::{Body, Choice, Event, Id, NOBODY, Place, band_of};
+use genesis_sim::people::record::{Body, Choice, Event, Id, Moment, NOBODY, Place, band_of};
 use genesis_sim::people::{band_name, name, place_name};
 
 pub struct Teller<'a> {
@@ -125,11 +125,14 @@ impl Teller<'_> {
     }
 
     fn event(&self, event: &Event) -> String {
+        // An idea stands where other events name a person.
+        let idea = event.moment == Moment::Devised;
         format!(
-            r#"{{"day":{},"moment":{},"other":{},"spot":{}}}"#,
+            r#"{{"day":{},"moment":{},"other":{},"idea":{},"spot":{}}}"#,
             self.day(event.day),
             event.moment as u8,
-            self.who(event.other),
+            if idea { "null".into() } else { self.who(event.other) },
+            if idea { event.other.to_string() } else { "null".into() },
             self.spot(event.region),
         )
     }
