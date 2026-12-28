@@ -14,6 +14,7 @@ use crate::codec::{Fields, Reader, SnapshotError};
 use crate::ecology::Ecology;
 use crate::environment::Environment;
 use crate::land::{CELLS_PER_DAY, Land, Region};
+use crate::market::{Prices, best_deal, swap};
 use crate::roads::Roads;
 use crate::works::{Works, growing};
 use journey::Pathfinder;
@@ -72,6 +73,10 @@ pub struct Census {
     pub settlements: u32,
     /// Grown people who know how to farm.
     pub farmers: u32,
+    /// Worth of the goods that changed hands, in days of food.
+    pub traded: u32,
+    /// Grown people who are known for a craft.
+    pub crafters: u32,
 }
 
 impl Census {
@@ -82,6 +87,8 @@ impl Census {
         f.number(&mut self.regions);
         f.number(&mut self.settlements);
         f.number(&mut self.farmers);
+        f.number(&mut self.traded);
+        f.number(&mut self.crafters);
     }
 }
 
@@ -232,6 +239,9 @@ impl People {
             self.this_year.farmers = (0..self.len())
                 .filter(|&i| self.livings[i].is_farmer() && !self.is_child(i, today))
                 .count() as u32;
+            self.this_year.crafters = (0..self.len())
+                .filter(|&i| self.livings[i].trade().is_some_and(|(_, skill)| skill >= MASTERY))
+                .count() as u32;
             self.history.push(std::mem::take(&mut self.this_year));
         }
     }
@@ -323,6 +333,11 @@ impl People {
         let teacher = self.livings[carer];
         let living = &mut self.livings[i];
         living.home = teacher.home;
+        for (skill, master) in living.crafts.iter_mut().zip(teacher.crafts) {
+            if *skill < master * 0.5 {
+                *skill += 0.000_15;
+            }
+        }
         if living.farming < teacher.farming * 0.8 {
             if living.taught_by == NOBODY {
                 living.taught_by = self.ids[carer];
@@ -370,6 +385,7 @@ impl People {
     fn think(&mut self, i: usize, around: &mut Surroundings<'_>, today: u32) {
         let scene = &around.scene(today);
         let here = self.plans[i].here as usize;
+        let site = &scene.works.sites[here];
         let place = Place {
             region: here as u32 + 1,
             seen: scene.today,
@@ -377,6 +393,7 @@ impl People {
             water: scene.water(here),
             people: f32::from(self.crowd[here]),
             told_by: NOBODY,
+            prices: if site.is_settlement() { site.market.tell() } else { Prices::default() },
         };
         self.memories[i].learn(place, scene.today);
 
@@ -386,9 +403,10 @@ impl People {
         let grown_today = plan.activity == Activity::Follow;
         // Someone whose partner sets off has something to think about.
         let left_behind = !plan.activity.is_journey()
-            && self
-                .find(self.families[i].partner)
-                .is_some_and(|partner| self.plans[partner].activity.is_journey());
+            && self.find(self.families[i].partner).is_some_and(|partner| {
+                let activity = self.plans[partner].activity;
+                activity.is_journey() && activity != Activity::Trade
+            });
         if !(due || desperate || grown_today || left_behind) {
             return;
         }
@@ -416,6 +434,9 @@ impl People {
                 Some(next) => {
                     plan.next = next as u32;
                     self.pack(i, around, here);
+                    if choice.activity == Activity::Trade {
+                        self.load(i, around, here, goal);
+                    }
                 }
                 None => {
                     // There is no way there after all. Stop thinking of it.
@@ -426,6 +447,59 @@ impl People {
             }
         }
         self.plans[i] = plan;
+    }
+
+    /// Takes goods from the common store to trade with.
+    fn load(&mut self, i: usize, around: &mut Surroundings<'_>, here: usize, goal: usize) {
+        if self.livings[i].cargo.load().is_some() {
+            return;
+        }
+        let Some(place) = self.memories[i].of(goal) else { return };
+        let site = &mut around.works.sites[here];
+        let spare = site.spare(f32::from(self.crowd[here]));
+        if let Some(deal) = best_deal(site.market.worths(), place.prices.unpack(), spare) {
+            let units = site.take(deal.bring, deal.load);
+            self.livings[i].cargo = Cargo::new(deal.bring, units);
+        }
+    }
+
+    /// Hands over a load: in exchange for another, or to the store at home.
+    /// Returns true if there is still something to carry home.
+    fn unload(&mut self, i: usize, around: &mut Surroundings<'_>, today: u32) -> bool {
+        let here = self.plans[i].here as usize;
+        let Some((good, units)) = self.livings[i].cargo.load() else { return false };
+        let home = self.livings[i].home().unwrap_or(here);
+        if home == here {
+            around.works.sites[here].put(good, units);
+            self.livings[i].cargo = Cargo::default();
+            if self.stories[i].iter().all(|event| event.moment != Moment::Traded) {
+                self.remember_moment(i, today, Moment::Traded, NOBODY);
+            }
+            return false;
+        }
+        let prices = around.works.sites[home].market.worths();
+        let host = &mut around.works.sites[here];
+        if !host.is_settlement() {
+            return true;
+        }
+        let people = f32::from(self.crowd[here]);
+        let Some((fetched, back, taken)) =
+            swap(&host.market, host.spare(people), prices, (good, units))
+        else {
+            return true;
+        };
+        let worth = back * host.market.worth(fetched);
+        host.take(fetched, back);
+        host.put(good, taken);
+        host.commerce.note(home, (good, taken), (fetched, back), worth);
+        host.market.adjust(host.stocks(), host.wanted(people));
+        // What the hosts could not pay for is given up as a gift of goodwill.
+        host.put(good, units - taken);
+        self.livings[i].cargo = Cargo::new(fetched, back);
+        self.this_year.traded += worth as u32;
+        let own = &mut around.works.sites[home];
+        own.commerce.note(here, (fetched, back), (good, taken), worth);
+        true
     }
 
     /// Takes a share of the common store along for the journey.
@@ -489,7 +563,8 @@ impl People {
                 let growing = growing(region, environment, here);
                 let site = &mut around.works.sites[here];
                 if let Some((work, _)) = site.work(region, growing) {
-                    site.till(region, work, able * (0.5 + 0.5 * self.livings[i].farming));
+                    let help = site.use_tools(f32::from(self.crowd[here]));
+                    site.till(region, work, able * help * (0.5 + 0.5 * self.livings[i].farming));
                 }
                 let living = &mut self.livings[i];
                 living.farming += 0.001 * (1.0 - living.farming);
@@ -504,7 +579,23 @@ impl People {
                 tiring = 0.08;
                 self.belong(i, here, today);
             }
-            Activity::Travel | Activity::Explore | Activity::Follow => {}
+            Activity::CutTimber | Activity::DigOre | Activity::MakeTools | Activity::MakeCloth => {
+                if let Some(good) = plan.activity.makes() {
+                    let skill = &mut self.livings[i].crafts[good as usize - 1];
+                    let effort = able * (0.5 + 0.5 * *skill);
+                    let before = *skill;
+                    *skill += 0.0025 * (1.0 - *skill);
+                    let mastered = before < MASTERY && *skill >= MASTERY;
+                    let (lode, people) = (around.works.lodes[here], f32::from(self.crowd[here]));
+                    around.works.sites[here].make(good, region, lode, effort, people);
+                    if mastered {
+                        self.remember_moment(i, today, Moment::Mastered, NOBODY);
+                    }
+                }
+                tiring = 0.07;
+                self.belong(i, here, today);
+            }
+            Activity::Travel | Activity::Explore | Activity::Trade | Activity::Follow => {}
         }
         let body = &mut self.bodies[i];
         body.stock += gained;
@@ -539,6 +630,7 @@ impl People {
             Activity::Hunt => 3.6,
             Activity::Fish => 1.6,
             Activity::Farm => 2.0,
+            Activity::CutTimber | Activity::DigOre => 2.6,
             _ => 0.75,
         };
         let id = u64::from(self.ids[i]);
@@ -586,6 +678,10 @@ impl People {
         }
         let plan = &mut self.plans[i];
         around.roads.tread(land, plan.here as usize, next);
+        if self.livings[i].cargo.load().is_some() {
+            let worth = self.livings[i].cargo.worth();
+            around.roads.haul(land, plan.here as usize, next, worth);
+        }
         plan.here = plan.next;
         if plan.here != plan.goal {
             let (here, goal) = (plan.here as usize, plan.goal as usize);
@@ -598,6 +694,7 @@ impl People {
         let plan = &mut self.plans[i];
         let new = self.memories[i].of(plan.here as usize).is_none();
         let explored = plan.activity == Activity::Explore;
+        let trading = plan.activity == Activity::Trade;
         plan.activity = Activity::Rest;
         plan.since = today;
         if new {
@@ -605,6 +702,18 @@ impl People {
             if explored {
                 self.remember_moment(i, today, Moment::Discovered, NOBODY);
             }
+        }
+        let here = self.plans[i].here as usize;
+        let is_home = self.livings[i].home() == Some(here);
+        if (trading || is_home)
+            && self.unload(i, around, today)
+            && let Some(home) = self.livings[i].home()
+            && let Some(next) = self.paths.first_step(land, around.roads, here, home)
+        {
+            // Straight home again, with food from the hosts for the way.
+            self.pack(i, around, here);
+            let (here, goal, next) = (here as u32, home as u32, next as u32);
+            self.plans[i] = Plan { activity: Activity::Trade, here, goal, next, since: today };
         }
     }
 
@@ -645,7 +754,7 @@ impl People {
         for (teller, hearer) in [(i, other), (other, i)] {
             let slot = (rng.next_bits() % PLACES as u64) as usize;
             let place = self.memories[teller].places[slot];
-            if place.region == 0 || place.bounty < 0.6 {
+            if place.region == 0 || (place.bounty < 0.6 && !place.prices.is_known()) {
                 continue;
             }
             let news = Place { told_by: self.ids[teller], ..place };
@@ -760,6 +869,7 @@ impl People {
             self.bodies[i].stock += site.draw(wanted.min(appetite * 2.0));
         }
         let roof = site.shelter(f32::from(company));
+        let (dressed, fire) = site.comfort(f32::from(company));
 
         // Children eat from their carer's pack once their own is empty.
         if child
@@ -785,7 +895,11 @@ impl People {
         body.thirst += 0.26 * (1.0 - water) - 0.5 * water;
         let chill = ((3.0 - temperature) / 30.0).clamp(0.0, 1.5);
         // Clothes, huddling and a shared fire take the edge off.
-        let shelter = 0.055 + 0.02 * f32::from(company.min(6)) / 6.0 + 0.12 * roof;
+        let shelter = 0.055
+            + 0.02 * f32::from(company.min(6)) / 6.0
+            + 0.12 * roof
+            + 0.03 * dressed
+            + 0.02 * fire;
         body.cold += 0.20 * chill - shelter;
         body.fatigue -= 0.045;
         body.lonely += 0.022 * (0.4 + traits.sociable) - 0.0015 * f32::from(company.min(4));
@@ -1015,7 +1129,8 @@ impl People {
             let on_map = plan.here.max(plan.goal).max(plan.next) < regions
                 && self.livings[i].home <= regions
                 && self.memories[i].places.iter().all(|place| place.region <= regions);
-            if !in_order || !on_map {
+            let sound = self.livings[i].cargo.units >= 0.0 && self.livings[i].cargo.units < 1e4;
+            if !in_order || !on_map || !sound {
                 return Err(SnapshotError::Damaged);
             }
         }

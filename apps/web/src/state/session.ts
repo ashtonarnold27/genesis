@@ -463,9 +463,13 @@ export class Session {
         best = { spot: { x: Math.floor(x), y: Math.floor(y) }, people };
       }
     }
-    if (!best) return;
-    this.#view?.camera?.moveTo(best.spot.x, best.spot.y, 26);
-    void this.select(best.spot);
+    if (best) this.visitPlace(best.spot);
+  }
+
+  /** Goes to a place and shows what is there. */
+  visitPlace(spot: Cell): void {
+    this.#view?.camera?.moveTo(spot.x, spot.y, 26);
+    void this.select(spot);
   }
 
   /** Keeps the map's marks in step with the person being looked at. */

@@ -7,12 +7,14 @@
 pub mod acts;
 pub mod calendar;
 mod codec;
+pub mod crafts;
 mod deeds;
 pub mod ecology;
 pub mod environment;
 pub mod fires;
 mod ground;
 pub mod land;
+pub mod market;
 pub mod people;
 pub mod roads;
 pub mod survey;
@@ -38,7 +40,7 @@ use roads::Roads;
 use works::Works;
 
 /// Raise this whenever the same inputs would produce different state.
-pub const ENGINE_VERSION: u32 = 4;
+pub const ENGINE_VERSION: u32 = 5;
 
 /// An outside influence on the world. Commands are the only way in.
 ///
@@ -116,7 +118,7 @@ impl Simulation {
         let land = ground.land.clone();
         let environment = Environment::new(world, ground.norms.clone());
         let ecology = Ecology::new(&land);
-        let (works, roads) = (Works::new(&land), Roads::new(&land));
+        let (works, roads) = (Works::new(world.params.seed, &land), Roads::new(&land));
         let people = People::new(world.params.seed, &land, &ecology, &environment, &works);
         Self {
             world_hash: world.hash(),

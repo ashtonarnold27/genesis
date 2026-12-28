@@ -9,8 +9,10 @@
 use genesis_core::math::smoothstep;
 
 use crate::codec::{Fields, Reader, SnapshotError};
+use crate::crafts::find_lodes;
 use crate::environment::Environment;
 use crate::land::{Land, Region};
+use crate::market::{Commerce, GOODS, Market};
 use crate::people::record::{Id, NOBODY};
 
 /// Food from one plot of the best land.
@@ -49,6 +51,10 @@ pub struct Site {
     pub wear: f32,
     pub store: f32,
     pub homes: f32,
+    /// Timber, ore, tools and cloth, in the order of `Good`.
+    pub goods: [f32; GOODS - 1],
+    pub market: Market,
+    pub commerce: Commerce,
 }
 
 /// The most useful thing to do in the fields today.
@@ -61,7 +67,11 @@ pub enum FieldWork {
 
 impl Site {
     pub fn is_used(&self) -> bool {
-        self.fields > 0.0 || self.homes > 0.0 || self.store > 0.0
+        self.fields > 0.0 || self.homes > 0.0 || self.store > 0.0 || self.has_goods()
+    }
+
+    fn has_goods(&self) -> bool {
+        self.goods.iter().any(|&units| units > 0.0)
     }
 
     pub fn is_settlement(&self) -> bool {
@@ -135,7 +145,8 @@ impl Site {
 
     /// Does a day of building. Returns true if this founds a settlement.
     pub fn build(&mut self, region: &Region, skill: f32, builder: Id, today: u32) -> bool {
-        self.homes += BUILD * skill * (0.55 + 0.45 * region.wood);
+        let wood = self.use_timber(region.wood);
+        self.homes += BUILD * skill * (0.55 + 0.45 * wood);
         let founded = !self.is_settlement() && self.homes >= SETTLEMENT;
         if founded {
             (self.founded, self.founder) = (today, builder);
@@ -172,6 +183,8 @@ impl Site {
         let dry = self.homes * STORE_PER_HOME + 300.0;
         self.store -= 0.000_5 * self.store + 0.012 * (self.store - dry).max(0.0);
 
+        self.spend(temperature, f32::from(people));
+
         // Empty places fall down and grow over.
         let lived_in = people > 0;
         self.homes *= 1.0 - if lived_in { 1.0 / 18000.0 } else { 1.0 / 3600.0 };
@@ -195,12 +208,17 @@ impl Site {
         ] {
             f.float(value);
         }
+        self.goods.iter_mut().for_each(|units| f.float(units));
+        self.market.visit(f);
+        self.commerce.visit(f);
     }
 
     /// Whether a site read from a snapshot could have come from the rules.
-    fn is_sound(&self) -> bool {
+    fn is_sound(&self, regions: usize) -> bool {
         let amounts = [self.fields, self.sown, self.growth, self.wear, self.store, self.homes];
-        amounts.iter().all(|amount| (0.0..1e7).contains(amount))
+        amounts.iter().chain(&self.goods).all(|amount| (0.0..1e7).contains(amount))
+            && self.market.is_sound()
+            && self.commerce.is_sound(regions)
             && self.wear <= 1.0
             && self.growth <= 1.0
             && (self.founder == NOBODY) == (self.founded == 0)
@@ -210,7 +228,8 @@ impl Site {
     /// Returns the homes lost.
     pub fn raze(&mut self, share: f32) -> f32 {
         let lost = self.homes * share;
-        for amount in [&mut self.homes, &mut self.sown, &mut self.store] {
+        let stocks = self.goods.iter_mut();
+        for amount in [&mut self.homes, &mut self.sown, &mut self.store].into_iter().chain(stocks) {
             *amount *= 1.0 - share;
         }
         lost
@@ -221,11 +240,13 @@ impl Site {
 #[derive(Clone)]
 pub struct Works {
     pub sites: Vec<Site>,
+    /// How rich the ore is in each region. Fixed by the world.
+    pub lodes: Vec<f32>,
 }
 
 impl Works {
-    pub fn new(land: &Land) -> Self {
-        Self { sites: vec![Site::default(); land.regions.len()] }
+    pub fn new(seed: u64, land: &Land) -> Self {
+        Self { sites: vec![Site::default(); land.regions.len()], lodes: find_lodes(seed, land) }
     }
 
     pub(crate) fn step(&mut self, land: &Land, environment: &Environment, crowd: &[u16]) {
@@ -252,13 +273,14 @@ impl Works {
     }
 
     pub(crate) fn read(&mut self, reader: &mut Reader<'_>) -> Result<(), SnapshotError> {
+        let regions = self.sites.len();
         self.sites.fill(Site::default());
         for _ in 0..reader.u32()? {
             let region = reader.u32()? as usize;
             let site = self.sites.get_mut(region).ok_or(SnapshotError::Damaged)?;
             site.visit(reader);
             reader.check()?;
-            if !site.is_sound() {
+            if !site.is_sound(regions) {
                 return Err(SnapshotError::Damaged);
             }
         }

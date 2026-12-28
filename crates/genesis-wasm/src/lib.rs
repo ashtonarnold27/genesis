@@ -220,7 +220,7 @@ impl Engine {
     }
 
     /// Bytes per region: wild food, people (five steps each), fields (one step
-    /// for six plots), unused.
+    /// for six plots), trade (one step for 20 days of food).
     pub fn life(&self) -> Vec<u8> {
         let (ecology, people) = (self.simulation.ecology(), self.simulation.people());
         let works = self.simulation.works();
@@ -228,19 +228,22 @@ impl Engine {
         crowd
             .flat_map(|(region, &people)| {
                 let fields = (works.sites[region].fields / 6.0).min(255.0) as u8;
-                [ecology.view(region), people.saturating_mul(5).min(255) as u8, fields, 255]
+                let trade = (works.sites[region].commerce.volume() / 20.0).ceil().min(255.0) as u8;
+                [ecology.view(region), people.saturating_mul(5).min(255) as u8, fields, trade]
             })
             .collect()
     }
 
-    /// Thirteen numbers for each completed year: people alive, births, deaths
+    /// Fifteen numbers for each completed year: people alive, births, deaths
     /// from hunger, thirst, cold, injury, illness, age, plague and disaster,
-    /// regions lived in, settlements and farmers.
+    /// regions lived in, settlements, farmers, worth of trade and people known
+    /// for a craft.
     pub fn history(&self) -> Vec<u32> {
         let years = self.simulation.people().history.iter();
         years
             .flat_map(|year| {
-                let place = [year.regions, year.settlements, year.farmers];
+                let place =
+                    [year.regions, year.settlements, year.farmers, year.traded, year.crafters];
                 [year.alive, year.births].into_iter().chain(year.deaths).chain(place)
             })
             .collect()
@@ -301,6 +304,14 @@ impl Engine {
                 self.surveyor.route(self.simulation.world(), land, road.from, road.to).len() as u32
             })
             .collect()
+    }
+
+    /// Worth of the goods carried along each road lately, in the same order.
+    #[wasm_bindgen(js_name = roadFreight)]
+    pub fn road_freight(&self) -> Vec<f32> {
+        let land = self.simulation.land();
+        let roads = self.simulation.roads().stretches(land).filter(|road| road.quality > SEEN);
+        roads.map(|road| road.freight).collect()
     }
 
     /// One person as JSON, or nothing if they are not alive.

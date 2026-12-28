@@ -1,6 +1,7 @@
 import { BIOMES } from '@genesis/protocol';
 import { BIOME_COLOURS, LAYERS, type Layer, type LayerId, type Rgb } from '@genesis/renderer';
 import {
+  ArrowLeftRight,
   CloudRain,
   Layers,
   type LucideIcon,
@@ -26,6 +27,7 @@ const ICONS: Record<LayerId, LucideIcon> = {
   food: Wheat,
   fields: Tractor,
   people: Users,
+  trade: ArrowLeftRight,
 };
 
 const toCss = (colour: Rgb) => `rgb(${colour.map(Math.round).join(' ')})`;

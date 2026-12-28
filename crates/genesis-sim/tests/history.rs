@@ -3,6 +3,7 @@
 use std::sync::LazyLock;
 
 use genesis_sim::calendar::DAYS_PER_YEAR;
+use genesis_sim::market::Good;
 use genesis_sim::people::record::{Activity, NOBODY};
 use genesis_sim::{Command, Simulation, SnapshotError};
 use genesis_worldgen::{World, WorldParams};
@@ -245,9 +246,57 @@ fn works_stay_within_reason() {
     }
 }
 
+/// The same world later, when villages have got to know each other.
+static TRADING: LazyLock<Simulation> = LazyLock::new(|| {
+    let mut simulation = OLD.clone();
+    simulation.advance(DAYS_PER_YEAR * 70);
+    simulation
+});
+
+#[test]
+fn villages_trade_what_they_have_for_what_they_lack() {
+    let traded: u32 = TRADING.people().history.iter().map(|year| year.traded).sum();
+    assert!(traded > 0, "nothing has changed hands");
+    let sites = || TRADING.works().settlements();
+    let sells = |good: Good| sites().any(|(_, site)| site.commerce.balance[good as usize] < 0.0);
+    let buys = |good: Good| sites().any(|(_, site)| site.commerce.balance[good as usize] > 0.0);
+    assert!(Good::ALL.into_iter().any(|good| sells(good) && buys(good)));
+    assert!(TRADING.roads().stretches(TRADING.land()).any(|road| road.freight > 0.0));
+}
+
+#[test]
+fn prices_travel_with_people() {
+    let people = TRADING.people();
+    let heard = people
+        .memories
+        .iter()
+        .flat_map(|memory| &memory.places)
+        .filter(|place| place.prices.is_known() && place.told_by != NOBODY);
+    assert!(heard.count() > 0, "nobody has heard of a market from someone else");
+}
+
+#[test]
+fn markets_stay_sound_and_continue_exactly() {
+    let mut original = TRADING.clone();
+    let mut restored = Simulation::restore(&WORLD, &original.snapshot()).unwrap();
+    for _ in 0..12 {
+        original.advance(30);
+        restored.advance(30);
+        assert_eq!(original.hash(), restored.hash());
+        for (_, site) in original.works().settlements() {
+            assert!(site.stocks().iter().all(|&units| units >= 0.0));
+            assert!(site.market.worths().iter().all(|&worth| worth > 0.0 && worth < 100.0));
+        }
+        for living in &original.people().livings {
+            assert!(living.cargo.units >= 0.0);
+            assert!(living.crafts.iter().all(|skill| (0.0..=1.0).contains(skill)));
+        }
+    }
+}
+
 #[test]
 fn damaged_villages_are_refused_or_harmless() {
-    let bytes = OLD.snapshot();
+    let bytes = TRADING.snapshot();
     for part in 1..40 {
         let mut altered = bytes.clone();
         altered[bytes.len() * part / 40] ^= 0xff;

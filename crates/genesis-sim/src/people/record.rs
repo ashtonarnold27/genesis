@@ -5,6 +5,7 @@
 //! so splitting there keeps the common loop compact.
 
 use crate::codec::Fields;
+use crate::market::{GOODS, Good, Prices};
 
 /// Ids never repeat. The lowest three bits hold the founding band that a
 /// person descends from through their mothers. Zero means nobody.
@@ -125,7 +126,37 @@ pub struct Living {
     /// Skill at growing food, from 0 to 1.
     pub farming: f32,
     pub taught_by: Id,
+    /// Skill at making each good besides food, from 0 to 1.
+    pub crafts: [f32; GOODS - 1],
+    /// What they are carrying to trade, or are bringing home.
+    pub cargo: Cargo,
 }
+
+/// A load of one good. Nothing is carried if there are no units of it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Cargo {
+    /// Index of the good.
+    pub good: u32,
+    pub units: f32,
+}
+
+impl Cargo {
+    pub fn new(good: Good, units: f32) -> Self {
+        Self { good: good as u32, units }
+    }
+
+    pub fn load(&self) -> Option<(Good, f32)> {
+        Good::from_index(self.good).filter(|_| self.units > 0.0).map(|good| (good, self.units))
+    }
+
+    /// What the load is usually worth, in days of food.
+    pub fn worth(&self) -> f32 {
+        self.load().map_or(0.0, |(good, units)| units * good.usual_worth())
+    }
+}
+
+/// Skill at which someone is known for a craft.
+pub const MASTERY: f32 = 0.6;
 
 /// Skill at which someone can be said to know how to farm.
 pub const KNOWS_FARMING: f32 = 0.3;
@@ -139,10 +170,24 @@ impl Living {
         self.farming >= KNOWS_FARMING
     }
 
+    /// The craft they are best at, if any, with their skill at it.
+    pub fn trade(&self) -> Option<(Good, f32)> {
+        let mut best = None;
+        for (&skill, good) in self.crafts.iter().zip(Good::ALL.into_iter().skip(1)) {
+            if skill > best.map_or(0.0, |(_, skill)| skill) {
+                best = Some((good, skill));
+            }
+        }
+        best
+    }
+
     pub fn visit(&mut self, f: &mut impl Fields) {
         f.number(&mut self.home);
         f.float(&mut self.farming);
         f.number(&mut self.taught_by);
+        self.crafts.iter_mut().for_each(|skill| f.float(skill));
+        f.number(&mut self.cargo.good);
+        f.float(&mut self.cargo.units);
     }
 }
 
@@ -166,10 +211,17 @@ pub enum Activity {
     /// Whatever the fields need.
     Farm = 9,
     Build = 10,
+    /// Making something other than food.
+    CutTimber = 11,
+    DigOre = 12,
+    MakeTools = 13,
+    MakeCloth = 14,
+    /// Carrying goods to another settlement, or home from one.
+    Trade = 15,
 }
 
 impl Activity {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 16] = [
         Self::Rest,
         Self::Forage,
         Self::Hunt,
@@ -181,10 +233,27 @@ impl Activity {
         Self::Follow,
         Self::Farm,
         Self::Build,
+        Self::CutTimber,
+        Self::DigOre,
+        Self::MakeTools,
+        Self::MakeCloth,
+        Self::Trade,
     ];
 
+    /// The work that makes a good, for each good besides food.
+    pub const CRAFTS: [(Good, Self); GOODS - 1] = [
+        (Good::Timber, Self::CutTimber),
+        (Good::Ore, Self::DigOre),
+        (Good::Tools, Self::MakeTools),
+        (Good::Cloth, Self::MakeCloth),
+    ];
+
+    pub fn makes(self) -> Option<Good> {
+        Self::CRAFTS.into_iter().find(|&(_, activity)| activity == self).map(|(good, _)| good)
+    }
+
     pub fn is_journey(self) -> bool {
-        matches!(self, Self::Travel | Self::Explore)
+        matches!(self, Self::Travel | Self::Explore | Self::Trade)
     }
 }
 
@@ -232,9 +301,11 @@ pub enum Reason {
     Home = 9,
     /// Food for later rather than for today.
     Future = 10,
+    /// What the work or the goods are worth to the place they live in.
+    Worth = 11,
 }
 
-pub const REASONS: usize = 11;
+pub const REASONS: usize = 12;
 
 /// One thing a person could do, with what speaks for and against it.
 #[derive(Clone, Copy, Debug, Default)]
@@ -317,6 +388,8 @@ pub struct Place {
     pub people: f32,
     /// Who told them, or nobody if they saw it themselves.
     pub told_by: Id,
+    /// What things were worth there, if it had a market.
+    pub prices: Prices,
 }
 
 impl Place {
@@ -347,6 +420,7 @@ impl Memory {
             f.float(&mut place.water);
             f.float(&mut place.people);
             f.number(&mut place.told_by);
+            f.number(&mut place.prices.0);
         }
     }
 
@@ -367,7 +441,8 @@ impl Memory {
             if p.region == 0 {
                 -1.0
             } else {
-                (p.bounty + p.water * 0.5 + p.people * 0.05 + 0.2) * p.trust(today)
+                let market = if p.prices.is_known() { 1.2 } else { 0.0 };
+                (p.bounty + p.water * 0.5 + p.people * 0.05 + market + 0.2) * p.trust(today)
             }
         };
         let mut worst = 0;
@@ -498,7 +573,11 @@ pub enum Moment {
     Settled = 14,
     /// Built the home that turned a camp into a settlement.
     Founded = 15,
-    // 16 to 23 are for trades.
+    /// Came home from their first trade.
+    Traded = 16,
+    /// Became known for a craft.
+    Mastered = 17,
+    // 18 to 23 are for later trades.
     /// Lived through a disaster that could have killed them.
     Survived = 24,
     /// Got over the plague.
@@ -508,7 +587,7 @@ pub enum Moment {
 }
 
 impl Moment {
-    const ALL: [Self; 19] = [
+    const ALL: [Self; 21] = [
         Self::Nothing,
         Self::Born,
         Self::CameOfAge,
@@ -525,6 +604,8 @@ impl Moment {
         Self::Learned,
         Self::Settled,
         Self::Founded,
+        Self::Traded,
+        Self::Mastered,
         Self::Survived,
         Self::Recovered,
         Self::Fled,
@@ -541,6 +622,7 @@ impl Moment {
             Self::Discovered | Self::Hurt => 1,
             Self::Starving | Self::WasFed | Self::Freezing | Self::Parched | Self::Survived => 2,
             Self::CameOfAge | Self::Lost | Self::Learned | Self::Settled | Self::Recovered => 3,
+            Self::Traded | Self::Mastered => 3,
             Self::HadChild | Self::Paired | Self::Fled => 4,
             Self::Born | Self::Invented | Self::Founded => 5,
         }

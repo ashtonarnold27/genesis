@@ -1,10 +1,18 @@
-import { BIOMES, CELL_KM, type Frame, type Site, type WorldData } from '@genesis/protocol';
+import { BIOMES, CELL_KM, type Frame, GOODS, type Site, type WorldData } from '@genesis/protocol';
 import { UserRound, X } from 'lucide-react';
 import type { Session } from '../state/session';
 import { type Selection, useStore } from '../state/store';
 import css from './app.module.css';
 import { positionOf } from './person';
-import { cropText, dayText, soilText, storeText } from './words';
+import {
+  commerceText,
+  cropText,
+  dayText,
+  priceLevel,
+  priceText,
+  soilText,
+  storeText,
+} from './words';
 
 /** Rivers smaller than this are streams, and are not drawn on the map. */
 const RIVER_DISCHARGE = 9;
@@ -72,6 +80,7 @@ function Settlement({ session, site, frame }: { session: Session; site: Site; fr
           </div>
         ))}
       </dl>
+      {site.market.length > 0 && <Market session={session} site={site} />}
       {founder && founded !== null && (
         <p className={css.note}>
           Founded by{' '}
@@ -100,6 +109,54 @@ function Settlement({ session, site, frame }: { session: Session; site: Site; fr
         </button>
       )}
     </div>
+  );
+}
+
+/** What there is of each good, what it is worth here, and who they trade with. */
+function Market({ session, site }: { session: Session; site: Site }) {
+  const trades = commerceText(site.market);
+  return (
+    <section className={css.market} aria-label="Market">
+      <h3>
+        Market<small>cheap to dear</small>
+      </h3>
+      <ul>
+        {site.market.map((ware, i) => (
+          <li key={GOODS[i]}>
+            <span>{GOODS[i]}</span>
+            <span>{whole(ware.stock)}</span>
+            <i
+              role="img"
+              aria-label={`${GOODS[i]} is ${priceText(ware)}`}
+              title={`Worth ${ware.worth.toFixed(1)} days of food each. ${ware.usual.toFixed(1)} is usual.`}
+            >
+              <b style={{ left: `${priceLevel(ware) * 100}%` }} />
+            </i>
+          </li>
+        ))}
+      </ul>
+      {trades && <p className={css.note}>{trades}</p>}
+      {site.partners.length > 0 && (
+        <p className={css.note}>
+          Trades with{' '}
+          {site.partners.map(({ spot, name }, i) => (
+            <span key={spot.join()}>
+              {i > 0 && (i === site.partners.length - 1 ? ' and ' : ', ')}
+              <button
+                type="button"
+                className={css.link}
+                onClick={() =>
+                  session.visitPlace({ x: Math.floor(spot[0]), y: Math.floor(spot[1]) })
+                }
+              >
+                {name ?? 'a deserted village'}
+              </button>
+            </span>
+          ))}
+          .
+        </p>
+      )}
+    </section>
   );
 }
 
