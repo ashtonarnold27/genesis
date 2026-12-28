@@ -26,12 +26,12 @@ Homes on drowned land are lost, and people flee to the nearest ground that can c
 
 ## How disasters spread
 
-| | |
-| --- | --- |
-| **Fire** | Each region has fuel (its plants) and dryness (soil, weather, season). Burning regions light their neighbours, more easily downwind. Burnt ground has nothing left to burn until plants return. Lightning uses the same rules, so fires also occur without anyone's help. |
-| **Plague** | People are healthy, incubating, ill or immune. They infect those they share a place with, and neighbours in proportion to how good the road is. There is no code for carrying it further: travellers and traders do that by walking. |
-| **Dust** | One number for the sky. It lowers warmth and growth everywhere until it settles, so an eruption can be felt on the far side of the continent. |
-| **Weather** | A spell is a circle with days left. The normal weather model runs inside it with other numbers. |
+|             |                                                                                                                                                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Fire**    | Each region has fuel (its plants) and dryness (soil, weather, season). Burning regions light their neighbours, more easily downwind. Burnt ground has nothing left to burn until plants return. Lightning uses the same rules, so fires also occur without anyone's help. |
+| **Plague**  | People are healthy, incubating, ill or immune. They infect those they share a place with, and neighbours in proportion to how good the road is. There is no code for carrying it further: travellers and traders do that by walking.                                      |
+| **Dust**    | One number for the sky. It lowers warmth and growth everywhere until it settles, so an eruption can be felt on the far side of the continent.                                                                                                                             |
+| **Weather** | A spell is a circle with days left. The normal weather model runs inside it with other numbers.                                                                                                                                                                           |
 
 ## Undo is not time travel
 
@@ -41,22 +41,22 @@ Undo takes back what was done on the present day, from a snapshot taken before e
 
 In WebAssembly under Node, on a 4-core cloud machine:
 
-| | |
-| --- | --- |
-| First touch of a brush | about 105 ms |
-| Working out new land | about 300 ms |
-| Longest of all 15 deeds | 407 ms |
-| Snapshot for undo | about 1 ms |
+|                         |              |
+| ----------------------- | ------------ |
+| First touch of a brush  | about 105 ms |
+| Working out new land    | about 300 ms |
+| Longest of all 15 deeds | 407 ms       |
+| Snapshot for undo       | about 1 ms   |
 
 `npm run test:parity` does every deed in turn and compares the land and the state with the native build, bit for bit.
 
 What one act did to the world `early-9` after 120 years, when 476 people lived there. Both copies ran on for six years (`genesis act <deed> 120 6 early-9`):
 
-| | Died of it | People later | Without it |
-| --- | --- | --- | --- |
-| Eruption on the largest village | 37 | 449 | 501 |
-| Plague, six people infected | 12 | 484 | 501 |
-| Drought for two years | 0 | 492 | 501 |
+|                                 | Died of it | People later | Without it |
+| ------------------------------- | ---------- | ------------ | ---------- |
+| Eruption on the largest village | 37         | 449          | 501        |
+| Plague, six people infected     | 12         | 484          | 501        |
+| Drought for two years           | 0          | 492          | 501        |
 
 One world is an anecdote and not a statistic, and differences of a few people are chance.
 
