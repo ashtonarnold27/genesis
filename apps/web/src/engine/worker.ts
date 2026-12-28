@@ -29,6 +29,8 @@ let journey: Promise<void> | null = null;
 /** The person whose details go along with each frame. */
 let watched: number | null = null;
 let lastYear = -1;
+/** The latest request to travel. */
+let lastSeek = 0;
 /** Raised by each request, so an overtaken generation can stop early. */
 let generation = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -58,6 +60,7 @@ function frameOf(from: Engine, along: Timeline): Frame {
     rainfall: from.climateRainfall(),
     branch: along.branch,
     heading: along.heading,
+    seek: lastSeek,
   };
 }
 
@@ -202,6 +205,7 @@ self.onmessage = async ({ data: message }: MessageEvent<ToWorker>) => {
       case 'seek':
         // Another branch can have a different past in the same year.
         lastYear = -1;
+        lastSeek = message.request;
         timeline?.seek(message.branch, message.tick);
         sendFrame();
         await travel();

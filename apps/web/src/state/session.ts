@@ -6,7 +6,7 @@ import { positionOf } from '../ui/person';
 import { isJourney } from '../ui/words';
 import { toLink } from './link';
 import { type Cell, type Moment, notify, SPEEDS, useStore } from './store';
-import { sharedUntil } from './timeline';
+import { endOf, playhead, sharedUntil } from './timeline';
 
 const set = useStore.setState;
 const get = useStore.getState;
@@ -28,6 +28,7 @@ export class Session {
   #watchedBorn = 0;
   /** The next place to scrub to. At most one request goes out per picture. */
   #scrubFrame: number | null = null;
+  #lastSeek = 0;
   #reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   constructor(options: { still: boolean }) {
@@ -49,6 +50,7 @@ export class Session {
           history: frame.history,
           branches,
           scrub: null,
+          bound: null,
         });
         this.#view?.setWorld(world, frame);
         if (this.#pendingCamera) {
@@ -63,6 +65,7 @@ export class Session {
       },
       onFrame: (frame) => {
         const previous = get().frame;
+        if (frame.seek === this.#lastSeek) set({ bound: null });
         set(frame.history ? { frame, history: frame.history } : { frame });
         this.#view?.setFrame(frame);
         this.#attend(frame, previous);
@@ -153,30 +156,32 @@ export class Session {
 
   /** Travels to a day of a branch. */
   goTo({ branch, tick }: Moment): void {
-    this.#engine.seek(branch, tick);
+    const { branches, frame } = get();
+    const line = branches.find(({ id }) => id === branch);
+    if (!line) return;
+    set({ bound: { branch, tick: Math.min(tick, endOf(line, frame)) } });
+    this.#lastSeek = this.#engine.seek(branch, tick);
   }
 
   /** Moves the playhead by whole years, from where it is or is heading. */
   stepYears(years: number): void {
-    const { frame } = get();
-    if (!frame) return;
-    const from = frame.heading ?? frame.tick;
-    this.goTo({ branch: frame.branch, tick: Math.max(0, from + years * DAYS_PER_YEAR) });
+    const from = playhead(get());
+    if (!from) return;
+    this.goTo({ ...from, tick: Math.max(0, from.tick + years * DAYS_PER_YEAR) });
   }
 
   /** Goes to the latest day of the branch being watched. */
   goToLatest(): void {
-    const { frame, branches } = get();
-    const branch = branches.find(({ id }) => id === frame?.branch);
+    const from = playhead(get());
     // The page may not have heard of the newest days. The worker stops at the end.
-    if (branch) this.goTo({ branch: branch.id, tick: Number.MAX_SAFE_INTEGER });
+    if (from) this.goTo({ ...from, tick: Number.MAX_SAFE_INTEGER });
   }
 
   /** Plays the whole of history again. */
   replay(): void {
-    const { frame } = get();
-    if (!frame) return;
-    this.goTo({ branch: frame.branch, tick: 0 });
+    const from = playhead(get());
+    if (!from) return;
+    this.goTo({ ...from, tick: 0 });
     this.setPlaying(true);
   }
 

@@ -26,11 +26,11 @@ A restore used to take about 75 ms, because it rebuilt everything fixed by the w
 
 The world `genesis` after 150 years, with 1,174 people, in WebAssembly under Node on a 4-core cloud machine:
 
-| | |
-| --- | --- |
-| Living through it once | 32 s |
+|                        |                                               |
+| ---------------------- | --------------------------------------------- |
+| Living through it once | 32 s                                          |
 | Reaching any day of it | 0.1 s typically, 0.3 s at worst over 40 jumps |
-| Keyframes | 179, which fills the room |
+| Keyframes              | 179, which fills the room                     |
 
 With only 16 MB, a history of 100 years took 0.25 s typically and 0.7 s at worst.
 

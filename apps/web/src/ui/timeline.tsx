@@ -20,7 +20,15 @@ import {
 } from 'react';
 import type { Session } from '../state/session';
 import { useStore } from '../state/store';
-import { aliveOn, axisYears, branchName, curveOf, endOf, isPast } from '../state/timeline';
+import {
+  aliveOn,
+  axisYears,
+  branchName,
+  curveOf,
+  endOf,
+  isPast,
+  playhead,
+} from '../state/timeline';
 import shared from './app.module.css';
 import css from './timeline.module.css';
 
@@ -45,14 +53,15 @@ function Panel({ session }: { session: Session }) {
   const frame = useStore((s) => s.frame);
   const branches = useStore((s) => s.branches);
   const scrub = useStore((s) => s.scrub);
+  const bound = useStore((s) => s.bound);
   const past = useStore(isPast);
   const [hover, setHover] = useState<number | null>(null);
   const [track, width] = useWidth<HTMLDivElement>();
   const rows = useMemo(() => inOrder(branches), [branches]);
   const most = useMemo(() => Math.max(1, ...branches.flatMap((b) => b.alive)), [branches]);
-  if (!frame) return null;
+  const at = playhead({ scrub, bound, frame });
+  if (!frame || !at) return null;
 
-  const at = scrub ?? { branch: frame.branch, tick: frame.heading ?? frame.tick };
   const span = Math.max(LEAST_SPAN, ...branches.map((branch) => endOf(branch, frame)));
   const x = (tick: number) => (tick / span) * width;
   const looking = hover ?? at.tick;

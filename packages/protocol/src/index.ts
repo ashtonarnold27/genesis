@@ -104,6 +104,8 @@ export interface Frame {
   branch: number;
   /** The day being travelled to, or null when not travelling. */
   heading: number | null;
+  /** The latest `seek` that this frame knows of. */
+  seek: number;
 }
 
 /** A change of climate, as the command log records it. */
@@ -246,7 +248,7 @@ export type ToWorker =
   /** In the past this starts a new branch, because history is never rewritten. */
   | { type: 'climate'; warmth: number; rainfall: number }
   /** Travels to a day of a branch. A later request overtakes an earlier one. */
-  | { type: 'seek'; branch: number; tick: number }
+  | { type: 'seek'; request: number; branch: number; tick: number }
   /** Starts a new branch at the present moment and moves to it. */
   | { type: 'fork' }
   | { type: 'rename'; branch: number; name: string | null }

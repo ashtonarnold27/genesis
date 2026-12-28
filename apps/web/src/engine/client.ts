@@ -59,8 +59,11 @@ export class EngineClient {
     this.#send({ type: 'climate', warmth, rainfall });
   }
 
-  seek(branch: number, tick: number): void {
-    this.#send({ type: 'seek', branch, tick });
+  /** Returns the number that `Frame.seek` will have once this is under way. */
+  seek(branch: number, tick: number): number {
+    const request = this.#nextRequest++;
+    this.#send({ type: 'seek', request, branch, tick });
+    return request;
   }
 
   fork(): void {

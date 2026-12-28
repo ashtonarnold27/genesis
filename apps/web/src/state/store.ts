@@ -47,6 +47,8 @@ interface State {
   timelineOpen: boolean;
   /** Where a finger or pointer holds the playhead. Time stands still meanwhile. */
   scrub: Moment | null;
+  /** Where the worker was asked to go, until a frame shows that it knows. */
+  bound: Moment | null;
   dialog: Dialog;
   notice: { id: number; text: string } | null;
   /** Pixels per cell, for the scale bar. */
@@ -74,6 +76,7 @@ export const useStore = create<State>()(() => ({
   // Small screens need the room for the map.
   timelineOpen: matchMedia('(min-width: 861px) and (min-height: 700px)').matches,
   scrub: null,
+  bound: null,
   dialog: null,
   notice: null,
   scale: 1,

@@ -6,6 +6,7 @@ import {
   yearEnd,
   yearsBy,
 } from '@genesis/protocol';
+import type { Moment } from './store';
 
 /** Changes this soon after a split still count as what the branch is about. */
 const SETTLING_DAYS = 90;
@@ -15,6 +16,23 @@ const find = (branches: Branch[], id: number | null) => branches.find((other) =>
 /** The latest day of a branch. Between messages, the frame is further along. */
 export function endOf(branch: Branch, frame: Frame | null): number {
   return frame?.branch === branch.id ? Math.max(branch.end, frame.tick) : branch.end;
+}
+
+/**
+ * Where the playhead belongs. The worker answers a little later than it is
+ * asked, and by then a person may have moved on, so what they want comes first.
+ */
+export function playhead({
+  scrub,
+  bound,
+  frame,
+}: {
+  scrub: Moment | null;
+  bound: Moment | null;
+  frame: Frame | null;
+}): Moment | null {
+  if (scrub ?? bound) return scrub ?? bound;
+  return frame && { branch: frame.branch, tick: frame.heading ?? frame.tick };
 }
 
 /** Whether later days of the watched branch are already known. */

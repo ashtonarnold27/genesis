@@ -97,7 +97,9 @@ test('history can be revisited, changed and saved', async ({ page }) => {
   await page.getByRole('radio', { name: '1 year a second' }).click();
   await expect(year(page)).toHaveText('Year 5');
   await page.getByRole('button', { name: 'Pause' }).click();
-  await expect(timeline.getByText('Latest day')).toBeVisible();
+  // Days already under way still arrive after the click.
+  await page.waitForTimeout(500);
+  const stopped = (await year(page).textContent()) ?? '';
   const people = page.getByRole('complementary', { name: 'Population' }).locator('p').first();
   const latest = await people.textContent();
 
@@ -126,7 +128,7 @@ test('history can be revisited, changed and saved', async ({ page }) => {
   await expect(warmer).toHaveAttribute('aria-pressed', 'true');
   await timeline.getByRole('button', { name: 'Watch Original' }).click();
   await playhead.press('End');
-  await expect(year(page)).toHaveText('Year 5');
+  await expect(year(page)).toHaveText(stopped);
   await expect(people).toHaveText(latest ?? '');
 
   await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -134,7 +136,7 @@ test('history can be revisited, changed and saved', async ({ page }) => {
   await page.goto('about:blank');
   await open(page, '/?still#seed=aurora');
   await page.getByRole('button', { name: 'Saved worlds' }).click();
-  await page.getByRole('button', { name: /^genesis Year 5, 2 timelines/ }).click();
+  await page.getByRole('button', { name: `genesis ${stopped}, 2 timelines` }).click();
   await expect(warmer).toBeVisible();
   await expect(people).toHaveText(latest ?? '');
   await warmer.click();

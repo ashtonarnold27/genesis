@@ -1,6 +1,6 @@
-import type { Branch } from '@genesis/protocol';
+import type { Branch, Frame } from '@genesis/protocol';
 import { describe, expect, it } from 'vitest';
-import { axisYears, branchName, curveOf, sharedUntil } from './timeline';
+import { axisYears, branchName, curveOf, playhead, sharedUntil } from './timeline';
 
 const branch = (id: number, parent: number | null, fork: number, more?: Partial<Branch>) => ({
   id,
@@ -59,6 +59,17 @@ describe('curveOf', () => {
   it('copes with a branch that has not seen a new year', () => {
     expect(curveOf(branch(0, null, 0))).toEqual([]);
     expect(curveOf(branch(1, 0, 700, { alive: [100, 200] }))).toEqual([[700, 200]]);
+  });
+});
+
+describe('playhead', () => {
+  it('trusts the person over an answer that is still on its way', () => {
+    const frame = { branch: 1, tick: 500, heading: 700 } as Frame;
+    const bound = { branch: 0, tick: 900 };
+    const scrub = { branch: 0, tick: 30 };
+    expect(playhead({ scrub, bound, frame })).toEqual(scrub);
+    expect(playhead({ scrub: null, bound, frame })).toEqual(bound);
+    expect(playhead({ scrub: null, bound: null, frame })).toEqual({ branch: 1, tick: 700 });
   });
 });
 
