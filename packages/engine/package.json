@@ -1,0 +1,8 @@
+{
+  "name": "@genesis/engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./pkg/genesis_wasm.js", "./wasm": "./pkg/genesis_wasm_bg.wasm" },
+  "types": "./pkg/genesis_wasm.d.ts"
+}
