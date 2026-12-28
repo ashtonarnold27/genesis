@@ -205,6 +205,16 @@ impl Site {
             && self.growth <= 1.0
             && (self.founder == NOBODY) == (self.founded == 0)
     }
+
+    /// Destroys a share of everything that stands or lies here, from 0 to 1.
+    /// Returns the homes lost.
+    pub fn raze(&mut self, share: f32) -> f32 {
+        let lost = self.homes * share;
+        for amount in [&mut self.homes, &mut self.sown, &mut self.store] {
+            *amount *= 1.0 - share;
+        }
+        lost
+    }
 }
 
 /// Every region's works. Most have none.

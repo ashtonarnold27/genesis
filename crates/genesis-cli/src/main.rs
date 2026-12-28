@@ -6,8 +6,9 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use genesis_core::seed_from_text;
-use genesis_sim::Simulation;
 use genesis_sim::calendar::DAYS_PER_YEAR;
+use genesis_sim::people::{CAUSES, Cause};
+use genesis_sim::{Act, Command, Deed, Simulation};
 use genesis_worldgen::{Generator, World, WorldParams};
 
 const HELP: &str = "\
@@ -16,6 +17,8 @@ genesis hash <days> <seed>...   print world and history fingerprints
 genesis time <seed>             time generation and a decade of simulation
 genesis survey <count>          summarise many worlds
 genesis people <years> <seed>...  follow populations through time
+genesis act <kind> <year> <years after> <seed>
+                                act where most people live, and compare
 ";
 
 fn main() -> ExitCode {
@@ -48,6 +51,14 @@ fn main() -> ExitCode {
             for seed in seeds {
                 people(seed, years);
             }
+        }
+        ["act", kind, before, after, seed] => {
+            let named = |deed: &Deed| format!("{deed:?}").eq_ignore_ascii_case(kind);
+            let deed = Deed::ALL.into_iter().find(named);
+            let (Some(deed), Ok(before), Ok(after)) = (deed, before.parse(), after.parse()) else {
+                return usage();
+            };
+            act(deed, before, after, seed);
         }
         _ => return usage(),
     }
@@ -114,7 +125,7 @@ fn people(seed: &str, years: u64) {
     let mut simulation = Simulation::new(&generate(seed));
     println!("{seed}: {} founders", simulation.people().len());
     println!(
-        " year  alive  regions  births  hunger thirst cold injury illness age  \
+        " year  alive  regions  births  hunger thirst cold injury illness age fire  \
          farmers villages largest homes  road km  ms/year"
     );
     for part in 1..=10 {
@@ -125,7 +136,7 @@ fn people(seed: &str, years: u64) {
         let pace = start.elapsed().as_secs_f32() * 1000.0 * DAYS_PER_YEAR as f32 / days as f32;
         let recent = &simulation.people().history[from..];
         let births: u32 = recent.iter().map(|year| year.births).sum();
-        let deaths: [u32; 6] =
+        let deaths: [u32; CAUSES] =
             std::array::from_fn(|cause| recent.iter().map(|year| year.deaths[cause]).sum());
         let regions = simulation.people().crowd().iter().filter(|&&n| n > 0).count();
         let crowd = simulation.people().crowd();
@@ -133,10 +144,10 @@ fn people(seed: &str, years: u64) {
             simulation.works().settlements().map(|(region, _)| crowd[region]).max().unwrap_or(0);
         let homes: f32 = simulation.works().sites.iter().map(|site| site.homes).sum();
         let roads = simulation.roads().extent(simulation.land(), 0.3) * 2.0;
-        let [hunger, thirst, cold, injury, illness, age] = deaths;
+        let [hunger, thirst, cold, injury, illness, age, _, disaster] = deaths;
         println!(
             "{:>5} {:>6} {regions:>8} {births:>7} {hunger:>7} {thirst:>6} {cold:>4} {injury:>6} \
-             {illness:>7} {age:>3} {:>8} {:>8} {largest:>7} {homes:>5.0} {roads:>8.0} {pace:>8.0}",
+             {illness:>7} {age:>3} {disaster:>4} {:>8} {:>8} {largest:>7} {homes:>5.0} {roads:>8.0} {pace:>8.0}",
             years * part / 10,
             simulation.people().len(),
             recent.last().map_or(0, |year| year.farmers),
@@ -148,4 +159,52 @@ fn people(seed: &str, years: u64) {
         doing[plan.activity as usize] += 1;
     }
     println!("rest forage hunt fish warm talk travel explore follow farm build: {doing:?}\n");
+}
+
+/// Follows two copies of a world, one of which somebody has meddled with.
+fn act(deed: Deed, before: u64, after: u64, seed: &str) {
+    let mut calm = Simulation::new(&generate(seed));
+    calm.advance(before * DAYS_PER_YEAR);
+    let mut other = calm.clone();
+    let crowd = calm.people().crowd();
+    let region = (0..crowd.len()).max_by_key(|&i| crowd[i]).unwrap_or(0);
+    let [x, y] = calm.land().regions[region].camp;
+    let radius = match deed {
+        Deed::Fire | Deed::Plague | Deed::Arrival => 8.0,
+        Deed::Eruption => 28.0,
+        Deed::Meteor => 20.0,
+        _ => 45.0,
+    };
+    let start = Instant::now();
+    let toll = other.apply(Command::Act(Act { deed, x, y, radius, strength: 1.0 }));
+    other.refresh();
+    println!("{deed:?} at {x},{y}: {toll:?} in {} ms", start.elapsed().as_millis());
+    println!(
+        "  day   calm  other  plague disaster  ill  dust burning  burnt   homes (calm, other)"
+    );
+    let died = |simulation: &Simulation, cause: Cause| -> u32 {
+        let people = simulation.people();
+        let years = people.history.iter().chain([&people.this_year]);
+        years.map(|year| year.deaths[cause as usize]).sum()
+    };
+    let homes = |s: &Simulation| s.works().sites.iter().map(|site| site.homes).sum::<f32>();
+    let step = (after * DAYS_PER_YEAR / 12).max(1);
+    for part in 0..=12 {
+        println!(
+            "{:>5} {:>6} {:>6} {:>7} {:>8} {:>4} {:>5.2} {:>7} {:>6.0} {:>7.0} {:>6.0}",
+            part * step,
+            calm.people().len(),
+            other.people().len(),
+            died(&other, Cause::Plague),
+            died(&other, Cause::Disaster).saturating_sub(died(&calm, Cause::Disaster)),
+            other.people().count_ill(other.today()),
+            other.environment().dust(),
+            other.fires().fire.iter().filter(|&&fire| fire > 0.0).count(),
+            other.fires().scar.iter().sum::<f32>(),
+            homes(&calm),
+            homes(&other),
+        );
+        calm.advance(step);
+        other.advance(step);
+    }
 }

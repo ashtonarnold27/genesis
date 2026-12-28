@@ -4,12 +4,14 @@
 //! per region keeps a simulated year down to a few milliseconds, and the
 //! renderer refines the result with the full-resolution terrain.
 
-use genesis_core::math::{cos, lerp, smoothstep, to_unorm8};
+use std::sync::Arc;
+
+use genesis_core::math::{cos, length, lerp, smoothstep, to_unorm8};
 use genesis_core::{Grid, Noise, StateHasher};
 use genesis_worldgen::{Biome, World};
 
 use crate::calendar::{DAYS_PER_YEAR, day_of_year};
-use crate::codec::{Reader, SnapshotError, Writer};
+use crate::codec::{Fields, Reader, SnapshotError, Writer};
 
 /// Cells along each side of a region.
 pub const REGION_CELLS: usize = 8;
@@ -28,39 +30,30 @@ const WEATHER_STEP: usize = 4;
 /// Range of temperatures that the exported view can represent.
 const VIEW_SHIFT: f32 = 40.0;
 
-#[derive(Clone)]
-pub struct Environment {
-    // Fixed by the world.
+/// Dust in the air clears by this share a day, so that half is gone after
+/// seven months.
+const SETTLING: f32 = 0.0035;
+/// Cooling under the thickest dust, in degrees Celsius.
+const DUST_COOLING: f32 = 7.0;
+/// Spells of weather that can go on at once. The oldest gives way.
+const SPELLS: usize = 24;
+
+/// What the climate would be in an ordinary year. It follows from the land.
+pub(crate) struct Norms {
     mean_temperature: Grid<f32>,
     temperature_swing: Grid<f32>,
     daily_rain: Grid<f32>,
     /// Whether any of the region is land. Snow and soil do not matter at sea.
     has_land: Vec<bool>,
-    fronts: Noise,
-    showers: Noise,
-
-    // Set by commands.
-    warmth: f32,
-    rainfall: f32,
-
-    // Changes every day.
-    /// Departure from the yearly mean, in degrees Celsius.
-    departure: Grid<f32>,
-    /// Lying snow in millimetres of water.
-    snow: Grid<f32>,
-    /// Water in the soil in millimetres.
-    soil: Grid<f32>,
-    /// How green the plants are, from 0 to 1.
-    greenness: Grid<f32>,
 }
 
-impl Environment {
-    pub(crate) fn new(world: &World) -> Self {
+impl Norms {
+    pub fn new(world: &World) -> Self {
         let mean_temperature = average_by_region(&world.temperature);
         let (width, height) = (mean_temperature.width(), mean_temperature.height());
         let rain = average_by_region(&world.rainfall);
-        let blank = Grid::filled(width, height, 0.0);
-        let mut environment = Self {
+        Self {
+            mean_temperature,
             temperature_swing: average_by_region(&world.temperature_swing),
             daily_rain: Grid::from_fn(width, height, |x, y| {
                 rain[y * width + x] / DAYS_PER_YEAR as f32
@@ -74,20 +67,74 @@ impl Environment {
                     })
                 })
                 .collect(),
+        }
+    }
+}
+
+/// Unusual weather over one part of the map, for a while.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Spell {
+    /// Centre and radius, in regions.
+    pub x: f32,
+    pub y: f32,
+    pub radius: f32,
+    /// Days left.
+    pub days: u32,
+    /// Degrees Celsius at the centre.
+    pub warmth: f32,
+    /// Multiplier on rain at the centre.
+    pub rainfall: f32,
+    /// Rain that falls whatever the climate, in millimetres a day.
+    pub shower: f32,
+}
+
+#[derive(Clone)]
+pub struct Environment {
+    // Fixed by the land.
+    norms: Arc<Norms>,
+    fronts: Noise,
+    showers: Noise,
+
+    // Set by commands.
+    warmth: f32,
+    rainfall: f32,
+
+    // Changes every day.
+    /// Ash and dust high in the air, which keep out the sun. Zero is clear.
+    dust: f32,
+    spells: Vec<Spell>,
+    /// Departure from the yearly mean, in degrees Celsius.
+    departure: Grid<f32>,
+    /// Lying snow in millimetres of water.
+    snow: Grid<f32>,
+    /// Water in the soil in millimetres.
+    soil: Grid<f32>,
+    /// How green the plants are, from 0 to 1.
+    greenness: Grid<f32>,
+}
+
+impl Environment {
+    pub(crate) fn new(world: &World, norms: Arc<Norms>) -> Self {
+        let mean = &norms.mean_temperature;
+        let (width, height) = (mean.width(), mean.height());
+        let blank = Grid::filled(width, height, 0.0);
+        let mut environment = Self {
             fronts: Noise::new(world.params.seed, "weather-fronts"),
             showers: Noise::new(world.params.seed, "weather-showers"),
             warmth: 0.0,
             rainfall: 1.0,
+            dust: 0.0,
+            spells: Vec::new(),
             departure: blank.clone(),
             // Lands that stay frozen all year begin with their ice in place.
             snow: Grid::from_fn(width, height, |x, y| {
                 let i = y * width + x;
-                let summer = mean_temperature[i] + world_swing(world, x, y);
+                let summer = mean[i] + world_swing(world, x, y);
                 smoothstep(4.0, -2.0, summer) * MAX_SNOW * 0.5
             }),
             soil: Grid::filled(width, height, SOIL_CAPACITY * 0.5),
             greenness: blank,
-            mean_temperature,
+            norms,
         };
         // Live through one unrecorded year, so that history opens with settled
         // snow, soil and leaves instead of a bare, half-dry world.
@@ -123,12 +170,12 @@ impl Environment {
 
     /// Today's temperature in degrees Celsius.
     pub fn temperature(&self, region: usize) -> f32 {
-        self.mean_temperature[region] + self.departure[region]
+        self.norms.mean_temperature[region] + self.departure[region]
     }
 
     /// The temperature that a region has over a whole year.
     pub fn usual_temperature(&self, region: usize) -> f32 {
-        self.mean_temperature[region] + self.warmth
+        self.norms.mean_temperature[region] + self.warmth
     }
 
     /// How easily drinking water is found away from rivers, from 0 to 1.
@@ -140,6 +187,50 @@ impl Environment {
     pub(crate) fn set_climate(&mut self, warmth: f32, rainfall: f32) {
         self.warmth = warmth;
         self.rainfall = rainfall;
+    }
+
+    pub fn dust(&self) -> f32 {
+        self.dust
+    }
+
+    pub fn spells(&self) -> &[Spell] {
+        &self.spells
+    }
+
+    /// Water in the soil, as a share of what it can hold.
+    pub fn soil_share(&self, region: usize) -> f32 {
+        self.soil[region] / SOIL_CAPACITY
+    }
+
+    pub(crate) fn raise_dust(&mut self, amount: f32) {
+        self.dust = (self.dust + amount).min(1.0);
+    }
+
+    pub(crate) fn begin(&mut self, spell: Spell) {
+        if self.spells.len() >= SPELLS {
+            self.spells.remove(0);
+        }
+        self.spells.push(spell);
+    }
+
+    /// Follows land that has changed.
+    pub(crate) fn fit(&mut self, norms: Arc<Norms>) {
+        self.norms = norms;
+    }
+
+    /// How spells change today's warmth and rain in a region: degrees to add,
+    /// a multiplier, and millimetres to add.
+    fn spell_at(&self, x: usize, y: usize) -> (f32, f32, f32) {
+        self.spells.iter().fold((0.0, 1.0, 0.0), |(warmth, rainfall, shower), spell| {
+            let distance = length(x as f32 + 0.5 - spell.x, y as f32 + 0.5 - spell.y);
+            // Even in the middle, and fading at the edge.
+            let weight = smoothstep(spell.radius, spell.radius * 0.55, distance);
+            (
+                warmth + spell.warmth * weight,
+                rainfall * lerp(1.0, spell.rainfall, weight),
+                shower + spell.shower * weight,
+            )
+        })
     }
 
     /// Advances one day.
@@ -165,6 +256,7 @@ impl Environment {
             })
             .collect();
 
+        let calm = self.spells.is_empty();
         for i in 0..self.snow.len() {
             let (x, y) = (i % width, i / width);
             let k = y / WEATHER_STEP * across + x / WEATHER_STEP;
@@ -178,16 +270,20 @@ impl Environment {
             let front = blend(|(front, _)| front);
             let shower = blend(|(_, shower)| shower);
 
-            let swing = self.temperature_swing[i];
-            let departure = self.warmth + swing * season + front * (2.0 + 0.3 * swing);
-            let temperature = self.mean_temperature[i] + departure;
+            let swing = self.norms.temperature_swing[i];
+            let (warmer, rainier, shower_more) =
+                if calm { (0.0, 1.0, 0.0) } else { self.spell_at(x, y) };
+            let departure = self.warmth + swing * season + front * (2.0 + 0.3 * swing) + warmer
+                - self.dust * DUST_COOLING;
+            let temperature = self.norms.mean_temperature[i] + departure;
             self.departure[i] = departure;
-            if !self.has_land[i] {
+            if !self.norms.has_land[i] {
                 continue;
             }
 
             // Showers average out to 1 over time.
-            let water = self.daily_rain[i] * self.rainfall * (1.0 + 2.2 * shower).max(0.0);
+            let water = (self.norms.daily_rain[i] * self.rainfall * rainier + shower_more)
+                * (1.0 + 2.2 * shower).max(0.0);
             let mut snow = self.snow[i];
             let mut soil = self.soil[i];
             if temperature < 0.5 {
@@ -204,11 +300,20 @@ impl Environment {
             self.soil[i] = soil;
 
             let warmth = smoothstep(2.0, 13.0, temperature);
-            let target = warmth * smoothstep(0.02, 0.35, soil / SOIL_CAPACITY);
+            // Leaves need light as well as warmth and water.
+            let light = 1.0 - 0.55 * self.dust;
+            let target = light * warmth * smoothstep(0.02, 0.35, soil / SOIL_CAPACITY);
             // Leaves open faster than they fall.
             let rate = if target > self.greenness[i] { 0.055 } else { 0.03 };
             self.greenness[i] += (target - self.greenness[i]) * rate;
         }
+
+        self.dust *= 1.0 - SETTLING;
+        if self.dust < 0.004 {
+            self.dust = 0.0;
+        }
+        self.spells.iter_mut().for_each(|spell| spell.days = spell.days.saturating_sub(1));
+        self.spells.retain(|spell| spell.days > 0);
     }
 
     /// Four bytes per region for drawing: snow cover, greenness, soil water and
@@ -231,6 +336,17 @@ impl Environment {
         for field in [&self.departure, &self.snow, &self.soil, &self.greenness] {
             hasher.write_f32s(field.data());
         }
+        self.clone().visit_events(hasher);
+    }
+
+    /// Dust and spells, apart from how many spells there are.
+    fn visit_events(&mut self, f: &mut impl Fields) {
+        f.float(&mut self.dust);
+        for spell in &mut self.spells {
+            f.number(&mut spell.days);
+            let Spell { x, y, radius, warmth, rainfall, shower, .. } = spell;
+            [x, y, radius, warmth, rainfall, shower].into_iter().for_each(|v| f.float(v));
+        }
     }
 
     pub(crate) fn write(&self, writer: &mut Writer) {
@@ -239,6 +355,8 @@ impl Environment {
         for field in [&self.departure, &self.snow, &self.soil, &self.greenness] {
             writer.f32s(field.data());
         }
+        writer.u32(self.spells.len() as u32);
+        self.clone().visit_events(writer);
     }
 
     pub(crate) fn read(&mut self, reader: &mut Reader<'_>) -> Result<(), SnapshotError> {
@@ -247,7 +365,13 @@ impl Environment {
         for field in [&mut self.departure, &mut self.snow, &mut self.soil, &mut self.greenness] {
             reader.f32s_into(field.data_mut())?;
         }
-        Ok(())
+        let count = reader.u32()? as usize;
+        if count > SPELLS {
+            return Err(SnapshotError::Damaged);
+        }
+        self.spells = vec![Spell::default(); count];
+        self.visit_events(reader);
+        reader.check()
     }
 }
 

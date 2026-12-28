@@ -1,7 +1,7 @@
 //! The first people: a few bands of young families, far apart.
 
-use genesis_core::Stream;
 use genesis_core::math::bump;
+use genesis_core::{Rng, Stream};
 
 use super::mind::Scene;
 use super::record::*;
@@ -16,13 +16,24 @@ const ROOM: usize = 40;
 impl People {
     pub(super) fn found(&mut self, seed: u64, scene: &Scene<'_>) {
         for (band, home) in choose_homes(seed, scene).into_iter().enumerate() {
-            self.settle(seed, scene, band as u32, home);
+            let rng = Stream::new(seed, "founders").rng(band as u64);
+            self.settle(rng, scene, band as u32, home);
         }
         self.gather();
     }
 
-    fn settle(&mut self, seed: u64, scene: &Scene<'_>, band: u32, home: usize) {
-        let mut rng = Stream::new(seed, "founders").rng(u64::from(band));
+    /// A new band arrives from beyond the edge of the map.
+    pub(crate) fn welcome(&mut self, seed: u64, scene: &Scene<'_>, home: usize) -> u32 {
+        let before = self.len();
+        // The five founding bands leave room for three more kinds of names.
+        let band = BANDS + self.born_so_far % (8 - BANDS);
+        let rng = Stream::new(seed, "newcomers").rng(u64::from(self.born_so_far));
+        self.settle(rng, scene, band, home);
+        self.gather();
+        (self.len() - before) as u32
+    }
+
+    fn settle(&mut self, mut rng: Rng, scene: &Scene<'_>, band: u32, home: usize) {
         let camp = scene.land.regions[home].camp;
         // Every band leans its own way, so peoples differ from the start.
         let leaning: [f32; 5] = std::array::from_fn(|_| rng.range(0.3, 0.7));
@@ -36,12 +47,12 @@ impl People {
             parents.push(id);
             let age = rng.range(18.0, 33.0) * YEAR as f32;
             let family = Family {
-                born: EPOCH - age as u32,
+                born: scene.today - age as u32,
                 bearer: person % 2 == 0,
-                last_birth: EPOCH - (rng.unit() * 3.0 * YEAR as f32) as u32,
+                last_birth: scene.today - (rng.unit() * 3.0 * YEAR as f32) as u32,
                 ..Family::default()
             };
-            self.arrive(id, camp, home, traits, family, Bonds::default());
+            self.arrive(id, camp, home, traits, family, Bonds::default(), scene.today);
         }
         for couple in 0..COUPLES {
             let (a, b) = (first + couple * 2, first + couple * 2 + 1);
@@ -57,7 +68,7 @@ impl People {
                 (0.5 * (a + b) + rng.range(-0.12, 0.12)).clamp(0.0, 1.0)
             });
             let family = Family {
-                born: EPOCH - (rng.range(2.5, 10.0) * YEAR as f32) as u32,
+                born: scene.today - (rng.range(2.5, 10.0) * YEAR as f32) as u32,
                 bearer: rng.unit() < 0.5,
                 carer: self.ids[a],
                 ..Family::default()
@@ -67,7 +78,7 @@ impl People {
                 bonds.add(Bond { id: self.ids[parent], warmth: 0.9, tie: Tie::Parent });
                 self.bonds[parent].add(Bond { id, warmth: 0.9, tie: Tie::Child });
             }
-            self.arrive(id, camp, home, Traits::from_array(mix), family, bonds);
+            self.arrive(id, camp, home, Traits::from_array(mix), family, bonds, scene.today);
 
             let next = (couple + 1) % COUPLES;
             for side in 0..2 {
@@ -93,6 +104,7 @@ impl People {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn arrive(
         &mut self,
         id: Id,
@@ -101,6 +113,7 @@ impl People {
         traits: Traits,
         family: Family,
         bonds: Bonds,
+        today: u32,
     ) {
         let body = Body { x: camp[0], y: camp[1], stock: 10.0, health: 1.0, ..Body::default() };
         let plan = Plan {
@@ -108,7 +121,7 @@ impl People {
             here: home as u32,
             goal: home as u32,
             next: home as u32,
-            since: EPOCH,
+            since: today,
         };
         self.admit(id, body, traits, family, plan, bonds);
     }
