@@ -12,7 +12,7 @@ There is no server, no account and no paid service. The engine is written in Rus
 
 - **People with minds of their own.** Everyone has needs, a character, friends, family and a memory of places. They weigh up what to do from what they know, which may be out of date or hearsay.
 - **Real explanations.** Click a person to see the options they weighed and the exact numbers that decided it.
-- **Farming that has to be invented.** A curious person works it out where wild food runs short, and the skill passes from hand to hand. In some worlds that takes thirty years, and in others two centuries.
+- **Farming that has to be invented.** A curious person works it out where wild food runs short, and the skill passes from hand to hand. In some worlds that takes thirty years, and in others more than a century.
 - **Villages nobody placed.** Fields, stores and homes belong to a place. Good soil and company hold people there, and worn-out soil or sickness sends them off to start somewhere new.
 - **Paths that wear into roads.** Every journey smooths the way a little, and smoother ways are chosen more often.
 - **Populations that find their own level.** Bands form, split and migrate, and hunger and sickness hold numbers down. None of it is scripted.
