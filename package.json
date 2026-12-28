@@ -17,6 +17,8 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "test": "vitest run",
+    "showcase": "node scripts/make-showcase.mjs",
+    "measure": "node scripts/measure.mjs",
     "test:parity": "node scripts/check-parity.mjs",
     "test:browser": "playwright test"
   },

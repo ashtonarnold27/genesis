@@ -370,17 +370,19 @@ impl Decision {
 
     /// Adds an option, keeping only the best few in order.
     pub fn consider(&mut self, option: Choice) {
+        // Most options are worse than all that were kept, so that is checked first.
+        let score = option.score();
+        if self.count as usize == OPTIONS && self.options[OPTIONS - 1].score() >= score {
+            return;
+        }
         // Several friends in one place are still one place to go.
         let kept = &self.options[..self.count as usize];
         if kept.iter().any(|o| o.activity == option.activity && o.goal == option.goal) {
             return;
         }
         let mut at = self.count as usize;
-        while at > 0 && self.options[at - 1].score() < option.score() {
+        while at > 0 && self.options[at - 1].score() < score {
             at -= 1;
-        }
-        if at >= OPTIONS {
-            return;
         }
         self.options[at..].rotate_right(1);
         self.options[at] = option;

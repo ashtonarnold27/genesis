@@ -65,6 +65,9 @@ pub enum Cause {
 
 pub const CAUSES: usize = 9;
 
+/// More than any world will see, even in ten thousand years.
+const MOST_BIRTHS: u32 = 1 << 24;
+
 /// One year of the whole population.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Census {
@@ -119,6 +122,9 @@ pub struct People {
     pub this_year: Census,
     born_so_far: u32,
 
+    /// Where to look for each person, by the order they were born in. It only
+    /// saves a search: whoever is found there still has to show their id.
+    seats: Vec<u32>,
     // Worked out again each day, and never saved.
     /// Children in the care of each person.
     dependents: Vec<u8>,
@@ -167,6 +173,7 @@ impl People {
             history: Vec::new(),
             this_year: Census::default(),
             born_so_far: 0,
+            seats: Vec::new(),
             dependents: Vec::new(),
             crowd: vec![0; regions],
             roster: Vec::new(),
@@ -192,7 +199,8 @@ impl People {
 
     /// Position of a living person in the arrays.
     pub fn find(&self, id: Id) -> Option<usize> {
-        self.ids.binary_search(&id).ok()
+        let seat = self.seats.get((id >> 3) as usize).copied()? as usize;
+        (self.ids.get(seat) == Some(&id)).then_some(seat)
     }
 
     /// People in each region, as of this morning.
@@ -317,10 +325,8 @@ impl People {
 
         self.dependents.clear();
         self.dependents.resize(count, 0);
-        for family in &self.families {
-            if family.carer != NOBODY
-                && let Ok(carer) = self.ids.binary_search(&family.carer)
-            {
+        for i in 0..count {
+            if let Some(carer) = self.find(self.families[i].carer) {
                 self.dependents[carer] = self.dependents[carer].saturating_add(1);
             }
         }
@@ -1182,6 +1188,15 @@ impl People {
         self.bonds.push(bonds);
         self.stories.push(Story::default());
         self.dependents.push(0);
+        self.seat(self.len() - 1);
+    }
+
+    fn seat(&mut self, i: usize) {
+        let birth = (self.ids[i] >> 3) as usize;
+        if birth >= self.seats.len() {
+            self.seats.resize(birth + 1, 0);
+        }
+        self.seats[birth] = i as u32;
     }
 
     /// Lets go of what a dying person carried and held.
@@ -1213,6 +1228,7 @@ impl People {
         drop_at(&mut self.bonds, leaving);
         drop_at(&mut self.stories, leaving);
         drop_at(&mut self.dependents, leaving);
+        (0..self.len()).for_each(|i| self.seat(i));
     }
 
     /// Walks over all saved state.
@@ -1232,6 +1248,10 @@ impl People {
         let (people, years) = (reader.u32()?, reader.u32()?);
         self.bury_everyone();
         reader.number(&mut self.born_so_far);
+        // Room is made for everyone who was ever born, so damage must not raise it.
+        if self.born_so_far > MOST_BIRTHS {
+            return Err(SnapshotError::Damaged);
+        }
         self.this_year.visit(reader);
         for _ in 0..years {
             let mut census = Census::default();
@@ -1246,7 +1266,9 @@ impl People {
             reader.check()?;
             // Everything used as an index has to be one.
             let plan = &self.plans[i];
-            let in_order = self.ids[i] != NOBODY && (i == 0 || self.ids[i - 1] < self.ids[i]);
+            let in_order = self.ids[i] != NOBODY
+                && (i == 0 || self.ids[i - 1] < self.ids[i])
+                && self.ids[i] >> 3 <= self.born_so_far;
             let on_map = plan.here.max(plan.goal).max(plan.next) < regions
                 && self.livings[i].home <= regions
                 && self.livings[i].duty <= regions
@@ -1255,6 +1277,7 @@ impl People {
             if !in_order || !on_map || !sound {
                 return Err(SnapshotError::Damaged);
             }
+            self.seat(i);
         }
         self.gather();
         Ok(())
