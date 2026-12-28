@@ -1,0 +1,940 @@
+//! The people of a world: bodies, choices, friendships, births and deaths.
+
+mod founding;
+mod journey;
+mod mind;
+mod names;
+pub mod record;
+
+use genesis_core::math::{exp, smoothstep};
+use genesis_core::{Rng, Stream};
+
+use crate::codec::{Fields, Reader, SnapshotError};
+use crate::ecology::Ecology;
+use crate::environment::Environment;
+use crate::land::{CELLS_PER_DAY, Land, Region};
+use journey::Pathfinder;
+use mind::{Scene, store_goal};
+pub use names::{band_name, name};
+use record::*;
+
+const YEAR: u32 = 360;
+/// Children younger than this go where their carer goes.
+const GROWN: u32 = 13 * YEAR;
+/// Days between looks at what else there is to do.
+const RETHINK: u32 = 3;
+const OLDEST: usize = 110;
+
+/// The order is part of the save format and the page protocol.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cause {
+    Hunger = 0,
+    Thirst = 1,
+    Cold = 2,
+    Injury = 3,
+    Illness = 4,
+    Age = 5,
+}
+
+pub const CAUSES: usize = 6;
+
+/// One year of the whole population.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Census {
+    /// Alive at the end of the year.
+    pub alive: u32,
+    pub births: u32,
+    pub deaths: [u32; CAUSES],
+    /// Regions with at least one person.
+    pub regions: u32,
+}
+
+impl Census {
+    fn visit(&mut self, f: &mut impl Fields) {
+        f.number(&mut self.alive);
+        f.number(&mut self.births);
+        self.deaths.iter_mut().for_each(|count| f.number(count));
+        f.number(&mut self.regions);
+    }
+}
+
+/// Everyone alive, ordered by id. Entry `i` of each array is the same person.
+#[derive(Clone)]
+pub struct People {
+    pub ids: Vec<Id>,
+    pub bodies: Vec<Body>,
+    pub traits: Vec<Traits>,
+    pub families: Vec<Family>,
+    pub plans: Vec<Plan>,
+    pub decisions: Vec<Decision>,
+    pub memories: Vec<Memory>,
+    pub bonds: Vec<Bonds>,
+    pub stories: Vec<Story>,
+    /// Completed years, then the one in progress.
+    pub history: Vec<Census>,
+    pub this_year: Census,
+    born_so_far: u32,
+
+    // Worked out again each day, and never saved.
+    /// Children in the care of each person.
+    dependents: Vec<u8>,
+    /// People in each region.
+    crowd: Vec<u16>,
+    /// People sorted by region, and where each region begins in that list.
+    roster: Vec<u32>,
+    roster_start: Vec<u32>,
+
+    // Fixed by the world.
+    chance: Stream,
+    /// Chance of dying in a year at each age.
+    mortality: [f32; OLDEST + 1],
+    paths: Pathfinder,
+}
+
+impl People {
+    pub(crate) fn new(
+        seed: u64,
+        land: &Land,
+        ecology: &Ecology,
+        environment: &Environment,
+    ) -> Self {
+        let mut people = Self::empty(seed, land);
+        people.found(seed, &Scene { land, ecology, environment, today: EPOCH });
+        people
+    }
+
+    pub(crate) fn empty(seed: u64, land: &Land) -> Self {
+        let regions = land.regions.len();
+        Self {
+            ids: Vec::new(),
+            bodies: Vec::new(),
+            traits: Vec::new(),
+            families: Vec::new(),
+            plans: Vec::new(),
+            decisions: Vec::new(),
+            memories: Vec::new(),
+            bonds: Vec::new(),
+            stories: Vec::new(),
+            history: Vec::new(),
+            this_year: Census::default(),
+            born_so_far: 0,
+            dependents: Vec::new(),
+            crowd: vec![0; regions],
+            roster: Vec::new(),
+            roster_start: vec![0; regions + 1],
+            chance: Stream::new(seed, "people"),
+            mortality: std::array::from_fn(|age| match age {
+                0 => 0.09,
+                1..=4 => 0.018,
+                5..=39 => 0.006,
+                _ => 0.006 * exp((age as f32 - 40.0) / 9.5),
+            }),
+            paths: Pathfinder::new(regions),
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.ids.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.ids.is_empty()
+    }
+
+    /// Position of a living person in the arrays.
+    pub fn find(&self, id: Id) -> Option<usize> {
+        self.ids.binary_search(&id).ok()
+    }
+
+    /// People in each region, as of this morning.
+    pub fn crowd(&self) -> &[u16] {
+        &self.crowd
+    }
+
+    pub fn dependents(&self, i: usize) -> u8 {
+        self.dependents.get(i).copied().unwrap_or(0)
+    }
+
+    pub fn age_in_days(&self, i: usize, today: u32) -> u32 {
+        today.saturating_sub(self.families[i].born)
+    }
+
+    fn is_child(&self, i: usize, today: u32) -> bool {
+        self.age_in_days(i, today) < GROWN
+    }
+
+    /// Lives through one day.
+    pub(crate) fn step(
+        &mut self,
+        land: &Land,
+        ecology: &mut Ecology,
+        environment: &Environment,
+        today: u32,
+    ) {
+        self.gather();
+        let mut leaving: Vec<(usize, Cause)> = Vec::new();
+        let mut arriving: Vec<(usize, usize)> = Vec::new();
+        for i in 0..self.len() {
+            let mut rng = self.chance.rng((u64::from(self.ids[i]) << 32) | u64::from(today));
+            let scene = Scene { land, ecology, environment, today };
+            self.mourn(i, &scene);
+            if self.is_child(i, today) {
+                self.follow(i, &scene);
+                self.help_out(i, ecology, today);
+            } else {
+                self.think(i, &scene);
+                self.act(i, land, ecology, environment, today, &mut rng);
+                let scene = Scene { land, ecology, environment, today };
+                self.meet(i, &scene, &mut rng);
+            }
+            let scene = Scene { land, ecology, environment, today };
+            self.feel(i, &scene);
+            if let Some(cause) = self.may_die(i, today, &mut rng) {
+                leaving.push((i, cause));
+            } else if let Some(father) = self.may_bear(i, today, &mut rng) {
+                arriving.push((i, father));
+            }
+        }
+        for (mother, father) in arriving {
+            self.bear(mother, father, today);
+        }
+        for &(i, cause) in &leaving {
+            self.this_year.deaths[cause as usize] += 1;
+            self.release(i);
+        }
+        if !leaving.is_empty() {
+            self.bury(&leaving);
+        }
+        if (today + 2 * 30 + 1).is_multiple_of(YEAR) {
+            self.this_year.alive = self.len() as u32;
+            self.this_year.regions = self.crowd.iter().filter(|&&n| n > 0).count() as u32;
+            self.history.push(std::mem::take(&mut self.this_year));
+        }
+    }
+
+    /// Notes who is where, and who looks after whom.
+    fn gather(&mut self) {
+        let count = self.len();
+        self.crowd.fill(0);
+        for plan in &self.plans {
+            self.crowd[plan.here as usize] += 1;
+        }
+        let mut total = 0;
+        for (region, &here) in self.crowd.iter().enumerate() {
+            self.roster_start[region] = total;
+            total += u32::from(here);
+        }
+        self.roster_start[self.crowd.len()] = total;
+        self.roster.clear();
+        self.roster.resize(count, 0);
+        let mut filled = std::mem::take(&mut self.paths.counts);
+        filled.clear();
+        filled.extend_from_slice(&self.roster_start);
+        for (i, plan) in self.plans.iter().enumerate() {
+            let slot = &mut filled[plan.here as usize];
+            self.roster[*slot as usize] = i as u32;
+            *slot += 1;
+        }
+        self.paths.counts = filled;
+
+        self.dependents.clear();
+        self.dependents.resize(count, 0);
+        for family in &self.families {
+            if family.carer != NOBODY
+                && let Ok(carer) = self.ids.binary_search(&family.carer)
+            {
+                self.dependents[carer] = self.dependents[carer].saturating_add(1);
+            }
+        }
+    }
+
+    /// Checks one friendship a day, and grieves if that person has died.
+    fn mourn(&mut self, i: usize, scene: &Scene<'_>) {
+        let slot = (scene.today as usize + i) % BONDS;
+        let bond = self.bonds[i].all[slot];
+        if bond.id == NOBODY {
+            return;
+        }
+        if self.find(bond.id).is_none() {
+            self.bonds[i].all[slot] = Bond::default();
+            if self.families[i].partner == bond.id {
+                self.families[i].partner = NOBODY;
+            }
+            if bond.tie != Tie::Friend || bond.warmth > 0.6 {
+                self.bodies[i].lonely = (self.bodies[i].lonely + 0.5 * bond.warmth).min(1.0);
+                self.remember_moment(i, scene.today, Moment::Lost, bond.id);
+            }
+        } else if bond.tie == Tie::Friend {
+            // Friendships cool unless they are kept up.
+            let cooler = bond.warmth - 0.004;
+            self.bonds[i].all[slot] =
+                if cooler > 0.03 { Bond { warmth: cooler, ..bond } } else { Bond::default() };
+        }
+    }
+
+    fn remember_moment(&mut self, i: usize, day: u32, moment: Moment, other: Id) {
+        let region = self.plans[i].here;
+        self.stories[i].add(Event { day, moment, other, region });
+    }
+
+    /// A child goes where their carer goes.
+    fn follow(&mut self, i: usize, scene: &Scene<'_>) {
+        let carer = match self.find(self.families[i].carer) {
+            Some(carer) => carer,
+            None => {
+                let Some(carer) = self.new_carer(i, scene.today) else { return };
+                self.families[i].carer = self.ids[carer];
+                self.bonds[i].warm(self.ids[carer], 0.5);
+                carer
+            }
+        };
+        let (leader, plan) = (self.bodies[carer], self.plans[carer]);
+        let stray = Stream::new(u64::from(self.ids[i]), "stray");
+        let body = &mut self.bodies[i];
+        let (dx, dy) = (stray.unit(1, 0) - 0.5, stray.unit(2, 0) - 0.5);
+        (body.x, body.y) = (leader.x + dx * 0.5, leader.y + dy * 0.5);
+        self.plans[i] = Plan { activity: Activity::Follow, goal: plan.goal, ..plan };
+    }
+
+    /// Older children gather some of what they eat.
+    fn help_out(&mut self, i: usize, ecology: &mut Ecology, today: u32) {
+        let here = self.plans[i].here as usize;
+        let years = self.age_in_days(i, today) as f32 / YEAR as f32;
+        let gained = 0.28 * ecology.forage_yield(here) * smoothstep(4.0, 13.0, years);
+        let gained = gained.min(ecology.plants[here]);
+        ecology.plants[here] -= gained;
+        self.bodies[i].stock += gained;
+    }
+
+    /// Family first, then the warmest friend, then any grown-up nearby.
+    fn new_carer(&self, i: usize, today: u32) -> Option<usize> {
+        let grown = |&other: &usize| !self.is_child(other, today);
+        let mut known: Vec<_> = self.bonds[i].iter().collect();
+        known.sort_by(|a, b| {
+            let rank = |bond: &Bond| (bond.tie != Tie::Friend) as u8 as f32 + bond.warmth;
+            rank(b).total_cmp(&rank(a)).then(a.id.cmp(&b.id))
+        });
+        known
+            .into_iter()
+            .filter_map(|bond| self.find(bond.id))
+            .find(grown)
+            .or_else(|| self.neighbours_of(i).find(grown))
+    }
+
+    /// Everyone who was in the same region this morning.
+    fn neighbours_of(&self, i: usize) -> impl Iterator<Item = usize> + '_ {
+        let here = self.plans[i].here as usize;
+        let (from, to) = (self.roster_start[here], self.roster_start[here + 1]);
+        self.roster[from as usize..to as usize]
+            .iter()
+            .map(|&other| other as usize)
+            .filter(move |&other| other != i)
+    }
+
+    /// Takes stock of the surroundings, and reconsiders when it is time.
+    fn think(&mut self, i: usize, scene: &Scene<'_>) {
+        let here = self.plans[i].here as usize;
+        let place = Place {
+            region: here as u32 + 1,
+            seen: scene.today,
+            bounty: scene.bounty(here),
+            water: scene.water(here),
+            people: f32::from(self.crowd[here]),
+            told_by: NOBODY,
+        };
+        self.memories[i].learn(place, scene.today);
+
+        let (body, plan) = (&self.bodies[i], &self.plans[i]);
+        let desperate = body.hunger.max(body.thirst).max(body.cold) > 0.55;
+        let due = (scene.today + (self.ids[i] >> 3)).is_multiple_of(RETHINK);
+        let grown_today = plan.activity == Activity::Follow;
+        // Someone whose partner sets off has something to think about.
+        let left_behind = !plan.activity.is_journey()
+            && self
+                .find(self.families[i].partner)
+                .is_some_and(|partner| self.plans[partner].activity.is_journey());
+        if !(due || desperate || grown_today || left_behind) {
+            return;
+        }
+        if grown_today {
+            self.families[i].carer = NOBODY;
+            self.remember_moment(i, scene.today, Moment::CameOfAge, NOBODY);
+        }
+        let decision = self.decide(scene, i);
+        let choice = decision.options[0];
+        self.decisions[i] = decision;
+        let old = self.plans[i];
+        if old.activity == choice.activity && old.goal == choice.goal {
+            return;
+        }
+        let mut plan = Plan {
+            activity: choice.activity,
+            here: old.here,
+            goal: choice.goal,
+            next: old.here,
+            since: scene.today,
+        };
+        if choice.activity.is_journey() {
+            match self.paths.first_step(scene.land, here, choice.goal as usize) {
+                Some(next) => plan.next = next as u32,
+                None => {
+                    // There is no way there after all. Stop thinking of it.
+                    self.memories[i].forget(choice.goal as usize);
+                    plan.activity = Activity::Rest;
+                    plan.goal = old.here;
+                }
+            }
+        }
+        self.plans[i] = plan;
+    }
+
+    /// Spends the day on whatever was decided.
+    fn act(
+        &mut self,
+        i: usize,
+        land: &Land,
+        ecology: &mut Ecology,
+        environment: &Environment,
+        today: u32,
+        rng: &mut Rng,
+    ) {
+        let plan = self.plans[i];
+        let here = plan.here as usize;
+        if plan.activity.is_journey() {
+            self.walk(i, land, environment, today);
+            return;
+        }
+        let able = self.ability(i, today);
+        let region = &land.regions[here];
+        let mut gained = 0.0;
+        let mut tiring = 0.0;
+        match plan.activity {
+            Activity::Forage => {
+                gained = (ecology.forage_yield(here) * able).min(ecology.plants[here]);
+                ecology.plants[here] -= gained;
+                tiring = 0.06;
+            }
+            Activity::Hunt => {
+                // Most days bring nothing, and one good day feeds many.
+                const FEAST: f32 = 6.0;
+                if rng.unit() < ecology.hunt_yield(here) * able / FEAST {
+                    gained = FEAST.min(ecology.game[here]);
+                    ecology.game[here] -= gained;
+                }
+                if rng.unit() < 0.0009 {
+                    self.bodies[i].health -= rng.range(0.15, 0.75);
+                    self.remember_moment(i, today, Moment::Hurt, NOBODY);
+                }
+                tiring = 0.10;
+            }
+            Activity::Fish => {
+                let temperature = environment.temperature(here);
+                gained = (ecology.fish_yield(here, temperature) * able).min(ecology.fish[here]);
+                ecology.fish[here] -= gained;
+                tiring = 0.04;
+            }
+            Activity::Rest => tiring = -0.38,
+            Activity::KeepWarm => {
+                tiring = -0.12;
+                self.bodies[i].cold -= 0.20 + 0.30 * region.wood;
+            }
+            Activity::Talk => {
+                tiring = -0.12;
+                self.bodies[i].lonely -= 0.35;
+            }
+            Activity::Travel | Activity::Explore | Activity::Follow => {}
+        }
+        let body = &mut self.bodies[i];
+        body.stock += gained;
+        body.fatigue += tiring;
+        self.potter(i, land, region, today);
+    }
+
+    /// Moves about the camp during the day, further out when working.
+    fn potter(&mut self, i: usize, land: &Land, region: &Region, today: u32) {
+        let reach = match self.plans[i].activity {
+            Activity::Forage => 2.6,
+            Activity::Hunt => 3.6,
+            Activity::Fish => 1.6,
+            _ => 0.75,
+        };
+        let id = u64::from(self.ids[i]);
+        // The same spot for some days, so that people walk rather than jitter.
+        let spell = u64::from((today + self.ids[i] % 11) / 5);
+        let wander = Stream::new(id, "potter");
+        let dx = (wander.unit(spell, 0) + wander.unit(spell, 1) - 1.0) * reach;
+        let dy = (wander.unit(spell, 2) + wander.unit(spell, 3) - 1.0) * reach;
+        let target = (region.camp[0] + dx, region.camp[1] + dy);
+        let target = if land.is_dry(target.0, target.1) { target } else { region.camp.into() };
+        self.bodies[i].approach(target, 1.6);
+    }
+
+    /// How well someone gathers food, by age, character and condition.
+    fn ability(&self, i: usize, today: u32) -> f32 {
+        let years = self.age_in_days(i, today) as f32 / YEAR as f32;
+        let body = &self.bodies[i];
+        (0.72 + 0.42 * self.traits[i].diligent)
+            * smoothstep(8.0, 18.0, years)
+            * (1.0 - 0.6 * smoothstep(52.0, 78.0, years))
+            * (0.55 + 0.45 * body.health)
+            * (1.0 - 0.35 * body.fatigue)
+    }
+
+    fn walk(&mut self, i: usize, land: &Land, environment: &Environment, today: u32) {
+        let plan = self.plans[i];
+        let next = plan.next as usize;
+        let snow = smoothstep(20.0, 160.0, environment.snow().data()[plan.here as usize]);
+        let days = land.regions[plan.here as usize]
+            .walk
+            .iter()
+            .enumerate()
+            .find(|&(k, _)| land.neighbour(plan.here as usize, k) == Some(next))
+            .map_or(1.0, |(_, &days)| days.max(0.3));
+        let camp = land.regions[next].camp;
+        let from = land.regions[plan.here as usize].camp;
+        let apart = genesis_core::math::length(camp[0] - from[0], camp[1] - from[1]);
+        // Hills and snow slow people down.
+        let pace = (apart / days).min(CELLS_PER_DAY) * (1.0 - 0.45 * snow);
+        let body = &mut self.bodies[i];
+        body.fatigue += 0.085;
+        let arrived = body.approach(camp.into(), pace);
+        if !arrived {
+            return;
+        }
+        let plan = &mut self.plans[i];
+        plan.here = plan.next;
+        if plan.here != plan.goal {
+            let (here, goal) = (plan.here as usize, plan.goal as usize);
+            if let Some(next) = self.paths.first_step(land, here, goal) {
+                self.plans[i].next = next as u32;
+                return;
+            }
+            self.plans[i].goal = here as u32;
+        }
+        let plan = &mut self.plans[i];
+        let new = self.memories[i].of(plan.here as usize).is_none();
+        let explored = plan.activity == Activity::Explore;
+        plan.activity = Activity::Rest;
+        plan.since = today;
+        if new {
+            self.bodies[i].restless *= 0.25;
+            if explored {
+                self.remember_moment(i, today, Moment::Discovered, NOBODY);
+            }
+        }
+    }
+
+    /// Runs into someone nearby: friendship, news, food, and sometimes love.
+    fn meet(&mut self, i: usize, scene: &Scene<'_>, rng: &mut Rng) {
+        let here = self.plans[i].here as usize;
+        let (from, to) = (self.roster_start[here], self.roster_start[here + 1]);
+        if to - from < 2 {
+            return;
+        }
+        // Mostly people they know, sometimes whoever is there.
+        let familiar = self.bonds[i].all[(rng.next_bits() % BONDS as u64) as usize].id;
+        let other = match self.find(familiar) {
+            Some(other) if self.plans[other].here as usize == here => other,
+            _ => {
+                let pick = from + (rng.next_bits() % u64::from(to - from)) as u32;
+                self.roster[pick as usize] as usize
+            }
+        };
+        if other == i || self.plans[other].here as usize != here {
+            return;
+        }
+        let (me, them) = (self.ids[i], self.ids[other]);
+        let likeness = self.traits[i].likeness(self.traits[other]);
+        let talking = self.plans[i].activity == Activity::Talk;
+        let warmth =
+            0.03 * likeness * (0.5 + self.traits[i].sociable) * if talking { 3.0 } else { 1.0 };
+        let mine = self.bonds[i].warm(them, warmth);
+        self.bonds[other].warm(me, warmth);
+        self.bodies[i].lonely -= 0.008 + 0.016 * mine;
+        self.bodies[other].lonely = (self.bodies[other].lonely - 0.008).max(0.0);
+
+        self.share_food(i, other, mine, scene.today, rng);
+        if self.is_child(other, scene.today) {
+            return;
+        }
+        // Each tells the other about one place they know.
+        for (teller, hearer) in [(i, other), (other, i)] {
+            let slot = (rng.next_bits() % PLACES as u64) as usize;
+            let place = self.memories[teller].places[slot];
+            if place.region == 0 || place.bounty < 0.6 {
+                continue;
+            }
+            let news = Place { told_by: self.ids[teller], ..place };
+            let fresher = self.memories[hearer]
+                .of(place.region as usize - 1)
+                .is_none_or(|known| known.seen + 90 < place.seen);
+            if fresher {
+                self.memories[hearer].learn(news, scene.today);
+            }
+        }
+        self.may_pair(i, other, mine, scene.today, rng);
+    }
+
+    /// Those with food to spare may feed those without.
+    fn share_food(&mut self, i: usize, other: usize, bond: f32, today: u32, rng: &mut Rng) {
+        let need = 1.0 - self.bodies[other].stock;
+        let dependents = f32::from(self.dependents[i]);
+        let spare = self.bodies[i].stock - 1.0 - dependents;
+        if need <= 0.0 || spare <= 0.5 {
+            return;
+        }
+        let willing = 0.15 + 0.6 * self.traits[i].generous + 0.6 * bond;
+        if rng.unit() > willing {
+            return;
+        }
+        let gift = (spare * 0.5).min(2.5);
+        self.bodies[i].stock -= gift;
+        self.bodies[other].stock += gift;
+        if self.bodies[other].hunger > 0.4 {
+            let giver = self.ids[i];
+            self.bonds[other].warm(giver, 0.3);
+            self.remember_moment(other, today, Moment::WasFed, giver);
+        }
+    }
+
+    /// Whether this person is grown, single and hoping to change that.
+    fn is_seeking(&self, i: usize, today: u32) -> bool {
+        self.families[i].partner == NOBODY
+            && (17 * YEAR..48 * YEAR).contains(&self.age_in_days(i, today))
+    }
+
+    /// Whether these two could become a couple that raises children.
+    fn could_pair(&self, i: usize, other: usize, today: u32) -> bool {
+        let ages = [self.age_in_days(i, today), self.age_in_days(other, today)];
+        let kin = |a: usize, b: usize| {
+            self.bonds[a].with(self.ids[b]).is_some_and(|bond| bond.tie != Tie::Friend)
+        };
+        self.families[i].bearer != self.families[other].bearer
+            && self.is_seeking(i, today)
+            && self.is_seeking(other, today)
+            && ages[0].abs_diff(ages[1]) < 15 * YEAR
+            && !kin(i, other)
+            && !kin(other, i)
+    }
+
+    fn has_prospect(&self, i: usize, today: u32) -> bool {
+        self.neighbours_of(i).any(|other| self.could_pair(i, other, today))
+    }
+
+    fn may_pair(&mut self, i: usize, other: usize, bond: f32, today: u32, rng: &mut Rng) {
+        if bond < 0.25 || rng.unit() > 0.2 * bond || !self.could_pair(i, other, today) {
+            return;
+        }
+        for (one, two) in [(i, other), (other, i)] {
+            let partner = self.ids[two];
+            self.families[one].partner = partner;
+            self.bonds[one].add(Bond { id: partner, warmth: 0.8, tie: Tie::Partner });
+            self.remember_moment(one, today, Moment::Paired, partner);
+        }
+    }
+
+    /// Lets the day take its toll: food, water, weather and mood.
+    fn feel(&mut self, i: usize, scene: &Scene<'_>) {
+        let today = scene.today;
+        let here = self.plans[i].here as usize;
+        let years = self.age_in_days(i, today) as f32 / YEAR as f32;
+        let appetite = 0.25 + 0.75 * smoothstep(0.0, 15.0, years);
+        let traits = self.traits[i];
+        let company = self.crowd[here];
+        let child = self.is_child(i, today);
+
+        // Couples in one place keep one pack.
+        if self.families[i].bearer
+            && let Some(partner) = self.find(self.families[i].partner)
+            && self.plans[partner].here as usize == here
+        {
+            let half = 0.5 * (self.bodies[i].stock + self.bodies[partner].stock);
+            self.bodies[i].stock = half;
+            self.bodies[partner].stock = half;
+        }
+        // Children eat from their carer's pack once their own is empty.
+        if child
+            && self.bodies[i].stock < appetite
+            && let Some(carer) = self.find(self.families[i].carer)
+        {
+            let given = (appetite - self.bodies[i].stock).min(self.bodies[carer].stock).max(0.0);
+            self.bodies[carer].stock -= given;
+            self.bodies[i].stock += given;
+        }
+
+        let water = scene.water(here);
+        let temperature = scene.environment.temperature(here);
+        // When there is too little, a carer leaves the children their part.
+        let part = 1.0 / (1.0 + 0.6 * f32::from(self.dependents[i]));
+        let body = &mut self.bodies[i];
+        let eaten = appetite.min(body.stock * part.max(if body.hunger > 0.7 { 0.5 } else { 0.0 }));
+        body.stock -= eaten;
+        // Food beyond a few days' worth slowly spoils.
+        body.stock -= 0.02 * (body.stock - 4.0).max(0.0);
+        let fed = eaten / appetite;
+        body.hunger += 0.045 * (1.0 - fed) - 0.10 * (fed - 0.6).max(0.0);
+        body.thirst += 0.26 * (1.0 - water) - 0.5 * water;
+        let chill = ((3.0 - temperature) / 30.0).clamp(0.0, 1.5);
+        // Clothes, huddling and a shared fire take the edge off.
+        let shelter = 0.055 + 0.02 * f32::from(company.min(6)) / 6.0;
+        body.cold += 0.20 * chill - shelter;
+        body.fatigue -= 0.045;
+        body.lonely += 0.022 * (0.4 + traits.sociable) - 0.0015 * f32::from(company.min(4));
+        body.restless += 0.005 * (0.3 + 1.2 * traits.curious);
+        if child {
+            body.lonely -= 0.02;
+        }
+        for need in [
+            &mut body.hunger,
+            &mut body.thirst,
+            &mut body.cold,
+            &mut body.fatigue,
+            &mut body.lonely,
+            &mut body.restless,
+        ] {
+            *need = need.clamp(0.0, 1.0);
+        }
+        let harm = 0.05 * smoothstep(0.75, 1.0, body.hunger)
+            + 0.30 * smoothstep(0.75, 1.0, body.thirst)
+            + 0.10 * smoothstep(0.75, 1.0, body.cold);
+        body.health = (body.health - harm + 0.008 * (1.0 - body.hunger)).min(1.0);
+
+        let body = *body;
+        for (level, moment) in [
+            (body.hunger, Moment::Starving),
+            (body.thirst, Moment::Parched),
+            (body.cold, Moment::Freezing),
+        ] {
+            if level > 0.8 {
+                self.remember_moment(i, today, moment, NOBODY);
+            }
+        }
+    }
+
+    fn may_die(&self, i: usize, today: u32, rng: &mut Rng) -> Option<Cause> {
+        let body = &self.bodies[i];
+        if body.health <= 0.0 {
+            let mut worst = (0.5, Cause::Injury);
+            for (level, cause) in [
+                (body.hunger, Cause::Hunger),
+                (body.thirst, Cause::Thirst),
+                (body.cold, Cause::Cold),
+            ] {
+                if level > worst.0 {
+                    worst = (level, cause);
+                }
+            }
+            return Some(worst.1);
+        }
+        let years = (self.age_in_days(i, today) / YEAR) as usize;
+        let frail = 1.0 + 2.0 * (1.0 - body.health);
+        let chance = self.mortality[years.min(OLDEST)] * frail / YEAR as f32;
+        (rng.unit() < chance || years > OLDEST).then_some(if years >= 60 {
+            Cause::Age
+        } else {
+            Cause::Illness
+        })
+    }
+
+    /// Whether this person has a child today, and with whom.
+    fn may_bear(&self, i: usize, today: u32, rng: &mut Rng) -> Option<usize> {
+        let family = self.families[i];
+        let age = self.age_in_days(i, today);
+        if !family.bearer || family.partner == NOBODY || !(17 * YEAR..43 * YEAR).contains(&age) {
+            return None;
+        }
+        let body = &self.bodies[i];
+        let rested = today.saturating_sub(family.last_birth) > YEAR * 3 / 2;
+        if !rested || body.hunger > 0.25 || body.health < 0.7 {
+            return None;
+        }
+        // Thin times bring fewer children.
+        let plenty = smoothstep(
+            0.1,
+            0.7,
+            body.stock / store_goal(&self.traits[i], 0.6 * f32::from(self.dependents[i])),
+        );
+        let fading = 1.0 - 0.7 * smoothstep(34.0, 43.0, age as f32 / YEAR as f32);
+        if rng.unit() > plenty * fading / 210.0 {
+            return None;
+        }
+        let partner = self.find(family.partner)?;
+        (self.plans[partner].here == self.plans[i].here).then_some(partner)
+    }
+
+    fn bear(&mut self, mother: usize, father: usize, today: u32) {
+        let (mother_id, father_id) = (self.ids[mother], self.ids[father]);
+        let id = self.next_id(band_of(mother_id));
+        let mut rng = self.chance.rng(u64::from(id) << 32);
+        let (a, b) = (self.traits[mother].to_array(), self.traits[father].to_array());
+        let traits = Traits::from_array(std::array::from_fn(|k| {
+            // Somewhere between the parents, give or take.
+            let share = rng.unit();
+            let drift = (rng.unit() + rng.unit() - 1.0) * 0.32;
+            (a[k] + (b[k] - a[k]) * share + drift).clamp(0.0, 1.0)
+        }));
+        let mut bonds = Bonds::default();
+        bonds.add(Bond { id: mother_id, warmth: 0.9, tie: Tie::Parent });
+        bonds.add(Bond { id: father_id, warmth: 0.8, tie: Tie::Parent });
+        let siblings: Vec<Id> = self.bonds[mother]
+            .iter()
+            .filter(|bond| bond.tie == Tie::Child)
+            .map(|bond| bond.id)
+            .collect();
+        for &sibling in siblings.iter().take(3) {
+            bonds.add(Bond { id: sibling, warmth: 0.5, tie: Tie::Sibling });
+            if let Some(k) = self.find(sibling) {
+                self.bonds[k].add(Bond { id, warmth: 0.5, tie: Tie::Sibling });
+            }
+        }
+        for parent in [mother, father] {
+            self.bonds[parent].add(Bond { id, warmth: 0.9, tie: Tie::Child });
+            self.remember_moment(parent, today, Moment::HadChild, id);
+        }
+        self.families[mother].last_birth = today;
+        self.this_year.births += 1;
+        let place = self.bodies[mother];
+        let plan = Plan { activity: Activity::Follow, ..self.plans[mother] };
+        let family = Family {
+            born: today,
+            bearer: rng.unit() < 0.5,
+            partner: NOBODY,
+            carer: mother_id,
+            last_birth: 0,
+        };
+        let body = Body { x: place.x, y: place.y, health: 1.0, ..Body::default() };
+        self.admit(id, body, traits, family, plan, bonds);
+        let newest = self.len() - 1;
+        self.remember_moment(newest, today, Moment::Born, mother_id);
+    }
+
+    fn next_id(&mut self, band: u32) -> Id {
+        self.born_so_far += 1;
+        (self.born_so_far << 3) | band
+    }
+
+    fn admit(
+        &mut self,
+        id: Id,
+        body: Body,
+        traits: Traits,
+        family: Family,
+        plan: Plan,
+        bonds: Bonds,
+    ) {
+        self.ids.push(id);
+        self.bodies.push(body);
+        self.traits.push(traits);
+        self.families.push(family);
+        self.plans.push(plan);
+        self.decisions.push(Decision::default());
+        self.memories.push(Memory::default());
+        self.bonds.push(bonds);
+        self.stories.push(Story::default());
+        self.dependents.push(0);
+    }
+
+    /// Lets go of what a dying person carried and held.
+    fn release(&mut self, i: usize) {
+        let heir = self.neighbours_of(i).next();
+        if let Some(heir) = heir {
+            self.bodies[heir].stock += self.bodies[i].stock;
+        }
+    }
+
+    fn bury(&mut self, leaving: &[(usize, Cause)]) {
+        fn drop_at<T>(items: &mut Vec<T>, leaving: &[(usize, Cause)]) {
+            let mut next = leaving.iter().map(|&(i, _)| i).peekable();
+            let mut i = 0;
+            items.retain(|_| {
+                let gone = next.next_if_eq(&i).is_some();
+                i += 1;
+                !gone
+            });
+        }
+        drop_at(&mut self.ids, leaving);
+        drop_at(&mut self.bodies, leaving);
+        drop_at(&mut self.traits, leaving);
+        drop_at(&mut self.families, leaving);
+        drop_at(&mut self.plans, leaving);
+        drop_at(&mut self.decisions, leaving);
+        drop_at(&mut self.memories, leaving);
+        drop_at(&mut self.bonds, leaving);
+        drop_at(&mut self.stories, leaving);
+        drop_at(&mut self.dependents, leaving);
+    }
+
+    /// Walks over all saved state.
+    pub(crate) fn visit(&mut self, f: &mut impl Fields) {
+        let mut sizes = [self.len() as u32, self.history.len() as u32];
+        sizes.iter_mut().for_each(|size| f.number(size));
+        f.number(&mut self.born_so_far);
+        self.this_year.visit(f);
+        self.history.iter_mut().for_each(|census| census.visit(f));
+        for i in 0..self.len() {
+            self.visit_person(i, f);
+        }
+    }
+
+    pub(crate) fn read(&mut self, reader: &mut Reader<'_>) -> Result<(), SnapshotError> {
+        let regions = self.crowd.len() as u32;
+        let (people, years) = (reader.u32()?, reader.u32()?);
+        self.bury_everyone();
+        reader.number(&mut self.born_so_far);
+        self.this_year.visit(reader);
+        for _ in 0..years {
+            let mut census = Census::default();
+            census.visit(reader);
+            reader.check()?;
+            self.history.push(census);
+        }
+        for i in 0..people as usize {
+            let (family, plan) = (Family::default(), Plan::default());
+            self.admit(NOBODY, Body::default(), Traits::default(), family, plan, Bonds::default());
+            self.visit_person(i, reader);
+            reader.check()?;
+            // Everything used as an index has to be one.
+            let plan = &self.plans[i];
+            let in_order = self.ids[i] != NOBODY && (i == 0 || self.ids[i - 1] < self.ids[i]);
+            let on_map = plan.here.max(plan.goal).max(plan.next) < regions
+                && self.memories[i].places.iter().all(|place| place.region <= regions);
+            if !in_order || !on_map {
+                return Err(SnapshotError::Damaged);
+            }
+        }
+        Ok(())
+    }
+
+    fn visit_person(&mut self, i: usize, f: &mut impl Fields) {
+        f.number(&mut self.ids[i]);
+        self.bodies[i].visit(f);
+        self.traits[i].visit(f);
+        self.families[i].visit(f);
+        self.plans[i].visit(f);
+        self.decisions[i].visit(f);
+        self.memories[i].visit(f);
+        self.bonds[i].visit(f);
+        self.stories[i].visit(f);
+    }
+
+    fn bury_everyone(&mut self) {
+        let everyone: Vec<_> = (0..self.len()).map(|i| (i, Cause::Age)).collect();
+        self.bury(&everyone);
+        self.history.clear();
+    }
+}
+
+impl Body {
+    /// Moves towards a point. Returns true on arrival.
+    fn approach(&mut self, (x, y): (f32, f32), pace: f32) -> bool {
+        let (dx, dy) = (x - self.x, y - self.y);
+        let left = genesis_core::math::length(dx, dy);
+        if left <= pace {
+            (self.x, self.y) = (x, y);
+            return true;
+        }
+        self.x += dx / left * pace;
+        self.y += dy / left * pace;
+        false
+    }
+}
