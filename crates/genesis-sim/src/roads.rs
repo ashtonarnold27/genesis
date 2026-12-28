@@ -1,0 +1,124 @@
+//! Paths that form where people walk.
+//!
+//! Every crossing wears the way a little smoother, a smoother way is quicker,
+//! and a quicker way is chosen more often. Left alone, it grows over again.
+
+use genesis_core::math::length;
+
+use crate::codec::{Fields, Reader, SnapshotError};
+use crate::land::{Land, WAYS_ONWARD};
+
+/// Crossings that make a path half as good as a road can be.
+const HALF_WORN: f32 = 26.0;
+/// Share of the wear that grows over in a day.
+const REGROWTH: f32 = 0.0011;
+/// Below this, nothing is left to see.
+const FAINTEST: f32 = 0.4;
+/// How much of the walking time the best road saves.
+const SAVING: f32 = 0.45;
+
+#[derive(Clone)]
+pub struct Roads {
+    /// Wear of the ways from each region to its onward neighbours.
+    wear: Vec<[f32; WAYS_ONWARD]>,
+}
+
+/// One stretch of road between neighbouring regions.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stretch {
+    pub from: usize,
+    pub to: usize,
+    /// From 0 (untouched) towards 1 (a road).
+    pub quality: f32,
+}
+
+impl Roads {
+    pub fn new(land: &Land) -> Self {
+        Self { wear: vec![[0.0; WAYS_ONWARD]; land.regions.len()] }
+    }
+
+    /// Notes that somebody walked from one region to the next.
+    pub fn tread(&mut self, land: &Land, from: usize, to: usize) {
+        if let Some((region, way)) = land.way_between(from, to) {
+            self.wear[region][way] += 1.0;
+        }
+    }
+
+    pub fn quality(&self, land: &Land, from: usize, to: usize) -> f32 {
+        let wear = land.way_between(from, to).map_or(0.0, |(region, way)| self.wear[region][way]);
+        wear / (wear + HALF_WORN)
+    }
+
+    /// Regions that can be walked to from here, with the days it takes now.
+    pub fn ways<'a>(
+        &'a self,
+        land: &'a Land,
+        region: usize,
+    ) -> impl Iterator<Item = (usize, f32)> + 'a {
+        land.ways(region)
+            .map(move |(next, days)| (next, self.shorten(days, self.quality(land, region, next))))
+    }
+
+    pub fn shorten(&self, days: f32, quality: f32) -> f32 {
+        (days * (1.0 - SAVING * quality)).max(crate::land::QUICKEST)
+    }
+
+    pub(crate) fn step(&mut self) {
+        for wear in self.wear.as_flattened_mut() {
+            if *wear > 0.0 {
+                *wear *= 1.0 - REGROWTH;
+                if *wear < FAINTEST {
+                    *wear = 0.0;
+                }
+            }
+        }
+    }
+
+    /// Every way that shows on the ground.
+    pub fn stretches<'a>(&'a self, land: &'a Land) -> impl Iterator<Item = Stretch> + 'a {
+        self.wear.iter().enumerate().flat_map(move |(from, ways)| {
+            ways.iter().enumerate().filter(|(_, wear)| **wear > 0.0).filter_map(
+                move |(way, &wear)| {
+                    let to = land.neighbour(from, way)?;
+                    Some(Stretch { from, to, quality: wear / (wear + HALF_WORN) })
+                },
+            )
+        })
+    }
+
+    /// Length of all paths at least this good, in cells.
+    pub fn extent(&self, land: &Land, least: f32) -> f32 {
+        self.stretches(land)
+            .filter(|stretch| stretch.quality >= least)
+            .map(|stretch| {
+                let (a, b) = (land.regions[stretch.from].camp, land.regions[stretch.to].camp);
+                length(b[0] - a[0], b[1] - a[1])
+            })
+            .sum()
+    }
+
+    pub(crate) fn visit(&mut self, f: &mut impl Fields) {
+        let worn = |ways: &[f32; WAYS_ONWARD]| ways.iter().any(|&wear| wear > 0.0);
+        let mut count = self.wear.iter().filter(|ways| worn(ways)).count() as u32;
+        f.number(&mut count);
+        for (i, ways) in self.wear.iter_mut().enumerate().filter(|(_, ways)| worn(ways)) {
+            f.number(&mut (i as u32));
+            ways.iter_mut().for_each(|wear| f.float(wear));
+        }
+    }
+
+    pub(crate) fn read(&mut self, reader: &mut Reader<'_>) -> Result<(), SnapshotError> {
+        self.wear.fill([0.0; WAYS_ONWARD]);
+        for _ in 0..reader.u32()? {
+            let region = reader.u32()? as usize;
+            let ways = self.wear.get_mut(region).ok_or(SnapshotError::Damaged)?;
+            for wear in ways {
+                *wear = reader.f32()?;
+                if !(0.0..1e7).contains(wear) {
+                    return Err(SnapshotError::Damaged);
+                }
+            }
+        }
+        Ok(())
+    }
+}
