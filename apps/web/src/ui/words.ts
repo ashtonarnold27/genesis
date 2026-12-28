@@ -4,11 +4,13 @@ import {
   type Citizen,
   DAYS_PER_YEAR,
   dateFromTick,
+  GOODS,
   type Option,
   REASONS,
   type Site,
   type Spot,
   seasonName,
+  type Ware,
 } from '@genesis/protocol';
 
 /** Turns the engine's numbers about a person into plain sentences. */
@@ -36,12 +38,25 @@ export function optionName(option: Option, citizen: Citizen, at: Spot): string {
       return 'Work the fields';
     case 'build':
       return 'Build a home';
+    case 'cut timber':
+      return 'Cut timber';
+    case 'dig ore':
+      return 'Dig for ore';
+    case 'make tools':
+      return 'Make tools';
+    case 'make cloth':
+      return 'Make cloth';
+    case 'trade': {
+      if (isHome(citizen, option.goal)) return `Carry goods${far} home`;
+      const market = placeAt(citizen, option.goal)?.name ?? 'another settlement';
+      return arrived ? `Trade in ${market}` : `Take goods${far} to ${market}`;
+    }
     case 'explore':
       return arrived ? 'Explore this land' : `Explore new land${far} away`;
     case 'travel': {
       const place = placeAt(citizen, option.goal);
       const { home } = citizen;
-      if (home && home.spot[0] === option.goal[0] && home.spot[1] === option.goal[1]) {
+      if (home && isHome(citizen, option.goal)) {
         return `Go${far} home${home.name ? ` to ${home.name}` : ''}`;
       }
       if (place?.toldBy) return `Walk${far} to a place ${place.toldBy.name} told them about`;
@@ -52,6 +67,9 @@ export function optionName(option: Option, citizen: Citizen, at: Spot): string {
       return 'Rest';
   }
 }
+
+const isHome = ({ home }: Citizen, goal: Spot) =>
+  home?.spot[0] === goal[0] && home?.spot[1] === goal[1];
 
 /** What they are doing right now, for the top of the panel. */
 export function doing(citizen: Citizen): string {
@@ -74,6 +92,20 @@ export function doing(citizen: Citizen): string {
       return 'Working the fields';
     case 'build':
       return 'Building a home';
+    case 'cut timber':
+      return 'Cutting timber';
+    case 'dig ore':
+      return 'Digging for ore';
+    case 'make tools':
+      return 'Making tools';
+    case 'make cloth':
+      return 'Making cloth';
+    case 'trade': {
+      const market = placeAt(citizen, citizen.goal)?.name;
+      const load = citizen.cargo ? cargoText(citizen.cargo) : 'nothing';
+      if (isHome(citizen, citizen.goal)) return `Coming home with ${load}`;
+      return `Taking ${load} to ${market ?? 'another settlement'}`;
+    }
     case 'follow':
       return citizen.carer ? `Staying close to ${citizen.carer.name}` : 'On their own';
     default: {
@@ -84,7 +116,7 @@ export function doing(citizen: Citizen): string {
 }
 
 export const isJourney = (activity: number) =>
-  ACTIVITIES[activity] === 'travel' || ACTIVITIES[activity] === 'explore';
+  ['travel', 'explore', 'trade'].includes(ACTIVITIES[activity] ?? '');
 
 export const scoreOf = (option: Option) => option.weights.reduce((sum, weight) => sum + weight, 0);
 
@@ -148,6 +180,8 @@ export function momentText(moment: number, other: string | null): string {
       `Learned to farm from ${them}`,
       'Made a home',
       'Founded a settlement',
+      'Came home from a first trade',
+      'Became known for a craft',
     ][moment] ?? ''
   );
 }
@@ -167,6 +201,53 @@ export function agoText(days: number): string {
   return `${Math.round(days / DAYS_PER_YEAR)} years ago`;
 }
 
+/** Someone who has some practice, and someone known for it. */
+const CRAFTERS = [
+  ['Handy with an axe', 'A master woodcutter'],
+  ['Has dug for ore', 'A master miner'],
+  ['Has worked at a forge', 'A master smith'],
+  ['Weaves a little', 'A master weaver'],
+] as const;
+
+/** Such as "40 days of food" or "6 tools". */
+export function cargoText({ good, units }: { good: number; units: number }): string {
+  const name = (GOODS[good] ?? 'Food').toLowerCase();
+  if (units < 0.95) return `a little ${name}`;
+  const count = Math.round(units);
+  if (name === 'food') return count === 1 ? "a day's food" : `${count} days of food`;
+  if (name === 'tools') return count === 1 ? 'one tool' : `${count} tools`;
+  return `${count} ${count === 1 ? 'load' : 'loads'} of ${name}`;
+}
+
+/** How a price compares with the usual one, as people would say it. */
+export function priceText({ worth, usual }: Pick<Ware, 'worth' | 'usual'>): string {
+  const ratio = worth / usual;
+  if (ratio < 0.4) return 'very cheap';
+  if (ratio < 0.75) return 'cheap';
+  if (ratio < 1.4) return 'fair';
+  return ratio < 3 ? 'dear' : 'very dear';
+}
+
+/** Where a price stands from 0 (cheapest) to 1 (dearest). Fair is in the middle. */
+export const priceLevel = ({ worth, usual }: Pick<Ware, 'worth' | 'usual'>) =>
+  Math.min(1, Math.max(0, 0.5 + Math.log2(worth / usual) / 6));
+
+/** What a settlement lives by selling, and what it buys, or null for neither. */
+export function commerceText(market: Ware[]): string | null {
+  const names = (bought: boolean) =>
+    market
+      .map(({ balance, usual }, i) => ({ name: GOODS[i] ?? '', worth: balance * usual }))
+      .filter(({ worth }) => (bought ? worth > 8 : worth < -8))
+      .sort((a, b) => Math.abs(b.worth) - Math.abs(a.worth))
+      .slice(0, 2)
+      .map(({ name }) => name.toLowerCase())
+      .join(' and ');
+  const [sold, bought] = [names(false), names(true)];
+  if (sold && bought) return `Sells ${sold}, and buys ${bought}.`;
+  if (sold) return `Sells ${sold}.`;
+  return bought ? `Buys ${bought}.` : null;
+}
+
 /** Where they live and what they know, or null if neither can be said yet. */
 export function livelihood(citizen: Citizen): string | null {
   const { home, farming, taughtBy } = citizen;
@@ -176,6 +257,12 @@ export function livelihood(citizen: Citizen): string | null {
     const skill = farming > 0.75 ? 'A skilled farmer' : 'Knows how to farm';
     parts.push(taughtBy ? `${skill}, taught by ${taughtBy.name}.` : `${skill}, self-taught.`);
   }
+  const [skill, craft] = citizen.crafts.reduce(
+    (best, value, i): [number, number] => (value > best[0] ? [value, i] : best),
+    [0.25, -1] as [number, number],
+  );
+  const makers = CRAFTERS[craft];
+  if (makers) parts.push(`${makers[skill >= 0.6 ? 1 : 0]}.`);
   return parts.length ? parts.join(' ') : null;
 }
 

@@ -2,10 +2,11 @@
 //! `Site` in `packages/protocol/src/index.ts`.
 
 use genesis_sim::Simulation;
+use genesis_sim::market::Good;
 use genesis_sim::people::band_name;
 use genesis_sim::people::record::{NOBODY, band_of};
 
-use crate::citizen::Teller;
+use crate::citizen::{Teller, list};
 
 pub fn describe(simulation: &Simulation, seed: u64, region: usize) -> Option<String> {
     let site = simulation.works().sites.get(region).filter(|site| site.is_used())?;
@@ -17,6 +18,20 @@ pub fn describe(simulation: &Simulation, seed: u64, region: usize) -> Option<Str
         .count();
     // The most seasoned adult is a good person to introduce.
     let elder = here().max_by_key(|&i| people.age_in_days(i, simulation.today()));
+    let market = Good::ALL.into_iter().filter(|_| site.is_settlement()).map(|good| {
+        format!(
+            r#"{{"stock":{:.1},"worth":{:.2},"usual":{:.2},"balance":{:.1}}}"#,
+            site.stock(good),
+            site.market.worth(good),
+            good.usual_worth(),
+            site.commerce.balance[good as usize],
+        )
+    });
+    let partners = site.commerce.partners.iter().filter(|partner| partner.0 > 0);
+    let partners = partners.map(|&(partner, worth)| {
+        let (spot, name) = (tell.spot(partner - 1), tell.settlement(partner as usize - 1));
+        format!(r#"{{"spot":{spot},"name":{name},"worth":{worth:.0}}}"#)
+    });
     let (founded, band) = if site.is_settlement() {
         let band = band_name(seed, band_of(site.founder));
         (tell.day(site.founded).to_string(), format!(r#""{band}""#))
@@ -27,7 +42,7 @@ pub fn describe(simulation: &Simulation, seed: u64, region: usize) -> Option<Str
         concat!(
             r#"{{"region":{},"name":{},"founded":{},"founder":{},"band":{},"people":{},"#,
             r#""farmers":{},"elder":{},"homes":{:.2},"fields":{:.1},"sown":{:.1},"#,
-            r#""growth":{:.3},"wear":{:.3},"store":{:.1}}}"#
+            r#""growth":{:.3},"wear":{:.3},"store":{:.1},"market":{},"partners":{}}}"#
         ),
         region,
         tell.settlement(region),
@@ -43,5 +58,7 @@ pub fn describe(simulation: &Simulation, seed: u64, region: usize) -> Option<Str
         site.growth,
         site.wear,
         site.store,
+        list(market),
+        list(partners),
     ))
 }

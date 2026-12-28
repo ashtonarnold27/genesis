@@ -2,13 +2,18 @@ import { ACTIVITIES, type Citizen, type Option, REASONS } from '@genesis/protoco
 import { describe, expect, it } from 'vitest';
 import {
   agoText,
+  cargoText,
   character,
+  commerceText,
   considerations,
   cropText,
   dayText,
+  doing,
   livelihood,
   momentText,
   optionName,
+  priceLevel,
+  priceText,
   storeText,
 } from './words';
 
@@ -22,9 +27,20 @@ const option = (
 });
 
 const citizen = {
+  crafts: [0, 0, 0, 0],
+  cargo: null,
+  home: null,
   places: [
-    { spot: [20, 0], seen: 0, bounty: 2, water: 1, people: 0, toldBy: { id: 8, name: 'Neva' } },
-    { spot: [0, 10], seen: 0, bounty: 2, water: 1, people: 0, toldBy: null },
+    {
+      spot: [20, 0],
+      seen: 0,
+      bounty: 2,
+      water: 1,
+      people: 0,
+      toldBy: { id: 8, name: 'Neva' },
+      name: null,
+    },
+    { spot: [0, 10], seen: 0, bounty: 2, water: 1, people: 0, toldBy: null, name: 'Orrin' },
   ],
 } as unknown as Citizen;
 
@@ -50,6 +66,36 @@ describe('words about people', () => {
       'Lives in Kemwick. A skilled farmer, taught by Neva.',
     );
     expect(life(null, 0.4, null)).toBe('Knows how to farm, self-taught.');
+  });
+
+  it('follows goods out and home again', () => {
+    const home: Citizen['home'] = { spot: [0, 0], name: 'Kemwick' };
+    const trade = ACTIVITIES.indexOf('trade');
+    const trader = { ...citizen, home, activity: trade, cargo: { good: 3, units: 6.2 } };
+    expect(doing({ ...trader, goal: [0, 10] })).toBe('Taking 6 tools to Orrin');
+    expect(doing({ ...trader, goal: [0, 0] })).toBe('Coming home with 6 tools');
+    expect(optionName(option('trade', [0, 10]), trader, [0, 0])).toBe('Take goods 20 km to Orrin');
+    expect(cargoText({ good: 0, units: 44.7 })).toBe('45 days of food');
+    expect(cargoText({ good: 4, units: 1 })).toBe('1 load of cloth');
+  });
+
+  it('names the craft that someone is best at', () => {
+    expect(livelihood({ ...citizen, farming: 0, crafts: [0.3, 0, 0.7, 0] })).toBe(
+      'A master smith.',
+    );
+  });
+
+  it('compares prices with the usual ones', () => {
+    expect(priceText({ worth: 9, usual: 9 })).toBe('fair');
+    expect(priceText({ worth: 72, usual: 9 })).toBe('very dear');
+    expect(priceLevel({ worth: 9, usual: 9 })).toBe(0.5);
+    expect(priceLevel({ worth: 72, usual: 9 })).toBe(1);
+  });
+
+  it('says what a settlement sells and buys', () => {
+    const market = [-90, 0, 4, 20, 0].map((balance) => ({ stock: 1, worth: 1, usual: 1, balance }));
+    expect(commerceText(market)).toBe('Sells food, and buys tools.');
+    expect(commerceText(market.slice(1, 3))).toBeNull();
   });
 
   it('describes fields and stores', () => {

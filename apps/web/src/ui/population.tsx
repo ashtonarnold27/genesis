@@ -57,6 +57,18 @@ export function PopulationPanel({ session }: { session: Session }) {
               <dd>{latest.farmers.toLocaleString()}</dd>
             </div>
           )}
+          {latest && latest.crafters > 0 && (
+            <div>
+              <dt>Known for a craft</dt>
+              <dd>{latest.crafters.toLocaleString()}</dd>
+            </div>
+          )}
+          {latest && latest.traded > 0 && (
+            <div>
+              <dt>Traded last year</dt>
+              <dd>{latest.traded.toLocaleString()} days of food</dd>
+            </div>
+          )}
           {lost > 0 && (
             <div>
               <dt>Most died of</dt>

@@ -12,7 +12,8 @@ export type LayerId =
   | 'plates'
   | 'food'
   | 'fields'
-  | 'people';
+  | 'people'
+  | 'trade';
 
 export type Rgb = readonly [number, number, number];
 
@@ -106,6 +107,18 @@ export const LAYERS: readonly Layer[] = [
     name: 'Population',
     unit: 'per 100 km²',
     ramp: ramp([0, '#1c242e'], [1, '#4a3b33'], [4, '#9a6234'], [9, '#e39b45'], [18, '#ffe6b0']),
+  },
+  {
+    id: 'trade',
+    name: 'Trade',
+    unit: 'days of food',
+    ramp: ramp(
+      [0, '#1a2228'],
+      [200, '#23474a'],
+      [1000, '#2f7f78'],
+      [2500, '#69bfa9'],
+      [5000, '#d8f6e6'],
+    ),
   },
 ];
 

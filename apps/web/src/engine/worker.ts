@@ -92,6 +92,7 @@ function roadsOf(from: Engine, sites: Float32Array): RoadMap | null {
   return {
     points: own(from.roadPoints()) as Float32Array<ArrayBuffer>,
     lengths: own(from.roadLengths()) as Uint32Array<ArrayBuffer>,
+    freight: own(from.roadFreight()) as Float32Array<ArrayBuffer>,
     names,
   };
 }
@@ -108,7 +109,8 @@ function sendFrame(): void {
 
 function buffersOf(frame: Frame): ArrayBuffer[] {
   const { weather, life, people, sites, roads, history } = frame;
-  return [weather, life, people, sites, roads?.points, roads?.lengths, history].flatMap((array) =>
+  const network = roads ? [roads.points, roads.lengths, roads.freight] : [];
+  return [weather, life, people, sites, ...network, history].flatMap((array) =>
     array ? [array.buffer] : [],
   );
 }

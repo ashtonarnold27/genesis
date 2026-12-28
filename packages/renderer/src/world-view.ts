@@ -23,6 +23,7 @@ import { QualityGovernor } from './quality';
 import { buildRibbons, RIVER_FRAGMENT, RIVER_STRIDE, RIVER_VERTEX, type Ribbon } from './rivers';
 import { softenBorders } from './terrain/ground';
 import { TERRAIN_FRAGMENT, TERRAIN_VERTEX } from './terrain/shader';
+import { TRADE_FRAGMENT, TRADE_VERTEX, tradeRoutes } from './trade';
 import {
   FIELD_FRAGMENT,
   FIELD_VERTEX,
@@ -35,6 +36,7 @@ import {
 } from './village';
 
 const AMBER = 0xf0b35a;
+const TRADE_LAYER = LAYERS.findIndex((layer) => layer.id === 'trade');
 const LAYER_FADE_SECONDS = 0.35;
 /** How quickly drawn weather catches up with the simulation, per second. */
 const WEATHER_RATE = 7;
@@ -89,6 +91,8 @@ interface Scene {
   fields: Instances;
   homes: Instances;
   roads: Mesh<Geometry, Shader> | null;
+  /** Goods on the move, drawn over the roads. */
+  trade: Mesh<Geometry, Shader> | null;
   labels: Labels;
   root: Container;
   highlight: Mesh<Geometry, Shader> | null;
@@ -136,6 +140,7 @@ export class WorldView {
     uLayerTo: { value: 0, type: 'f32' },
     uLayerMix: { value: 1, type: 'f32' },
     uNatural: { value: 1, type: 'f32' },
+    uTrade: { value: 0, type: 'f32' },
     uProgress: { value: 1, type: 'f32' },
   });
 
@@ -304,6 +309,7 @@ export class WorldView {
       fields,
       homes,
       roads: null,
+      trade: null,
       labels: new Labels(this.host),
       weather,
       weatherNow: Float32Array.from(frame.weather),
@@ -350,16 +356,21 @@ export class WorldView {
     );
     if (!roads) return;
     scene.labels.update(sites, roads.names);
-    if (scene.roads) {
-      scene.roads.geometry.destroy(true);
-      scene.roads.shader?.destroy();
-      scene.roads.destroy();
-      scene.roads = null;
+    for (const old of [scene.roads, scene.trade]) {
+      old?.geometry.destroy(true);
+      old?.shader?.destroy();
+      old?.destroy();
     }
-    if (roads.lengths.length === 0) return;
-    scene.roads = this.#ribbonMesh(buildRibbons(roads.points, roads.lengths), 'road');
-    // Above fields and rivers, which it bridges, and under homes and people.
-    scene.root.addChildAt(scene.roads, scene.root.getChildIndex(scene.homes.mesh));
+    const draw = (points: Float32Array, lengths: Uint32Array, kind: 'road' | 'trade') => {
+      if (lengths.length === 0) return null;
+      const mesh = this.#ribbonMesh(buildRibbons(points, lengths), kind);
+      // Above fields and rivers, which it bridges, and under homes and people.
+      scene.root.addChildAt(mesh, scene.root.getChildIndex(scene.homes.mesh));
+      return mesh;
+    };
+    scene.roads = draw(roads.points, roads.lengths, 'road');
+    const routes = tradeRoutes(roads);
+    scene.trade = draw(routes.points, routes.lengths, 'trade');
   }
 
   #moveCrowd(scene: Scene, people: Float32Array): void {
@@ -495,7 +506,7 @@ export class WorldView {
     });
   }
 
-  #ribbonMesh(ribbon: Ribbon, kind: 'river' | 'route' | 'road'): Mesh<Geometry, Shader> {
+  #ribbonMesh(ribbon: Ribbon, kind: 'river' | 'route' | 'road' | 'trade'): Mesh<Geometry, Shader> {
     const scene = this.#scene;
     if (!scene) throw new Error('Ribbons need a world');
     const buffer = new GpuBuffer({
@@ -518,13 +529,17 @@ export class WorldView {
       },
       indexBuffer: ribbon.indices,
     });
+    const river = { vertex: RIVER_VERTEX, fragment: RIVER_FRAGMENT, name: 'rivers' };
+    const programs = {
+      river,
+      route: river,
+      road: { vertex: ROAD_VERTEX, fragment: ROAD_FRAGMENT, name: 'roads' },
+      trade: { vertex: TRADE_VERTEX, fragment: TRADE_FRAGMENT, name: 'trade' },
+    };
     return new Mesh({
       geometry,
       shader: Shader.from({
-        gl:
-          kind === 'road'
-            ? { vertex: ROAD_VERTEX, fragment: ROAD_FRAGMENT, name: 'roads' }
-            : { vertex: RIVER_VERTEX, fragment: RIVER_FRAGMENT, name: 'rivers' },
+        gl: programs[kind],
         resources: {
           uClimate: scene.climate,
           uWeather: scene.weather,
@@ -640,8 +655,11 @@ export class WorldView {
     uniforms.uLayerFrom = this.#layerFrom;
     uniforms.uLayerTo = this.#layerTo;
     uniforms.uLayerMix = this.#layerMix;
-    uniforms.uNatural =
-      (this.#layerFrom === 0 ? 1 - this.#layerMix : 0) + (this.#layerTo === 0 ? this.#layerMix : 0);
+    const showing = (layer: number) =>
+      (this.#layerFrom === layer ? 1 - this.#layerMix : 0) +
+      (this.#layerTo === layer ? this.#layerMix : 0);
+    uniforms.uNatural = showing(0);
+    uniforms.uTrade = showing(TRADE_LAYER);
     this.#uniforms.update();
 
     this.#marker.visible = this.#marked !== null;

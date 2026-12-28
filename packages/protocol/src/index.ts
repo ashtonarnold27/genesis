@@ -91,7 +91,7 @@ export interface Frame {
   regionsHigh: number;
   /** Bytes per region: snow, greenness, soil water, temperature departure. */
   weather: Uint8Array<ArrayBuffer>;
-  /** Bytes per region: wild food, people, fields. The rest is unused. */
+  /** Bytes per region: wild food, people, fields, trade. */
   life: Uint8Array<ArrayBuffer>;
   /** `id, x, y, activity` for everyone alive, ordered by id. */
   people: Float32Array<ArrayBuffer>;
@@ -158,6 +158,8 @@ export interface RoadMap {
   points: Float32Array<ArrayBuffer>;
   /** Points in each road, in order. */
   lengths: Uint32Array<ArrayBuffer>;
+  /** Worth of the goods carried along each road lately, in days of food. */
+  freight: Float32Array<ArrayBuffer>;
   /** Names of settlements by region. */
   names: ReadonlyMap<number, string>;
 }
@@ -186,7 +188,24 @@ export interface Site {
   wear: number;
   /** Food, in days for one adult. */
   store: number;
+  /** One entry for each of `GOODS`, or none if this is not a settlement. */
+  market: Ware[];
+  /** Those it trades with most, best first. */
+  partners: { spot: Spot; name: string | null; worth: number }[];
 }
+
+/** What a settlement holds of one good. Worth is in days of food. */
+export interface Ware {
+  stock: number;
+  worth: number;
+  /** Worth where there is just enough of it. */
+  usual: number;
+  /** Units that came in lately, less those that went out. */
+  balance: number;
+}
+
+/** Order matches `Good` in the engine. */
+export const GOODS = ['Food', 'Timber', 'Ore', 'Tools', 'Cloth'] as const;
 
 /** What `Frame.history` holds for each completed year, in order. */
 export const YEAR_FIELDS = [
@@ -201,6 +220,8 @@ export const YEAR_FIELDS = [
   'regions',
   'settlements',
   'farmers',
+  'traded',
+  'crafters',
 ] as const;
 export type YearField = (typeof YEAR_FIELDS)[number];
 
@@ -217,6 +238,11 @@ export const ACTIVITIES = [
   'follow',
   'farm',
   'build',
+  'cut timber',
+  'dig ore',
+  'make tools',
+  'make cloth',
+  'trade',
 ] as const;
 
 /** Order matches `Reason` in the engine. */
@@ -232,6 +258,7 @@ export const REASONS = [
   'Resolve',
   'Home',
   'Future',
+  'Worth',
 ] as const;
 
 /** Order matches `needs` in crates/genesis-wasm/src/citizen.rs. */
@@ -279,6 +306,10 @@ export interface Citizen {
   /** Skill at growing food, from 0 to 1. */
   farming: number;
   taughtBy: Who | null;
+  /** Skill at making each of `GOODS` besides food, from 0 to 1. */
+  crafts: number[];
+  /** Goods they are carrying, as an index into `GOODS`. */
+  cargo: { good: number; units: number } | null;
   /** Day of their latest decision. */
   decided: number;
   /** What they weighed up, the chosen option first. */
@@ -290,6 +321,8 @@ export interface Citizen {
     water: number;
     people: number;
     toldBy: Who | null;
+    /** Known for places with a market that they have heard of. */
+    name: string | null;
   }[];
   bonds: { who: Who; tie: number; warmth: number }[];
   /** Turning points in their life, oldest first. See `Moment` in the engine. */

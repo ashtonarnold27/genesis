@@ -73,6 +73,12 @@ test('people settle down, and a settlement can be visited', async ({ page }) => 
   const place = page.getByRole('complementary', { name: 'Selected place' });
   await expect(place.getByText('Homes', { exact: true })).toBeVisible();
   await expect(place.getByText(/^Founded by/)).toBeVisible();
+  const market = place.getByRole('region', { name: 'Market' });
+  await expect(
+    market.getByRole('img', { name: /^Tools is (very )?(cheap|fair|dear)$/ }),
+  ).toBeVisible();
+  await page.getByRole('radio', { name: 'Trade' }).click();
+  await expect(page.getByText('5,000 days of food')).toBeVisible();
   await place.getByRole('button', { name: /^Meet .+, the eldest$/ }).click();
   await expect(page.getByRole('complementary', { name: 'Selected person' })).toBeVisible();
   expect(problems).toEqual([]);
