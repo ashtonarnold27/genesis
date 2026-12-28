@@ -34,7 +34,7 @@ const LEVY: f32 = 0.22;
 /// Realms that fall sooner than this leave no trace in the annals.
 const LASTING: u32 = 15 * YEAR;
 /// Entries that the annals keep. Old small ones give way first.
-const ANNALS: usize = 240;
+const ANNALS: usize = 400;
 
 /// The order is part of the save format and the page protocol.
 #[repr(u32)]

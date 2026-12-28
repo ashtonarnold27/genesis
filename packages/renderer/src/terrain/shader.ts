@@ -350,7 +350,7 @@ void main() {
     float width = clamp(uPixel * 0.09, 0.025, 0.16);
     float inside = smoothstep(0.0, 0.02, realm.a);
     float line = inside * smoothstep(0.03 + width * 2.0, 0.03 + width, realm.a);
-    float tint = inside * mix(0.05 * smoothstep(0.05, 0.3, uPixel), 0.46, uRealmsShown);
+    float tint = inside * mix(0.05 * smoothstep(0.05, 0.3, uPixel), mix(0.24, 0.48, smoothstep(0.04, 0.3, uPixel)), uRealmsShown);
     vec3 tone = realm.rgb * mix(1.0, 0.6 + 0.7 * shade, 0.7);
     display = mix(display, tone, tint);
     display = mix(display, min(realm.rgb * 1.25, 1.0), line * ruled * mix(0.75, 0.95, uRealmsShown));
