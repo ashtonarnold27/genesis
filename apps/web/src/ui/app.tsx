@@ -1,0 +1,127 @@
+import { STAGES, type Stage } from '@genesis/protocol';
+import { LAYERS } from '@genesis/renderer';
+import { useEffect, useRef } from 'react';
+import type { Session } from '../state/session';
+import { useStore } from '../state/store';
+import css from './app.module.css';
+import { HelpDialog, NewWorldDialog, SavesDialog } from './dialogs';
+import { Inspector } from './inspector';
+import { LayerPanel } from './layer-panel';
+import { MapCorner } from './map-corner';
+import { TimeBar } from './time-bar';
+import { TopBar } from './top-bar';
+
+const STAGE_TEXT: Record<Stage, string> = {
+  plates: 'Setting plates adrift',
+  erosion: 'Raising mountains and wearing them down',
+  climate: 'Following the wind and rain',
+  valleys: 'Carving valleys',
+  rivers: 'Filling lakes and rivers',
+  biomes: 'Spreading forests, grass and sand',
+};
+
+export function App({ session }: { session: Session }) {
+  const host = useRef<HTMLDivElement>(null);
+  const hasWorld = useStore((s) => s.world !== null);
+  const building = useStore((s) => s.building !== null);
+  const failure = useStore((s) => s.failure);
+  const dialog = useStore((s) => s.dialog);
+  const notice = useStore((s) => s.notice);
+
+  useEffect(() => (host.current ? session.attach(host.current) : undefined), [session]);
+  useShortcuts(session);
+
+  return (
+    <div className={css.app}>
+      {/* The map takes keyboard focus so that arrow keys can move it. */}
+      <div
+        ref={host}
+        className={`${css.map} ${building || failure ? css.dimmed : ''}`}
+        role="application"
+        aria-label="World map. Arrow keys move, plus and minus zoom, Enter inspects the centre."
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: the map is interactive
+        tabIndex={0}
+      />
+      {hasWorld && !building && !failure && (
+        <div className={css.interface}>
+          <TopBar session={session} />
+          <LayerPanel session={session} />
+          <Inspector session={session} />
+          <div className={css.bottom}>
+            <TimeBar session={session} />
+            <MapCorner session={session} />
+          </div>
+        </div>
+      )}
+      {building && !failure && <Building />}
+      {failure && (
+        <div className={css.building} role="alert">
+          <div className={css.failure}>
+            <h2>Something went wrong</h2>
+            <p>{failure}</p>
+            <button
+              type="button"
+              className={`${css.button} ${css.primary}`}
+              onClick={() => location.reload()}
+            >
+              Reload
+            </button>
+          </div>
+        </div>
+      )}
+      {dialog === 'new' && <NewWorldDialog session={session} />}
+      {dialog === 'saves' && <SavesDialog session={session} />}
+      {dialog === 'help' && <HelpDialog />}
+      <div role="status">
+        {notice && (
+          <div key={notice.id} className={`${css.panel} ${css.notice}`}>
+            {notice.text}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Building() {
+  const building = useStore((s) => s.building);
+  if (!building) return null;
+  const { settings, stage, fraction } = building;
+  return (
+    <div className={css.building}>
+      <h2>{settings.seed}</h2>
+      <p>{STAGE_TEXT[stage]}</p>
+      <div
+        className={css.progress}
+        role="progressbar"
+        aria-label="Building the world"
+        aria-valuemin={0}
+        aria-valuemax={STAGES.length}
+        aria-valuenow={STAGES.indexOf(stage)}
+      >
+        <i style={{ transform: `scaleX(${fraction})` }} />
+      </div>
+    </div>
+  );
+}
+
+function useShortcuts(session: Session): void {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement;
+      const { dialog, playing, world } = useStore.getState();
+      if (dialog || !world || target.closest('input, textarea')) return;
+      const layer = LAYERS[Number(event.key) - 1];
+      if (event.key === ' ' && !target.closest('button')) session.setPlaying(!playing);
+      else if (event.key === 'Escape') void session.select(null);
+      else if (event.key === 'n') useStore.setState({ dialog: 'new' });
+      else if (event.key === '?') useStore.setState({ dialog: 'help' });
+      else if (layer) session.setLayer(layer.id);
+      else return;
+      event.preventDefault();
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [session]);
+}

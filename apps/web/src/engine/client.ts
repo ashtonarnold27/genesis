@@ -1,0 +1,90 @@
+import type {
+  Frame,
+  FromWorker,
+  Stage,
+  ToWorker,
+  WorldData,
+  WorldSettings,
+} from '@genesis/protocol';
+
+export interface EngineEvents {
+  onProgress(stage: Stage, fraction: number): void;
+  onWorld(world: WorldData, frame: Frame, snapshotRejected: string | null): void;
+  onFrame(frame: Frame): void;
+  onFailure(message: string): void;
+}
+
+/** The page's handle on the simulation worker. */
+export class EngineClient {
+  #worker: Worker;
+  #requests = new Map<number, PromiseWithResolvers<FromWorker>>();
+  #nextRequest = 1;
+
+  constructor(readonly events: EngineEvents) {
+    this.#worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+    this.#worker.onmessage = ({ data }: MessageEvent<FromWorker>) => this.#receive(data);
+    this.#worker.onerror = (event) =>
+      events.onFailure(event.message || 'The simulation could not start');
+  }
+
+  destroy(): void {
+    this.#worker.terminate();
+  }
+
+  generate(settings: WorldSettings, snapshot: Uint8Array<ArrayBuffer> | null = null): void {
+    this.#send({ type: 'generate', settings, snapshot });
+  }
+
+  setSpeed(daysPerSecond: number): void {
+    this.#send({ type: 'speed', daysPerSecond });
+  }
+
+  setClimate(warmth: number, rainfall: number): void {
+    this.#send({ type: 'climate', warmth, rainfall });
+  }
+
+  async downstream(cell: number): Promise<Float32Array> {
+    const reply = await this.#ask((request) => ({ type: 'downstream', request, cell }));
+    return reply.type === 'downstream' ? reply.route : new Float32Array();
+  }
+
+  async snapshot(): Promise<Uint8Array<ArrayBuffer>> {
+    const reply = await this.#ask((request) => ({ type: 'snapshot', request }));
+    if (reply.type !== 'snapshot') throw new Error('The world could not be read');
+    return reply.bytes;
+  }
+
+  #ask(build: (request: number) => ToWorker): Promise<FromWorker> {
+    const request = this.#nextRequest++;
+    const waiting = Promise.withResolvers<FromWorker>();
+    this.#requests.set(request, waiting);
+    this.#send(build(request));
+    return waiting.promise;
+  }
+
+  #send(message: ToWorker): void {
+    this.#worker.postMessage(message);
+  }
+
+  #receive(message: FromWorker): void {
+    switch (message.type) {
+      case 'progress':
+        this.events.onProgress(message.stage, message.fraction);
+        break;
+      case 'world':
+        this.events.onWorld(message.world, message.frame, message.snapshotRejected);
+        break;
+      case 'frame':
+        this.events.onFrame(message.frame);
+        break;
+      case 'failed':
+        for (const waiting of this.#requests.values()) waiting.reject(new Error(message.message));
+        this.#requests.clear();
+        this.events.onFailure(message.message);
+        break;
+      default:
+        this.#requests.get(message.request)?.resolve(message);
+        this.#requests.delete(message.request);
+    }
+  }
+}
