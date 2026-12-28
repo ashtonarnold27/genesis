@@ -6,7 +6,7 @@
 
 Genesis grows whole worlds from a few words. Plates collide and raise mountains, rivers carve them down, winds carry rain, and snow comes and goes with the seasons. Then people arrive: five small bands who gather, hunt, make friends, raise children and spread across the land. In time somebody works out how to grow food, and camps turn into villages. Nobody scripts what they do. You can click any of them and see why they did it.
 
-There is no server, no account and no paid service. The engine is written in Rust, compiled to about 168 KB of compressed WebAssembly, and runs on your own machine.
+There is no server, no account and no paid service. The engine is written in Rust, compiled to about 170 KB of compressed WebAssembly, and runs on your own machine.
 
 ## What works today
 
@@ -17,6 +17,8 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **Paths that wear into roads.** Every journey smooths the way a little, and smoother ways are chosen more often.
 - **An economy without a price list.** Villages cut timber, dig ore, make tools and weave cloth. Each values goods by what it has and what it lacks, and people get better at what they practise.
 - **Traders who go by hearsay.** News of a market travels by word of mouth. Someone who hears that cloth is dear three valleys away loads up and walks, and the routes they wear can be watched at work.
+- **A world with a past.** A guided tour opens a world that has already lived through 250 years, so there is a civilization to explore from the first minute.
+- **Analytics.** Nine charts over all of history, the turning points, and one timeline held against another. Everything can be read as a table or saved as CSV.
 - **Realms that rise and fall.** Settlements choose leaders, and leaders weigh trust, trade, need and ambition before they make a pact, join a neighbour or go to war. Realms that ask too much of their towns break apart.
 - **Ideas that travel.** Pottery, the wheel, writing and seven others are thought of at work, and spread with the people who walk between towns.
 - **A chronicle.** Every world writes its own history. Choose a line, and travel to the day it happened.
@@ -34,6 +36,8 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **Links and saves.** A link recreates a world exactly. Saves are kept in your browser.
 
 ![A map of realms in their own colours, beside a kingdom's panel: its ruler and heir, its neighbours, and the reasons behind its latest pact](docs/images/realms.jpg)
+
+![Nine charts that compare a world with the same world after the rain failed, above its turning points and causes of death](docs/images/analytics.jpg)
 
 ![Three timelines of one world: the original, one with less rain and one that is warmer, each with its own population curve](docs/images/timelines.jpg)
 
@@ -78,6 +82,10 @@ flowchart LR
 
 The same seed gives the same world to the last bit, in the browser and natively, and a test proves it on every change. The [decision records](docs/adr) explain why that matters, and the reasoning behind the other main choices.
 
+## How fast it is
+
+A year of simulated life takes about a third of a second with 600 people, and one second with 2,700, on one thread of a 2.3 GHz server processor. The page itself needs about 4 ms of script for a frame. The [performance report](docs/performance.md) has the whole table, what was done to get there, and how to repeat it.
+
 ## Run it
 
 You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org) 22 or later, and one build tool:
@@ -95,6 +103,8 @@ Then open <http://localhost:5173>.
 | `cargo test --workspace`                           | Tests the engine, including properties over random worlds                       |
 | `npm run build`                                    | Builds the engine and the app                                                   |
 | `npm test`                                         | Tests the TypeScript parts                                                      |
+| `npm run measure -- aurora 250`                    | Times the engine in WebAssembly as a world grows old                            |
+| `npm run showcase`                                 | Grows the old world that the tour opens (about two minutes)                     |
 | `npm run test:parity`                              | Checks WebAssembly against native, bit for bit                                  |
 | `npm run test:browser`                             | Tests the built app in a real browser (`npx playwright install chromium` first) |
 | `cargo run --release -- time ember-coast`          | Times each stage of generation                                                  |
@@ -110,8 +120,8 @@ Then open <http://localhost:5173>.
 4. **Time**: replay, scrubbing and branching timelines
 5. **Economy**: production chains, local prices and trade
 6. **God Mode**: terrain editing, climate shifts and disasters
-7. **Civilization**: governments, borders, diplomacy and technology _(this version)_
-8. **Flagship release**: analytics, a guided tour and a performance report
+7. **Civilization**: governments, borders, diplomacy and technology
+8. **Flagship release**: analytics, a guided tour and a performance report _(this version)_
 
 ## License
 
