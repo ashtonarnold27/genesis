@@ -4,5 +4,8 @@
   "private": true,
   "type": "module",
   "exports": "./src/index.ts",
-  "dependencies": { "@genesis/protocol": "*", "pixi.js": "8.24.0" }
+  "dependencies": {
+    "@genesis/protocol": "*",
+    "pixi.js": "8.24.0"
+  }
 }

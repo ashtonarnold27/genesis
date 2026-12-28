@@ -1,0 +1,72 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { Camera } from './camera';
+
+describe('Camera', () => {
+  let camera: Camera;
+  beforeEach(() => {
+    camera = new Camera(1024, 640);
+    camera.resize({ width: 1000, height: 800 });
+    camera.moveTo(500, 300, 4);
+  });
+
+  const settle = () => {
+    for (let i = 0; i < 600 && camera.update(1 / 60); i++);
+  };
+
+  it('converts between screen and world and back', () => {
+    const screen = { x: 123, y: 456 };
+    const back = camera.toScreen(camera.toWorld(screen));
+    expect(back.x).toBeCloseTo(screen.x);
+    expect(back.y).toBeCloseTo(screen.y);
+  });
+
+  it('keeps the point under the cursor still while zooming', () => {
+    const cursor = { x: 700, y: 250 };
+    const before = camera.toWorld(cursor);
+    camera.zoomAt(cursor, 3);
+    for (let i = 0; i < 5; i++) {
+      camera.update(1 / 60);
+      expect(camera.toWorld(cursor).x).toBeCloseTo(before.x, 3);
+      expect(camera.toWorld(cursor).y).toBeCloseTo(before.y, 3);
+    }
+    settle();
+    expect(camera.scale).toBeCloseTo(12);
+  });
+
+  it('zooms by the same amount at any frame rate', () => {
+    const other = new Camera(1024, 640);
+    other.resize({ width: 1000, height: 800 });
+    other.moveTo(500, 300, 4);
+    camera.zoomBy(2);
+    other.zoomBy(2);
+    for (let i = 0; i < 6; i++) camera.update(1 / 60);
+    for (let i = 0; i < 12; i++) other.update(1 / 120);
+    expect(camera.scale).toBeCloseTo(other.scale, 5);
+  });
+
+  it('glides after a fling and comes to rest', () => {
+    camera.fling(-900, 0);
+    camera.update(1 / 60);
+    expect(camera.x).toBeGreaterThan(500);
+    settle();
+    expect(camera.update(1 / 60)).toBe(false);
+  });
+
+  it('skips animation when motion is reduced', () => {
+    camera.reducedMotion = true;
+    camera.zoomBy(2);
+    expect(camera.scale).toBeCloseTo(8);
+    camera.fling(-900, 0);
+    expect(camera.update(1 / 60)).toBe(false);
+  });
+
+  it('never loses the map', () => {
+    camera.dragBy(1e6, -1e6);
+    const { x, y } = camera.toWorld({ x: 500, y: 400 });
+    expect(x).toBeGreaterThanOrEqual(0);
+    expect(y).toBeLessThanOrEqual(640);
+    camera.zoomBy(1e-6);
+    settle();
+    expect(camera.scale).toBeCloseTo(camera.minScale);
+  });
+});
