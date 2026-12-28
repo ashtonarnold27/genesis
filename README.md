@@ -6,7 +6,7 @@
 
 Genesis grows whole worlds from a few words. Plates collide and raise mountains, rivers carve them down, winds carry rain, and snow comes and goes with the seasons. Then people arrive: five small bands who gather, hunt, make friends, raise children and spread across the land. In time somebody works out how to grow food, and camps turn into villages. Nobody scripts what they do. You can click any of them and see why they did it.
 
-There is no server, no account and no paid service. The engine is written in Rust, compiled to about 143 KB of compressed WebAssembly, and runs on your own machine.
+There is no server, no account and no paid service. The engine is written in Rust, compiled to about 168 KB of compressed WebAssembly, and runs on your own machine.
 
 ## What works today
 
@@ -17,6 +17,9 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **Paths that wear into roads.** Every journey smooths the way a little, and smoother ways are chosen more often.
 - **An economy without a price list.** Villages cut timber, dig ore, make tools and weave cloth. Each values goods by what it has and what it lacks, and people get better at what they practise.
 - **Traders who go by hearsay.** News of a market travels by word of mouth. Someone who hears that cloth is dear three valleys away loads up and walks, and the routes they wear can be watched at work.
+- **Realms that rise and fall.** Settlements choose leaders, and leaders weigh trust, trade, need and ambition before they make a pact, join a neighbour or go to war. Realms that ask too much of their towns break apart.
+- **Ideas that travel.** Pottery, the wheel, writing and seven others are thought of at work, and spread with the people who walk between towns.
+- **A chronicle.** Every world writes its own history. Choose a line, and travel to the day it happened.
 - **Populations that find their own level.** Bands form, split and migrate, and hunger and sickness hold numbers down. None of it is scripted.
 - **Worlds with causes.** Deserts lie behind mountains because the air arrives dry. Every river reaches the sea.
 - **A living map.** Zoom from the whole continent to a single valley, with seasons, drifting clouds and moving water.
@@ -26,9 +29,11 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **God mode.** Raise mountains, flood valleys or make a desert bloom. Rivers find new beds, lakes fill behind new ridges, and rain shadows move with the mountains.
 - **Disasters with consequences.** Fire runs with the wind through whatever is dry. Plague travels with the people who carry it, faster along good roads. The ash of a volcano dims the sun for a year or more.
 - **Nothing is lost.** Undo what you did today, or strike the past and compare the two histories.
-- **Map layers.** Elevation, temperature, rainfall, biomes, tectonic plates, wild food, farmland, population and trade.
+- **Map layers.** Elevation, temperature, rainfall, biomes, tectonic plates, wild food, farmland, population, trade and realms.
 - **Inspect any place.** Follow its water to the sea, or see who founded a village, how long its stores will last, and what it buys and sells.
 - **Links and saves.** A link recreates a world exactly. Saves are kept in your browser.
+
+![A map of realms in their own colours, beside a kingdom's panel: its ruler and heir, its neighbours, and the reasons behind its latest pact](docs/images/realms.jpg)
 
 ![Three timelines of one world: the original, one with less rain and one that is warmer, each with its own population curve](docs/images/timelines.jpg)
 
@@ -60,16 +65,16 @@ flowchart LR
   UI <--> DB[(IndexedDB)]
 ```
 
-| Path                      | Responsibility                                     |
-| ------------------------- | -------------------------------------------------- |
-| `crates/genesis-core`     | Random streams, noise, grids, hashing              |
-| `crates/genesis-worldgen` | Plates, erosion, climate, rivers, biomes           |
-| `crates/genesis-sim`      | Clock, weather, wild food, people, villages, trade |
-| `crates/genesis-wasm`     | Browser bindings                                   |
-| `crates/genesis-cli`      | Worlds, fingerprints and timings from a terminal   |
-| `packages/protocol`       | Messages between the page and the worker           |
-| `packages/renderer`       | Shaders, camera and input                          |
-| `apps/web`                | Interface, worker and saves                        |
+| Path                      | Responsibility                                   |
+| ------------------------- | ------------------------------------------------ |
+| `crates/genesis-core`     | Random streams, noise, grids, hashing            |
+| `crates/genesis-worldgen` | Plates, erosion, climate, rivers, biomes         |
+| `crates/genesis-sim`      | Clock, weather, wild food, people, trade, realms |
+| `crates/genesis-wasm`     | Browser bindings                                 |
+| `crates/genesis-cli`      | Worlds, fingerprints and timings from a terminal |
+| `packages/protocol`       | Messages between the page and the worker         |
+| `packages/renderer`       | Shaders, camera and input                        |
+| `apps/web`                | Interface, worker and saves                      |
 
 The same seed gives the same world to the last bit, in the browser and natively, and a test proves it on every change. The [decision records](docs/adr) explain why that matters, and the reasoning behind the other main choices.
 
@@ -104,8 +109,8 @@ Then open <http://localhost:5173>.
 3. **Settlement**: families, farming, buildings, and paths that wear into roads
 4. **Time**: replay, scrubbing and branching timelines
 5. **Economy**: production chains, local prices and trade
-6. **God Mode**: terrain editing, climate shifts and disasters _(this version)_
-7. **Civilization**: governments, borders, diplomacy and technology
+6. **God Mode**: terrain editing, climate shifts and disasters
+7. **Civilization**: governments, borders, diplomacy and technology _(this version)_
 8. **Flagship release**: analytics, a guided tour and a performance report
 
 ## License
