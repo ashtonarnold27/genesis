@@ -1,6 +1,8 @@
 import type {
+  Branch,
   Frame,
   FromWorker,
+  SavedTimeline,
   Stage,
   ToWorker,
   WorldData,
@@ -9,7 +11,13 @@ import type {
 
 export interface EngineEvents {
   onProgress(stage: Stage, fraction: number): void;
-  onWorld(world: WorldData, frame: Frame, snapshotRejected: string | null): void;
+  onWorld(
+    world: WorldData,
+    frame: Frame,
+    branches: Branch[],
+    snapshotRejected: string | null,
+  ): void;
+  onBranches(branches: Branch[]): void;
   onFrame(frame: Frame): void;
   onFailure(message: string): void;
 }
@@ -31,8 +39,12 @@ export class EngineClient {
     this.#worker.terminate();
   }
 
-  generate(settings: WorldSettings, snapshot: Uint8Array<ArrayBuffer> | null = null): void {
-    this.#send({ type: 'generate', settings, snapshot });
+  generate(
+    settings: WorldSettings,
+    snapshot: Uint8Array<ArrayBuffer> | null = null,
+    timeline: SavedTimeline | null = null,
+  ): void {
+    this.#send({ type: 'generate', settings, snapshot, timeline });
   }
 
   setSpeed(daysPerSecond: number): void {
@@ -47,15 +59,31 @@ export class EngineClient {
     this.#send({ type: 'climate', warmth, rainfall });
   }
 
+  seek(branch: number, tick: number): void {
+    this.#send({ type: 'seek', branch, tick });
+  }
+
+  fork(): void {
+    this.#send({ type: 'fork' });
+  }
+
+  rename(branch: number, name: string | null): void {
+    this.#send({ type: 'rename', branch, name });
+  }
+
+  remove(branch: number): void {
+    this.#send({ type: 'remove', branch });
+  }
+
   async downstream(cell: number): Promise<Float32Array> {
     const reply = await this.#ask((request) => ({ type: 'downstream', request, cell }));
     return reply.type === 'downstream' ? reply.route : new Float32Array();
   }
 
-  async snapshot(): Promise<Uint8Array<ArrayBuffer>> {
+  async snapshot(): Promise<{ bytes: Uint8Array<ArrayBuffer>; timeline: SavedTimeline }> {
     const reply = await this.#ask((request) => ({ type: 'snapshot', request }));
     if (reply.type !== 'snapshot') throw new Error('The world could not be read');
-    return reply.bytes;
+    return { bytes: reply.bytes, timeline: reply.timeline };
   }
 
   #ask(build: (request: number) => ToWorker): Promise<FromWorker> {
@@ -76,10 +104,18 @@ export class EngineClient {
         this.events.onProgress(message.stage, message.fraction);
         break;
       case 'world':
-        this.events.onWorld(message.world, message.frame, message.snapshotRejected);
+        this.events.onWorld(
+          message.world,
+          message.frame,
+          message.branches,
+          message.snapshotRejected,
+        );
         break;
       case 'frame':
         this.events.onFrame(message.frame);
+        break;
+      case 'branches':
+        this.events.onBranches(message.branches);
         break;
       case 'failed':
         for (const waiting of this.#requests.values()) waiting.reject(new Error(message.message));

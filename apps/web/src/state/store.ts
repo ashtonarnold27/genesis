@@ -1,4 +1,4 @@
-import type { Frame, Stage, WorldData, WorldSettings } from '@genesis/protocol';
+import type { Branch, Frame, Stage, WorldData, WorldSettings } from '@genesis/protocol';
 import type { LayerId } from '@genesis/renderer';
 import { create } from 'zustand';
 
@@ -10,6 +10,12 @@ export interface Cell {
 export interface Selection extends Cell {
   /** The way water takes to the sea, as `x, y` pairs. Null until known. */
   route: Float32Array | null;
+}
+
+/** A day on one branch of history. */
+export interface Moment {
+  branch: number;
+  tick: number;
 }
 
 export type Dialog = 'new' | 'saves' | 'help' | null;
@@ -37,6 +43,10 @@ interface State {
   history: Uint32Array | null;
   playing: boolean;
   speed: number;
+  branches: Branch[];
+  timelineOpen: boolean;
+  /** Where a finger or pointer holds the playhead. Time stands still meanwhile. */
+  scrub: Moment | null;
   dialog: Dialog;
   notice: { id: number; text: string } | null;
   /** Pixels per cell, for the scale bar. */
@@ -60,6 +70,10 @@ export const useStore = create<State>()(() => ({
   history: null,
   playing: true,
   speed: 1,
+  branches: [],
+  // Small screens need the room for the map.
+  timelineOpen: matchMedia('(min-width: 861px) and (min-height: 700px)').matches,
+  scrub: null,
   dialog: null,
   notice: null,
   scale: 1,
