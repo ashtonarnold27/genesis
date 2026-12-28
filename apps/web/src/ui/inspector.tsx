@@ -1,17 +1,28 @@
-import { BIOMES, CELL_KM, type Frame, GOODS, type Site, type WorldData } from '@genesis/protocol';
+import {
+  BIOMES,
+  CELL_KM,
+  type Frame,
+  GOODS,
+  IDEAS,
+  type Site,
+  type WorldData,
+} from '@genesis/protocol';
 import { UserRound, X } from 'lucide-react';
 import type { Session } from '../state/session';
 import { type Selection, useStore } from '../state/store';
 import css from './app.module.css';
 import { positionOf } from './person';
+import { toCss } from './realm';
 import {
   commerceText,
   cropText,
   dayText,
   priceLevel,
   priceText,
+  realmTitle,
   soilText,
   storeText,
+  unrestText,
 } from './words';
 
 /** Rivers smaller than this are streams, and are not drawn on the map. */
@@ -60,7 +71,9 @@ export function Inspector({ session }: { session: Session }) {
 
 /** What people have built here, and who to ask about it. */
 function Settlement({ session, site, frame }: { session: Session; site: Site; frame: Frame }) {
-  const { founder, founded, elder, band } = site;
+  const { founder, founded, elder, band, leader } = site;
+  const realm = useStore((s) => s.realms.find(({ id }) => id === site.realm));
+  const unrest = realm ? unrestText(site.unrest) : null;
   const facts: [string, string][] = [['People', whole(site.people)]];
   if (site.homes >= 0.5) facts.push(['Homes', whole(site.homes)]);
   if (site.farmers > 0) facts.push(['Know how to farm', whole(site.farmers)]);
@@ -69,9 +82,24 @@ function Settlement({ session, site, frame }: { session: Session; site: Site; fr
     facts.push(['Soil', soilText(site.wear)]);
     facts.push(['Food in store', storeText(site)]);
   }
+  if (leader) facts.push(['Led by', leader.name]);
+  if (site.ideas.length > 0) {
+    facts.push(['Known here', site.ideas.map((idea) => IDEAS[idea]).join(', ')]);
+  }
   const alive = founder !== null && positionOf(frame.people, founder.id) !== null;
   return (
     <div className={css.settlement}>
+      {realm && (
+        <button
+          type="button"
+          className={css.allegiance}
+          onClick={() => session.selectRealm(realm.id)}
+        >
+          <i style={{ background: toCss(realm.id) }} />
+          {realmTitle(realm)}
+        </button>
+      )}
+      {unrest && <p className={css.note}>{unrest}.</p>}
       <dl className={css.facts}>
         {facts.map(([name, value]) => (
           <div key={name}>

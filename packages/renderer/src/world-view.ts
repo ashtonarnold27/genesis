@@ -20,6 +20,7 @@ import { CameraInput } from './input';
 import { Labels } from './labels';
 import { BIOME_COLOURS, GROUND, LAYERS, type LayerId, plateColour } from './layers';
 import { QualityGovernor } from './quality';
+import { drawTerritory, TERRITORY_CELLS } from './realms';
 import { buildRibbons, RIVER_FRAGMENT, RIVER_STRIDE, RIVER_VERTEX, type Ribbon } from './rivers';
 import { softenBorders } from './terrain/ground';
 import { TERRAIN_FRAGMENT, TERRAIN_VERTEX } from './terrain/shader';
@@ -37,6 +38,7 @@ import {
 
 const AMBER = 0xf0b35a;
 const TRADE_LAYER = LAYERS.findIndex((layer) => layer.id === 'trade');
+const REALMS_LAYER = LAYERS.findIndex((layer) => layer.id === 'realms');
 const LAYER_FADE_SECONDS = 0.35;
 /** How quickly drawn weather catches up with the simulation, per second. */
 const WEATHER_RATE = 7;
@@ -86,6 +88,7 @@ interface Scene {
   weatherTarget: Uint8Array;
   climate: BufferImageSource;
   life: BufferImageSource;
+  territory: BufferImageSource;
   crowd: Crowd;
   people: Instances;
   fields: Instances;
@@ -140,6 +143,7 @@ export class WorldView {
     uLayerTo: { value: 0, type: 'f32' },
     uLayerMix: { value: 1, type: 'f32' },
     uNatural: { value: 1, type: 'f32' },
+    uRealmsShown: { value: 0, type: 'f32' },
     uTrade: { value: 0, type: 'f32' },
     uProgress: { value: 1, type: 'f32' },
   });
@@ -247,6 +251,9 @@ export class WorldView {
     const climate = texture(world.climate);
     const weather = texture(frame.weather.slice(), frame.regionsWide, frame.regionsHigh);
     const life = texture(frame.life.slice(), frame.regionsWide, frame.regionsHigh);
+    const wide = Math.ceil(width / TERRITORY_CELLS);
+    const high = Math.ceil(height / TERRITORY_CELLS);
+    const territory = texture(new Uint8Array(wide * high * 4), wide, high);
     const sources = {
       uTerrain: texture(world.terrain),
       uClimate: climate,
@@ -255,6 +262,7 @@ export class WorldView {
       uPlates: texture(plates),
       uWeather: weather,
       uLife: life,
+      uRealms: territory,
     };
 
     const root = new Container();
@@ -304,6 +312,7 @@ export class WorldView {
       camera,
       climate,
       life,
+      territory,
       crowd,
       people,
       fields,
@@ -355,7 +364,10 @@ export class WorldView {
       layOutHomes(sites, (x, y) => isWet(scene.world, x, y)),
     );
     if (!roads) return;
-    scene.labels.update(sites, roads.names);
+    scene.labels.update(sites, roads.names, roads.realms);
+    const { territory } = scene;
+    drawTerritory(sites, territory.width, territory.height, territory.resource as Uint8Array);
+    territory.update();
     for (const old of [scene.roads, scene.trade]) {
       old?.geometry.destroy(true);
       old?.shader?.destroy();
@@ -642,7 +654,7 @@ export class WorldView {
     if (!scene) return;
     const { camera } = scene;
     this.#drawMarks(scene);
-    scene.labels.place(camera);
+    scene.labels.place(camera, this.#layerTo === REALMS_LAYER);
     const { width, height } = camera.viewport;
     const uniforms = this.#uniforms.uniforms;
     uniforms.uCentre = new Float32Array([camera.x, camera.y]);
@@ -660,6 +672,7 @@ export class WorldView {
       (this.#layerTo === layer ? this.#layerMix : 0);
     uniforms.uNatural = showing(0);
     uniforms.uTrade = showing(TRADE_LAYER);
+    uniforms.uRealmsShown = showing(REALMS_LAYER);
     this.#uniforms.update();
 
     this.#marker.visible = this.#marked !== null;

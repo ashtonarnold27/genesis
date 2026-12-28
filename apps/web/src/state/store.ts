@@ -1,4 +1,12 @@
-import type { Branch, Frame, Stage, WorldData, WorldSettings } from '@genesis/protocol';
+import type {
+  Annal,
+  Branch,
+  Frame,
+  Realm,
+  Stage,
+  WorldData,
+  WorldSettings,
+} from '@genesis/protocol';
 import type { LayerId } from '@genesis/renderer';
 import { create } from 'zustand';
 
@@ -18,7 +26,7 @@ export interface Moment {
   tick: number;
 }
 
-export type Dialog = 'new' | 'saves' | 'help' | null;
+export type Dialog = 'new' | 'saves' | 'help' | 'chronicle' | null;
 
 export const SPEEDS = [
   { days: 6, label: '1×', name: '6 days a second' },
@@ -37,6 +45,11 @@ interface State {
   selection: Selection | null;
   /** Id of the person being looked at. */
   person: number | null;
+  /** Id of the realm being looked at. */
+  realm: number | null;
+  /** The slow-moving parts of the latest frames that had them. */
+  realms: Realm[];
+  annals: Annal[];
   /** Whether the map keeps that person in view. */
   following: boolean;
   /** Every completed year. See `YEAR_FIELDS`. */
@@ -68,6 +81,9 @@ export const useStore = create<State>()(() => ({
   clouds: true,
   selection: null,
   person: null,
+  realm: null,
+  realms: [],
+  annals: [],
   following: false,
   history: null,
   playing: true,

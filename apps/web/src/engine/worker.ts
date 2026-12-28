@@ -2,10 +2,12 @@
 import init, { type Engine, WorldBuilder } from '@genesis/engine';
 import wasmUrl from '@genesis/engine/wasm?url';
 import {
+  type Annal,
   type Citizen,
   dateFromTick,
   type Frame,
   type FromWorker,
+  type Realm,
   type RoadMap,
   SITE_FIELDS,
   type Site,
@@ -94,6 +96,8 @@ function roadsOf(from: Engine, sites: Float32Array): RoadMap | null {
     lengths: own(from.roadLengths()) as Uint32Array<ArrayBuffer>,
     freight: own(from.roadFreight()) as Float32Array<ArrayBuffer>,
     names,
+    realms: JSON.parse(from.realms()) as Realm[],
+    annals: JSON.parse(from.annals()) as Annal[],
   };
 }
 

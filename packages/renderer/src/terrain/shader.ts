@@ -37,6 +37,8 @@ uniform sampler2D uWeather; // snow, greenness, soil water, temperature departur
 
 uniform sampler2D uLife;    // wild food, people, fields, trade
 
+uniform sampler2D uRealms;  // colour of the realm, lead over its rivals
+
 uniform vec2 uWorld;
 uniform vec2 uCentre;
 uniform vec2 uHalfView; // half the screen, in cells
@@ -44,6 +46,7 @@ uniform float uPixel;
 uniform float uTime;
 uniform float uClouds;
 uniform float uNatural; // 1 on the terrain layer, 0 on data layers
+uniform float uRealmsShown; // 1 on the realms layer, 0 elsewhere
 uniform float uLayerFrom;
 uniform float uLayerTo;
 uniform float uLayerMix;
@@ -125,7 +128,8 @@ vec3 layerColour(int layer, vec2 cell, vec3 natural, float elevation, vec4 clima
   // Five steps of a byte are one person, in a region of 256 km².
   else if (layer == 8) flatColour = peopleRamp(texture(uLife, uv).g * 51.0 / 2.56);
   // One step of a byte is twenty days of food.
-  else flatColour = tradeRamp(texture(uLife, uv).a * 5100.0);
+  else if (layer == 9) flatColour = tradeRamp(texture(uLife, uv).a * 5100.0);
+  else flatColour = natural * 0.30 + vec3(0.020, 0.026, 0.034);
   if (!water) return flatColour * mix(0.62, 1.06, light);
   if (layer == 5) return mix(natural, flatColour, 0.42) * 0.8;
   // Under other layers the sea steps back so that the land reads first.
@@ -249,6 +253,20 @@ void main() {
     vec3 from = layerColour(int(uLayerFrom), cell, display, elevation, climate, shade, water);
     vec3 to = layerColour(int(uLayerTo), cell, display, elevation, climate, shade, water);
     display = mix(from, to, uLayerMix);
+  }
+
+  // Whose land it is: a line along each border, and a tint within it.
+  float ruled = max(uRealmsShown, 0.55 * uNatural);
+  if (ruled > 0.01 && !water) {
+    vec4 realm = texture(uRealms, (cell + vec2(wander.x, wander2.x) * 0.9 + vec2(broad.x, broad2.x) * 0.8) / uWorld);
+    // Drawn about two pixels wide, whatever the zoom.
+    float width = clamp(uPixel * 0.09, 0.025, 0.16);
+    float inside = smoothstep(0.0, 0.02, realm.a);
+    float line = inside * smoothstep(0.03 + width * 2.0, 0.03 + width, realm.a);
+    float tint = inside * mix(0.05 * smoothstep(0.05, 0.3, uPixel), 0.46, uRealmsShown);
+    vec3 tone = realm.rgb * mix(1.0, 0.6 + 0.7 * shade, 0.7);
+    display = mix(display, tone, tint);
+    display = mix(display, min(realm.rgb * 1.25, 1.0), line * ruled * mix(0.75, 0.95, uRealmsShown));
   }
 
   // High cloud drifts over the widest views and clears as you come closer.

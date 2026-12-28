@@ -8,4 +8,5 @@ export {
   type Rgb,
   rampColour,
 } from './layers';
+export { realmColour } from './realms';
 export { type Marks, WorldView, type WorldViewEvents, type WorldViewOptions } from './world-view';

@@ -4,12 +4,13 @@ import { useEffect, useRef } from 'react';
 import type { Session } from '../state/session';
 import { useStore } from '../state/store';
 import css from './app.module.css';
-import { HelpDialog, NewWorldDialog, SavesDialog } from './dialogs';
+import { ChronicleDialog, HelpDialog, NewWorldDialog, SavesDialog } from './dialogs';
 import { Inspector } from './inspector';
 import { LayerPanel } from './layer-panel';
 import { MapCorner } from './map-corner';
 import { PersonPanel } from './person';
 import { PopulationPanel } from './population';
+import { RealmPanel } from './realm';
 import { TimeBar } from './time-bar';
 import { TimelinePanel } from './timeline';
 import { TopBar } from './top-bar';
@@ -51,6 +52,7 @@ export function App({ session }: { session: Session }) {
           <LayerPanel session={session} />
           <Inspector session={session} />
           <PersonPanel session={session} />
+          <RealmPanel session={session} />
           <PopulationPanel session={session} />
           <div className={css.bottom}>
             <TimeBar session={session} />
@@ -77,6 +79,7 @@ export function App({ session }: { session: Session }) {
       )}
       {dialog === 'new' && <NewWorldDialog session={session} />}
       {dialog === 'saves' && <SavesDialog session={session} />}
+      {dialog === 'chronicle' && <ChronicleDialog session={session} />}
       {dialog === 'help' && <HelpDialog />}
       <div role="status">
         {notice && (

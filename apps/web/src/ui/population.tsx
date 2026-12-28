@@ -1,15 +1,17 @@
 import { YEAR_FIELDS, type YearField } from '@genesis/protocol';
-import { House, UserSearch } from 'lucide-react';
+import { House, ScrollText, UserSearch } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Session } from '../state/session';
 import { useStore } from '../state/store';
 import css from './app.module.css';
+import { toCss } from './realm';
+import { annalText } from './words';
 
 const WIDTH = 252;
 const HEIGHT = 64;
 /** Room for the line's end marker and half its width. */
 const EDGE = 4;
-const CAUSES = ['hunger', 'thirst', 'cold', 'injury', 'illness', 'age'] as const;
+const CAUSES = ['hunger', 'thirst', 'cold', 'injury', 'illness', 'age', 'war'] as const;
 
 type Year = Record<YearField, number>;
 
@@ -17,7 +19,7 @@ type Year = Record<YearField, number>;
 export function PopulationPanel({ session }: { session: Session }) {
   const alive = useStore((s) => (s.frame?.people.length ?? 0) / 4);
   const history = useStore((s) => s.history);
-  const busy = useStore((s) => s.selection !== null || s.person !== null);
+  const busy = useStore((s) => s.selection !== null || s.person !== null || s.realm !== null);
   const years = useMemo(() => readYears(history), [history]);
   if (busy) return null;
 
@@ -77,6 +79,7 @@ export function PopulationPanel({ session }: { session: Session }) {
           )}
         </dl>
       )}
+      <Politics session={session} />
       {latest && latest.settlements > 0 && (
         <button type="button" className={css.meet} onClick={() => session.visitLargest()}>
           <House aria-hidden />
@@ -92,6 +95,41 @@ export function PopulationPanel({ session }: { session: Session }) {
         <p className={css.today}>Nobody is left. The land goes on without them.</p>
       )}
     </aside>
+  );
+}
+
+/** The largest realms, and the latest news of them. */
+function Politics({ session }: { session: Session }) {
+  const realms = useStore((s) => s.realms);
+  const latest = useStore((s) => s.annals.at(-1));
+  if (!latest) return null;
+  const largest = realms.toSorted((a, b) => b.people - a.people).slice(0, 4);
+  return (
+    <section className={css.politics} aria-label="Realms">
+      <h3>
+        Realms<small>{realms.length}</small>
+      </h3>
+      <ul>
+        {largest.map((realm) => (
+          <li key={realm.id}>
+            <button type="button" onClick={() => session.selectRealm(realm.id)}>
+              <i style={{ background: toCss(realm.id) }} />
+              {realm.name}
+              <span>{realm.people.toLocaleString()}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className={css.note}>{annalText(latest)}</p>
+      <button
+        type="button"
+        className={css.meet}
+        onClick={() => useStore.setState({ dialog: 'chronicle' })}
+      >
+        <ScrollText aria-hidden />
+        Read the chronicle
+      </button>
+    </section>
   );
 }
 

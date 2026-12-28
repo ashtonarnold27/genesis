@@ -13,7 +13,8 @@ export type LayerId =
   | 'food'
   | 'fields'
   | 'people'
-  | 'trade';
+  | 'trade'
+  | 'realms';
 
 export type Rgb = readonly [number, number, number];
 
@@ -120,6 +121,7 @@ export const LAYERS: readonly Layer[] = [
       [5000, '#d8f6e6'],
     ),
   },
+  { id: 'realms', name: 'Realms' },
 ];
 
 /** Colour of a ramp at a value, as the shader computes it. */

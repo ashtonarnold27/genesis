@@ -8,6 +8,7 @@ import type { Session } from '../state/session';
 import { notify, useStore } from '../state/store';
 import css from './app.module.css';
 import { percent, Slider, signedDegrees } from './slider';
+import { annalText } from './words';
 
 const close = () => useStore.setState({ dialog: null });
 
@@ -106,6 +107,39 @@ export function NewWorldDialog({ session }: { session: Session }) {
           </button>
         </div>
       </form>
+    </Dialog>
+  );
+}
+
+/** The history of this timeline, latest first. Each line leads to its day. */
+export function ChronicleDialog({ session }: { session: Session }) {
+  const annals = useStore((s) => s.annals);
+  const branch = useStore((s) => s.frame?.branch ?? 0);
+  return (
+    <Dialog title="Chronicle">
+      <p className={css.hint}>
+        {annals.length > 0
+          ? 'Choose a line to travel to that day.'
+          : 'Nothing worth telling has happened yet. Realms form once settlements grow.'}
+      </p>
+      <ol className={css.chronicle}>
+        {annals.toReversed().map((annal) => (
+          <li key={[annal.day, annal.deed, annal.who, annal.whom, annal.place].join()}>
+            <button
+              type="button"
+              onClick={() => {
+                close();
+                session.goTo({ branch, tick: Math.max(0, annal.day) });
+                session.setPlaying(false);
+                session.look(annal.spot);
+              }}
+            >
+              <span>{dateFromTick(Math.max(0, annal.day)).year}</span>
+              {annalText(annal)}
+            </button>
+          </li>
+        ))}
+      </ol>
     </Dialog>
   );
 }

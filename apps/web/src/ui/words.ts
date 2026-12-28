@@ -1,12 +1,19 @@
 import {
   ACTIVITIES,
+  type Annal,
   CELL_KM,
   type Citizen,
   DAYS_PER_YEAR,
+  DEEDS,
   dateFromTick,
+  FORMS,
   GOODS,
+  IDEAS,
+  MOTIVES,
   type Option,
+  POLICIES,
   REASONS,
+  type Realm,
   type Site,
   type Spot,
   seasonName,
@@ -51,6 +58,10 @@ export function optionName(option: Option, citizen: Citizen, at: Spot): string {
       const market = placeAt(citizen, option.goal)?.name ?? 'another settlement';
       return arrived ? `Trade in ${market}` : `Take goods${far} to ${market}`;
     }
+    case 'march':
+      return `March${far} to war`;
+    case 'fight':
+      return 'Fight';
     case 'explore':
       return arrived ? 'Explore this land' : `Explore new land${far} away`;
     case 'travel': {
@@ -106,6 +117,10 @@ export function doing(citizen: Citizen): string {
       if (isHome(citizen, citizen.goal)) return `Coming home with ${load}`;
       return `Taking ${load} to ${market ?? 'another settlement'}`;
     }
+    case 'march':
+      return 'Marching to war';
+    case 'fight':
+      return 'At war';
     case 'follow':
       return citizen.carer ? `Staying close to ${citizen.carer.name}` : 'On their own';
     default: {
@@ -116,9 +131,9 @@ export function doing(citizen: Citizen): string {
 }
 
 export const isJourney = (activity: number) =>
-  ['travel', 'explore', 'trade'].includes(ACTIVITIES[activity] ?? '');
+  ['travel', 'explore', 'trade', 'march'].includes(ACTIVITIES[activity] ?? '');
 
-export const scoreOf = (option: Option) => option.weights.reduce((sum, weight) => sum + weight, 0);
+export const scoreOf = (weights: number[]) => weights.reduce((sum, weight) => sum + weight, 0);
 
 export interface Consideration {
   name: string;
@@ -126,9 +141,14 @@ export interface Consideration {
 }
 
 /** What spoke for and against an option, strongest first. */
-export function considerations(option: Option): Consideration[] {
-  return option.weights
-    .map((weight, i) => ({ name: REASONS[i] ?? '', weight }))
+export const considerations = (option: Option) => sorted(option.weights, REASONS);
+
+/** The same for a ruler's decision about another realm. */
+export const motives = (realm: Realm) => sorted(realm.weights, MOTIVES);
+
+function sorted(weights: number[], names: readonly string[]): Consideration[] {
+  return weights
+    .map((weight, i) => ({ name: names[i] ?? '', weight }))
     .filter(({ weight }) => Math.abs(weight) >= 0.005)
     .sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight));
 }
@@ -160,7 +180,11 @@ export function character(traits: number[]): string {
 }
 
 /** Order matches `Moment` in the engine. */
-export function momentText(moment: number, other: string | null): string {
+export function momentText(
+  moment: number,
+  other: string | null,
+  idea: number | null = null,
+): string {
   const them = other ?? 'someone';
   return (
     [
@@ -182,6 +206,10 @@ export function momentText(moment: number, other: string | null): string {
       'Founded a settlement',
       'Came home from a first trade',
       'Became known for a craft',
+      'Was chosen to lead a settlement',
+      'Led a town out of its realm',
+      'Went to war as a ruler',
+      `First here to think of ${(IDEAS[idea ?? 0] ?? '').toLowerCase()}`,
     ][moment] ?? ''
   );
 }
@@ -293,4 +321,65 @@ export function storeText({ store, people }: Pick<Site, 'store' | 'people'>): st
 
 function placeAt(citizen: Citizen, spot: Spot) {
   return citizen.places.find((place) => place.spot[0] === spot[0] && place.spot[1] === spot[1]);
+}
+
+/** Such as "Kingdom of Darormere". */
+export const realmTitle = ({ form, name }: Pick<Realm, 'form' | 'name'>) =>
+  `${FORMS[form] ?? 'Realm'} of ${name}`;
+
+/** What a ruler settled on. */
+export function policyText({ policy, about }: Pick<Realm, 'policy' | 'about'>): string {
+  const them = about ?? 'a neighbour';
+  switch (POLICIES[policy]) {
+    case 'pact':
+      return `Make a pact with ${them}`;
+    case 'join':
+      return `Join ${them}`;
+    case 'war':
+      return `Go to war with ${them}`;
+    default:
+      return 'Keep things as they are';
+  }
+}
+
+export function trustText(trust: number): string {
+  if (trust > 0.5) return 'close friends';
+  if (trust > 0.12) return 'friendly';
+  if (trust > -0.12) return 'wary';
+  return trust > -0.5 ? 'cold' : 'bitter';
+}
+
+/** How content a town is with its realm, or null while all is well. */
+export function unrestText(unrest: number): string | null {
+  if (unrest < 0.35) return null;
+  return unrest < 0.7 ? 'Restless under its rulers' : 'Close to breaking away';
+}
+
+/** One line of the annals, as a sentence. */
+export function annalText({ deed, who, whom, idea, place }: Annal): string {
+  const [one, two] = [who ?? 'A lone village', whom ?? 'a neighbour'];
+  switch (DEEDS[deed]) {
+    case 'founded':
+      return `${one} became a realm of its own.`;
+    case 'pact':
+      return `${one} and ${two} made a pact.`;
+    case 'joined':
+      return `${one} joined ${two}.`;
+    case 'war':
+      return `${one} went to war with ${two}${place ? ` over ${place}` : ''}.`;
+    case 'captured':
+      return `${one} took ${place ?? 'a town'} from ${two}.`;
+    case 'repelled':
+      return `${one} held out against ${two}.`;
+    case 'broke away':
+      return `${one} broke away from ${two}.`;
+    case 'crowned':
+      return `${one} became a kingdom.`;
+    case 'fell':
+      return `${one} was no more.`;
+    case 'idea':
+      return `${IDEAS[idea ?? 0] ?? 'Something new'} was thought of for the first time${place ? `, in ${place}` : ''}.`;
+    default:
+      return '';
+  }
 }

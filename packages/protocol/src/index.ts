@@ -96,7 +96,7 @@ export interface Frame {
   /** `id, x, y, activity` for everyone alive, ordered by id. */
   people: Float32Array<ArrayBuffer>;
   /**
-   * `region, x, y, people, homes, fields, sown, growth, named` for each place
+   * `region, x, y, people, homes, fields, sown, growth, named, realm` for each place
    * that people have worked on, ordered by region.
    */
   sites: Float32Array<ArrayBuffer>;
@@ -150,7 +150,7 @@ export interface SavedTimeline {
 }
 
 /** Numbers for each place in `Frame.sites`. */
-export const SITE_FIELDS = 9;
+export const SITE_FIELDS = 10;
 
 /** The slow-moving parts of the map, which are not sent with every frame. */
 export interface RoadMap {
@@ -162,6 +162,9 @@ export interface RoadMap {
   freight: Float32Array<ArrayBuffer>;
   /** Names of settlements by region. */
   names: ReadonlyMap<number, string>;
+  realms: Realm[];
+  /** What is told of them, oldest first. */
+  annals: Annal[];
 }
 
 /** What people have made of one region, as crates/genesis-wasm/src/settlement.rs writes it. */
@@ -192,6 +195,112 @@ export interface Site {
   market: Ware[];
   /** Those it trades with most, best first. */
   partners: { spot: Spot; name: string | null; worth: number }[];
+  /** Id of the realm it belongs to, or 0. */
+  realm: number;
+  leader: Who | null;
+  /** How close it is to leaving its realm, from 0 to 1. */
+  unrest: number;
+  /** What its people have found out, as indices into `IDEAS`. */
+  ideas: number[];
+}
+
+/** Order matches `Idea` in the engine. */
+export const IDEAS = [
+  'Pottery',
+  'Irrigation',
+  'Smelting',
+  'The loom',
+  'The plough',
+  'The wheel',
+  'Masonry',
+  'Writing',
+  'Medicine',
+  'Coinage',
+] as const;
+
+/** Order matches `Form` in the engine. */
+export const FORMS = ['Council', 'Chiefdom', 'Kingdom'] as const;
+/** Order matches `Stance` in the engine. */
+export const STANCES = ['Peace', 'Pact', 'War'] as const;
+/** Order matches `Policy` in the engine. */
+export const POLICIES = ['wait', 'pact', 'join', 'war'] as const;
+/** Order matches `Motive` in the engine. */
+export const MOTIVES = [
+  'Trust',
+  'Trade',
+  'Kinship',
+  'Safety',
+  'Ambition',
+  'Need',
+  'Risk',
+  'Weariness',
+] as const;
+
+/** A realm, as crates/genesis-wasm/src/politics.rs writes it. */
+export interface Realm {
+  id: number;
+  name: string;
+  /** Index into `FORMS`. */
+  form: number;
+  founded: number;
+  /** Where its capital is, and the name of the capital. */
+  capital: Spot;
+  seat: string | null;
+  ruler: Who | null;
+  heir: Who | null;
+  /** Rulers in a row who were children of the one before. */
+  line: number;
+  towns: number;
+  people: number;
+  /** How tired of war it is, from 0. */
+  weary: number;
+  /** What is known in its capital, as indices into `IDEAS`. */
+  ideas: number[];
+  relations: {
+    id: number;
+    name: string;
+    /** From -1 to 1. */
+    trust: number;
+    /** Index into `STANCES`. */
+    stance: number;
+    since: number | null;
+    /** Whether this realm began the war, if there is one. */
+    attacking: boolean;
+  }[];
+  /** The ruler's latest decision: when, what, about whom, and why. */
+  decided: number | null;
+  policy: number;
+  about: string | null;
+  /** One weight for each of `MOTIVES`. */
+  weights: number[];
+}
+
+/** Order matches `Deed` in the engine. */
+export const DEEDS = [
+  '',
+  'founded',
+  'pact',
+  'joined',
+  'war',
+  'captured',
+  'repelled',
+  'broke away',
+  'crowned',
+  'fell',
+  'idea',
+] as const;
+
+/** One line of the annals. Realms are named, because they may be gone. */
+export interface Annal {
+  day: number;
+  /** Index into `DEEDS`. */
+  deed: number;
+  who: string | null;
+  whom: string | null;
+  /** Index into `IDEAS`. */
+  idea: number | null;
+  spot: Spot;
+  place: string | null;
 }
 
 /** What a settlement holds of one good. Worth is in days of food. */
@@ -217,11 +326,14 @@ export const YEAR_FIELDS = [
   'injury',
   'illness',
   'age',
+  'war',
   'regions',
   'settlements',
   'farmers',
   'traded',
   'crafters',
+  'realms',
+  'ideas',
 ] as const;
 export type YearField = (typeof YEAR_FIELDS)[number];
 
@@ -243,6 +355,8 @@ export const ACTIVITIES = [
   'make tools',
   'make cloth',
   'trade',
+  'march',
+  'fight',
 ] as const;
 
 /** Order matches `Reason` in the engine. */
@@ -259,6 +373,7 @@ export const REASONS = [
   'Home',
   'Future',
   'Worth',
+  'Duty',
 ] as const;
 
 /** Order matches `needs` in crates/genesis-wasm/src/citizen.rs. */
@@ -326,7 +441,7 @@ export interface Citizen {
   }[];
   bonds: { who: Who; tie: number; warmth: number }[];
   /** Turning points in their life, oldest first. See `Moment` in the engine. */
-  events: { day: number; moment: number; other: Who | null; spot: Spot }[];
+  events: { day: number; moment: number; other: Who | null; idea: number | null; spot: Spot }[];
 }
 
 export type ToWorker =

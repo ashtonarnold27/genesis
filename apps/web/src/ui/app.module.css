@@ -1102,6 +1102,96 @@
   }
 }
 
+.allegiance,
+.politics li button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 5px 8px;
+  margin: 0 -8px;
+  border-radius: 6px;
+  box-sizing: content-box;
+  text-align: left;
+}
+
+.allegiance:hover,
+.politics li button:hover {
+  background: var(--raised);
+}
+
+.allegiance i,
+.politics li i,
+.realmName i {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+}
+
+.realmName {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.war {
+  color: #e58b7b;
+}
+
+.politics {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.politics h3 {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 3px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.politics small,
+.politics li span {
+  margin-left: auto;
+  font-weight: 400;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.chronicle {
+  max-height: min(60vh, 560px);
+  margin: 10px -8px 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--raised-strong) transparent;
+}
+
+.chronicle button {
+  display: flex;
+  gap: 14px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 6px;
+  text-align: left;
+}
+
+.chronicle button:hover {
+  background: var(--raised);
+}
+
+.chronicle span {
+  flex: none;
+  width: 34px;
+  text-align: right;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+
 .market {
   margin-top: 12px;
   border-top: 1px solid var(--line);

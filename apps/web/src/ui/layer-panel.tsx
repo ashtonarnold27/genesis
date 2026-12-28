@@ -3,6 +3,7 @@ import { BIOME_COLOURS, LAYERS, type Layer, type LayerId, type Rgb } from '@gene
 import {
   ArrowLeftRight,
   CloudRain,
+  Crown,
   Layers,
   type LucideIcon,
   Mountain,
@@ -28,6 +29,7 @@ const ICONS: Record<LayerId, LucideIcon> = {
   fields: Tractor,
   people: Users,
   trade: ArrowLeftRight,
+  realms: Crown,
 };
 
 const toCss = (colour: Rgb) => `rgb(${colour.map(Math.round).join(' ')})`;

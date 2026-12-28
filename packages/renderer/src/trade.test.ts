@@ -7,6 +7,8 @@ test('only roads that carry goods are drawn as trade', () => {
     lengths: Uint32Array.from([2, 3]),
     freight: Float32Array.from([1, 300]),
     names: new Map(),
+    realms: [],
+    annals: [],
   });
   expect([...routes.lengths]).toEqual([3]);
   // The worth of the goods takes the place of how worn the road is.

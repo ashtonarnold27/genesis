@@ -4,6 +4,7 @@ import {
   type Frame,
   REGION_CELLS,
   SITE_FIELDS,
+  type Spot,
   type WorldData,
   type WorldSettings,
 } from '@genesis/protocol';
@@ -54,6 +55,9 @@ export class Session {
           failure: null,
           selection: null,
           person: null,
+          realm: null,
+          realms: frame.roads?.realms ?? [],
+          annals: frame.roads?.annals ?? [],
           following: false,
           history: frame.history,
           branches,
@@ -75,6 +79,7 @@ export class Session {
         const previous = get().frame;
         if (frame.seek === this.#lastSeek) set({ bound: null });
         set(frame.history ? { frame, history: frame.history } : { frame });
+        if (frame.roads) set({ realms: frame.roads.realms, annals: frame.roads.annals });
         this.#view?.setFrame(frame);
         this.#attend(frame, previous);
       },
@@ -236,6 +241,7 @@ export class Session {
 
   async select(cell: Cell | null): Promise<void> {
     this.selectPerson(null);
+    set({ realm: null });
     const { world } = get();
     if (!cell || !world) {
       set({ selection: null });
@@ -269,7 +275,7 @@ export class Session {
       this.#view?.markPerson(null);
       return;
     }
-    set({ person: id, selection: null });
+    set({ person: id, selection: null, realm: null });
     this.#view?.mark(null);
     this.#view?.markPerson({ person: id, goal: null, places: [] });
     if (visit) {
@@ -278,6 +284,13 @@ export class Session {
     } else {
       this.#view?.follow(get().following);
     }
+  }
+
+  /** Looks at a realm, with its borders on the map. */
+  selectRealm(id: number | null): void {
+    void this.select(null);
+    set({ realm: id });
+    if (id !== null) this.setLayer('realms');
   }
 
   setFollowing(following: boolean): void {
@@ -305,12 +318,18 @@ export class Session {
     let best: { spot: Cell; people: number } | null = null;
     for (let i = 0; i < frame.sites.length; i += SITE_FIELDS) {
       const [, x = 0, y = 0, people = 0] = frame.sites.subarray(i, i + 4);
-      const named = frame.sites[i + SITE_FIELDS - 1] === 1;
+      const named = frame.sites[i + 8] === 1;
       if (named && people > (best?.people ?? 0)) {
         best = { spot: { x: Math.floor(x), y: Math.floor(y) }, people };
       }
     }
     if (best) this.visitPlace(best.spot);
+  }
+
+  /** Brings a spot into view, near enough to see the towns around it. */
+  look([x, y]: Spot): void {
+    const camera = this.#view?.camera;
+    if (camera) camera.moveTo(x, y, Math.min(Math.max(camera.scale, 5), 12));
   }
 
   /** Goes to a place and shows what is there. */
