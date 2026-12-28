@@ -80,7 +80,7 @@ export const TOOLS: { group: string; tools: Tool[] }[] = [
         'drought',
         [16, 45, 80],
         0.8,
-        'Two years with hardly any rain. Crops fail and the land may burn.',
+        'Two years with hardly any rain. Soil dries out and plants wither.',
       ),
       tool(
         'frost',
@@ -125,7 +125,7 @@ export const TOOLS: { group: string; tools: Tool[] }[] = [
         'volcano',
         [12, 28, 60],
         0.9,
-        'A new mountain, and ash that dims the sun for years.',
+        'A new mountain, and ash that dims the sun for a year or more.',
       ),
       tool(
         'meteor',

@@ -352,10 +352,11 @@ void main() {
     smoke += texture(uHazard, (cell - vec2(away, -away * 0.3)) / uWorld).r * (1.0 - float(i) * 0.2);
   }
   if (hazard.r + smoke > 0.004) {
-    float tongue = noised(cell * 0.55 + vec2(uTime * 0.25, uTime * 0.4)).x;
-    float lick = noised(TURN * cell * 1.9 - vec2(0.0, uTime * 1.3)).x * visible(1.9);
-    float burning = smoothstep(0.10, 0.62, hazard.r * 1.25 + (0.30 * tongue + 0.16 * lick) * min(hazard.r * 6.0, 1.0));
-    vec3 flame = vec3(0.98, 0.33, 0.09) + vec3(0.02, 0.44, 0.24) * smoothstep(0.35, 1.0, lick * 0.7 + 0.5 * tongue + 0.3 * burning);
+    vec2 heat = TURN * cell * 0.36 + vec2(uTime * 0.18, uTime * 0.3);
+    float tongue = billows(heat + 0.5 * wander.xy);
+    float lick = billows(TURN * TURN * cell * 0.75 - vec2(0.0, uTime * 0.8) + tongue) * visible(1.5);
+    float burning = smoothstep(0.04, 0.80, hazard.r * 1.25 + (0.42 * tongue + 0.22 * lick) * min(hazard.r * 6.0, 1.0));
+    vec3 flame = vec3(0.98, 0.33, 0.09) + vec3(0.02, 0.44, 0.24) * smoothstep(0.15, 1.0, lick * 0.9 + 0.6 * tongue + 0.35 * burning);
     display = mix(display, flame, land * natural * burning * 0.88);
     float drift = 0.6 + 0.6 * billows(cell * 0.11 + vec2(-uTime * 0.16, uTime * 0.05));
     display = mix(display, vec3(0.40, 0.37, 0.36), clamp(smoke * drift, 0.0, 1.0) * 0.42 * natural);
