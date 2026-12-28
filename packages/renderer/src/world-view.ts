@@ -1,3 +1,5 @@
+// Builds uniform uploads without `eval`, so strict security policies can stay on.
+import 'pixi.js/unsafe-eval';
 import type { Frame, WorldData } from '@genesis/protocol';
 import {
   BufferImageSource,
