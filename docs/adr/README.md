@@ -9,3 +9,4 @@ One page per decision that would be expensive to reverse: what was chosen, why, 
 5. [Terrain in one shader, on WebGL](0005-terrain-shader.md)
 6. [Plain arrays instead of a game engine](0006-data-layout.md)
 7. [React stays out of the frame loop](0007-react-and-the-map.md)
+8. [People decide by adding up reasons](0008-deciding.md)
