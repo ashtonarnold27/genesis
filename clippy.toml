@@ -1,0 +1,20 @@
+# The standard library documents these functions as varying by platform and Rust
+# version. Simulation code must use `genesis_core::math`, which gives the same
+# bits everywhere. See docs/adr/0001-determinism.md.
+disallowed-methods = [
+  { path = "f32::sin", reason = "not deterministic; use genesis_core::math::sin" },
+  { path = "f32::cos", reason = "not deterministic; use genesis_core::math::cos" },
+  { path = "f32::tan", reason = "not deterministic" },
+  { path = "f32::atan2", reason = "not deterministic" },
+  { path = "f32::exp", reason = "not deterministic; use genesis_core::math::exp" },
+  { path = "f32::ln", reason = "not deterministic; use genesis_core::math::ln" },
+  { path = "f32::powf", reason = "not deterministic; use genesis_core::math::powf" },
+  { path = "f32::powi", reason = "not deterministic; multiply explicitly" },
+  { path = "f32::hypot", reason = "not deterministic; use sqrt of the sum of squares" },
+  { path = "f64::sin", reason = "not deterministic" },
+  { path = "f64::cos", reason = "not deterministic" },
+  { path = "f64::exp", reason = "not deterministic" },
+  { path = "f64::ln", reason = "not deterministic" },
+  { path = "f64::powf", reason = "not deterministic" },
+  { path = "f64::powi", reason = "not deterministic" },
+]

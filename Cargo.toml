@@ -1,0 +1,38 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT"
+repository = "https://github.com/ashtonarnold27/genesis"
+publish = false
+
+[workspace.dependencies]
+genesis-core = { path = "crates/genesis-core" }
+genesis-worldgen = { path = "crates/genesis-worldgen" }
+genesis-sim = { path = "crates/genesis-sim" }
+libm = "0.2"
+proptest = { version = "1.12", default-features = false, features = ["std"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+disallowed_methods = "deny"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+
+# Generating a world unoptimised is painfully slow, and tests generate many.
+[profile.dev]
+opt-level = 2
+
+[profile.test]
+opt-level = 2
