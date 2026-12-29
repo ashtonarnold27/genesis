@@ -162,19 +162,24 @@ export class Labels {
     /** Where nothing else can go. A banner is narrower than its name. */
     const taken: Box[] = [];
     const isFree = (box: Box) => !taken.some((other) => touches(box, other));
+    const [west, east] = [0, camera.worldWidth].map((x) => camera.toScreen({ x, y: 0 }).x) as [
+      number,
+      number,
+    ];
     for (const wideName of naming ? this.#wide[naming] : []) {
       const name = wideName.name.toUpperCase();
       const at = camera.toScreen(wideName);
       const size = Math.min(26, 11 + Math.sqrt(wideName.people) * 0.55);
       const wide = (this.#measure(name) + name.length * SPREAD) * size;
-      const [left, top] = [at.x - wide / 2, at.y - size * 0.6];
+      const left = within(at.x - wide / 2, wide, west, east);
+      const top = at.y - size * 0.6;
       const right = left + wide;
       const bottom = top + size * 1.2;
       if (right < 0 || left > width || bottom < 0 || top > height) continue;
       const label = { name, size, left, top, right, bottom, isWide: true, banner: '' };
       if (!isFree(label)) continue;
       const half = (BANNER * size * 5) / 12;
-      const middle = at.x - (SPREAD * size) / 2;
+      const middle = left + (wide - SPREAD * size) / 2;
       const above = top - (BANNER + BELOW) * size;
       const cloth = { left: middle - half, right: middle + half, top: above, bottom: top };
       // Where it is too crowded for the banner, there is still the name.
@@ -254,6 +259,15 @@ export function touches(a: Box, b: Box): boolean {
     a.top < b.bottom + MARGIN / 2 &&
     b.top < a.bottom + MARGIN / 2
   );
+}
+
+/**
+ * Where a name starts so that it does not hang over the edge of the world,
+ * where a picture of the map is cut off. One that is wider than the world
+ * stays where it is.
+ */
+export function within(left: number, wide: number, west: number, east: number): number {
+  return wide > east - west ? left : Math.min(east - wide, Math.max(west, left));
 }
 
 /** Puts a name in the middle of the people it is about. */

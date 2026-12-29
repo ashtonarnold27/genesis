@@ -1,6 +1,6 @@
 import { SITE_FIELDS } from '@genesis/protocol';
 import { expect, test } from 'vitest';
-import { touches } from './labels';
+import { touches, within } from './labels';
 import { HOME_STRIDE, layOutHomes, layOutTowns, TOWN_STRIDE } from './village';
 
 const site = (region: number, homes: number) => {
@@ -58,4 +58,12 @@ test('names keep a little space between them', () => {
   expect(touches(box(0, 0), box(55, 0))).toBe(true);
   expect(touches(box(0, 0), box(70, 0))).toBe(false);
   expect(touches(box(0, 0), box(0, 30))).toBe(false);
+});
+
+test('keeps a wide name inside the edges of the world', () => {
+  expect(within(40, 50, 0, 200)).toBe(40);
+  expect(within(180, 50, 0, 200)).toBe(150);
+  expect(within(-20, 50, 0, 200)).toBe(0);
+  // There is no room for this one either way.
+  expect(within(-20, 250, 0, 200)).toBe(-20);
 });
