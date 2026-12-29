@@ -144,6 +144,8 @@ interface Scene {
   life: BufferImageSource;
   territory: BufferImageSource;
   tongues: BufferImageSource;
+  /** Places and their speech, until they are drawn. See `SPEECH_FIELDS`. */
+  speech: Float32Array | null;
   crowd: Crowd;
   people: Instances;
   ships: Instances;
@@ -297,6 +299,17 @@ export class WorldView {
     this.#layerFrom = this.#layerMix > 0.5 ? this.#layerTo : this.#layerFrom;
     this.#layerTo = index;
     this.#layerMix = this.#options.still ? 1 : 0;
+    this.#drawSpeech();
+  }
+
+  /** Works out who speaks what where, once somebody looks. */
+  #drawSpeech(): void {
+    const scene = this.#scene;
+    if (!scene?.speech || this.#layerTo !== TONGUES_LAYER) return;
+    const { tongues } = scene;
+    drawTongues(scene.speech, tongues.width, tongues.height, tongues.resource as Uint8Array);
+    tongues.update();
+    scene.speech = null;
   }
 
   /**
@@ -431,6 +444,7 @@ export class WorldView {
       life,
       territory,
       tongues,
+      speech: null,
       crowd,
       people,
       ships,
@@ -550,9 +564,8 @@ export class WorldView {
     const { territory } = scene;
     drawTerritory(sites, territory.width, territory.height, territory.resource as Uint8Array);
     territory.update();
-    const { tongues } = scene;
-    drawTongues(roads.speech.places, tongues.width, tongues.height, tongues.resource as Uint8Array);
-    tongues.update();
+    scene.speech = roads.speech.places;
+    this.#drawSpeech();
     for (const old of [scene.roads, scene.trade, scene.lanes]) {
       old?.geometry.destroy(true);
       old?.shader?.destroy();

@@ -362,7 +362,8 @@ void main() {
   float ruled = max(told, 0.55 * uNatural);
   if (ruled > 0.01 && !water) {
     vec2 ragged = (cell + vec2(wander.x, wander2.x) * 0.9 + vec2(broad.x, broad2.x) * 0.8) / uWorld;
-    vec4 realm = mix(texture(uRealms, ragged), texture(uTongues, ragged), uTonguesShown);
+    vec4 realm = texture(uRealms, ragged);
+    if (uTonguesShown > 0.0) realm = mix(realm, texture(uTongues, ragged), uTonguesShown);
     // Drawn about two pixels wide, whatever the zoom.
     float width = clamp(uPixel * 0.09, 0.025, 0.16);
     float inside = smoothstep(0.0, 0.02, realm.a);
