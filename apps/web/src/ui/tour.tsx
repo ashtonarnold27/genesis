@@ -25,7 +25,7 @@ const largestRealm = () => {
 /** Shows the country around the largest realm, or else the whole map. */
 function overlook(session: Session): void {
   const seat = largestRealm()?.capital;
-  if (seat) session.look(seat, 2.6);
+  if (seat) session.overlook(seat);
   else session.fit();
 }
 

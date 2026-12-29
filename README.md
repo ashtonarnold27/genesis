@@ -4,7 +4,7 @@
 
 [![Checks](https://github.com/ashtonarnold27/genesis/actions/workflows/ci.yml/badge.svg)](https://github.com/ashtonarnold27/genesis/actions/workflows/ci.yml)
 
-![270 years in eleven seconds: a few camps become villages, roads join them, and cities and borders appear](docs/images/history.webp)
+![270 years in eleven seconds: camps on two shores become villages, roads join them, and then ships cross the sea between them](docs/images/history.webp)
 
 _270 years of one world. Nobody drew any of it. The film was made with the button in the app._
 
@@ -31,6 +31,8 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **God mode.** Raise mountains, flood valleys, or send drought, plague, fire and volcanoes. Rivers find new beds, and people cope or move away.
 - **Ways to look closer.** Eleven map layers, a night view, charts over all of history, a chronicle that every world writes, and a film of any timeline.
 - **Yours to keep.** Links recreate a world, saves stay in your browser, and a world file carries a whole history to somebody else.
+
+![A bay between two shores, with ships on dotted lanes and jetties below a dozen towns, one of them walled](docs/images/sea.jpg)
 
 ![A generated continent in early spring, with thousands of people glowing amber along its rivers and forests](docs/images/people.jpg)
 

@@ -70,6 +70,16 @@ describe('Camera', () => {
     expect(camera.update(1 / 60)).toBe(false);
   });
 
+  it('can keep whatever lies beyond the map out of a picture', () => {
+    camera.moveTo(1000, 630, 4);
+    camera.keepInside();
+    expect(camera.toWorld({ x: 1000, y: 800 })).toEqual({ x: 1024, y: 640 });
+    // A map that is smaller than the picture goes in its middle.
+    camera.moveTo(300, 100, 1);
+    camera.keepInside();
+    expect(camera.y).toBe(320);
+  });
+
   it('never loses the map', () => {
     camera.dragBy(1e6, -1e6);
     const { x, y } = camera.toWorld({ x: 500, y: 400 });

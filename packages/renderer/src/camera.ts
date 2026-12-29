@@ -81,6 +81,20 @@ export class Camera {
     this.#clampPosition();
   }
 
+  /** Moves just far enough that nothing beyond the map is in the picture. */
+  keepInside(): void {
+    const inside = (value: number, size: number, view: number) => {
+      const margin = Math.min(size, view / this.scale) / 2;
+      return Math.min(size - margin, Math.max(margin, value));
+    };
+    const { width, height } = this.#viewport;
+    this.moveTo(
+      inside(this.x, this.worldWidth, width),
+      inside(this.y, this.worldHeight, height),
+      this.scale,
+    );
+  }
+
   toWorld(screen: Point): Point {
     return {
       x: this.x + (screen.x - this.#viewport.width / 2) / this.scale,

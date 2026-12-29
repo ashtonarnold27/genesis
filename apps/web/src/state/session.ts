@@ -524,6 +524,12 @@ export class Session {
     if (best) this.visitPlace(best.spot);
   }
 
+  /** Shows a spot and the country around it. */
+  overlook([x, y]: Spot): void {
+    this.#view?.camera?.moveTo(x, y, 2.6);
+    this.#view?.camera?.keepInside();
+  }
+
   /** Shows the harbour that most people live by, and the sea before it. */
   visitHarbour(): void {
     const { harbours } = get();
@@ -680,6 +686,7 @@ export class Session {
     [picture.width, picture.height] = [even(box.width), even(box.height)];
     set({ filming: 0, selection: null, person: null, realm: null, following: false });
     view.setOptions({ still: true });
+    view.camera?.keepInside();
     let recorder: Recorder | null = null;
     try {
       recorder = await Recorder.open(picture.width, picture.height, pace);
