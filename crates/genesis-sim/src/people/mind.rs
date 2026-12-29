@@ -6,6 +6,8 @@
 //! simpler than the usual product of curves, and it can be shown to a person
 //! as it is: these things spoke for it, and these against.
 
+use std::cell::Cell;
+
 use genesis_core::math::{length, smoothstep};
 
 use super::People;
@@ -27,6 +29,10 @@ const TRADE_REACH: f32 = 13.0;
 /// The most that worth can count for, in good days. Nobody lets a high price
 /// come before hunger.
 const MOST_WORTH: f32 = 1.3;
+/// How much somebody on the way would rather go on than turn round.
+const RESOLVE: f32 = 0.16;
+/// Allows for rounding where a score is only estimated.
+const MARGIN: f32 = 1e-3;
 /// Days of food that a day's making has to bring before it is worth starting.
 const IDLE: f32 = 0.6;
 
@@ -106,16 +112,24 @@ impl People {
         let caution = 1.3 - traits.bold;
 
         let mut decision = Decision { day: scene.today, ..Default::default() };
+        // What an option has to beat to be worth keeping.
+        let bar = Cell::new(f32::NEG_INFINITY);
         let mut weigh = |option: Choice| {
             let same = option.activity == plan.activity && option.goal == plan.goal;
             let resolve = if !same {
                 0.0
             } else if option.activity.is_journey() {
-                0.16
+                RESOLVE
             } else {
                 0.03
             };
-            decision.consider(option.because(Reason::Resolve, resolve));
+            let option = option.because(Reason::Resolve, resolve);
+            // Adding up the reasons takes longer than anything else here, so
+            // it is done once, and most options are worse than all that were kept.
+            if option.score() > bar.get() {
+                decision.consider(option);
+                bar.set(decision.bar());
+            }
         };
         let start = |activity: Activity, goal: usize| Choice {
             activity,
@@ -218,6 +232,7 @@ impl People {
         let here_warmth = scene.environment.usual_temperature(here);
         let company = self.whereabouts(i, scene.land);
         let near_here = company.pull(scene.land, here);
+        let most_company = (company.most() - near_here).max(0.0);
         // Someone single looks for people they might share a life with.
         let hopes = if self.is_seeking(i, scene.today) && !self.has_prospect(i, scene.today) {
             0.6
@@ -227,6 +242,7 @@ impl People {
         // A large place offers work and company that a hamlet does not.
         let ambition = 0.16 + 0.50 * traits.bold;
         let bustle = |people: f32| smoothstep(40.0, 900.0, people).sqrt();
+        let here_bustle = bustle(people);
         // Leaving a home costs something, and going back to it is worth as much.
         let attached = |place: usize| {
             if living.home() == Some(place) {
@@ -236,6 +252,25 @@ impl People {
             }
         };
         let bitter = smoothstep(-4.0, -22.0, temperature);
+        // Most journeys are not worth making, so an estimate that is never too
+        // low comes first. It takes the best company as given, because where
+        // everybody is takes long to work out.
+        let hopeless = |goal: usize, days: f32, bounty: f32, water: f32, extra: f32| {
+            let patience = 1.0 / (1.0 + 0.13 * days);
+            let warmer = scene.environment.usual_temperature(goal) - here_warmth;
+            let most = food_ahead * (bounty - here_bounty) / GOOD_DAY
+                + (thirst + 0.10) * (water - here_water)
+                + (cold + 0.05) * (warmer / 9.0).clamp(-1.0, 1.0)
+                + most_company * (0.22 + 0.30 * traits.sociable)
+                + (attached(goal) - attached(here));
+            let costs = 0.035 * days
+                + 0.04
+                + 0.5 * tired
+                + 0.03 * dependents
+                + (0.02 + 0.25 * bitter) * caution;
+            let resolve = if plan.goal == goal as u32 { RESOLVE } else { 0.0 };
+            most * patience + extra + resolve - costs + MARGIN < bar.get()
+        };
         let journey = |activity: Activity, goal: usize, days: f32, bounty: f32, water: f32| {
             let patience = 1.0 / (1.0 + 0.13 * days);
             let gain = (bounty - here_bounty) / GOOD_DAY;
@@ -264,19 +299,25 @@ impl People {
             let days = regions * 1.7;
             let trust = place.trust(scene.today);
             let gathering = place.people / (place.people + 6.0);
+            let worth = ambition * (bustle(place.people * trust) - here_bustle);
+            let worth = worth / (1.0 + 0.1 * days);
+            let others = hopes * gathering * trust / (1.0 + 0.1 * days);
+            if hopeless(goal, days, place.bounty * trust, place.water, worth + others) {
+                continue;
+            }
             weigh(
                 journey(Activity::Travel, goal, days, place.bounty * trust, place.water)
-                    .because(
-                        Reason::Worth,
-                        ambition * (bustle(place.people * trust) - bustle(people))
-                            / (1.0 + 0.1 * days),
-                    )
-                    .because(Reason::Company, hopes * gathering * trust / (1.0 + 0.1 * days)),
+                    .because(Reason::Worth, worth)
+                    .because(Reason::Company, others),
             );
         }
+        let hauling = 0.25 + 0.4 * traits.bold;
+        let haul_costs = |days: f32| {
+            0.06 + 0.004 * days + 0.5 * tired + 0.04 * dependents + (0.02 + 0.3 * bitter) * caution
+        };
         let haul = |goal: usize, worth: f32, days: f32| {
             start(Activity::Trade, goal)
-                .because(Reason::Worth, (0.25 + 0.4 * traits.bold) * worth.min(MOST_WORTH))
+                .because(Reason::Worth, hauling * worth.min(MOST_WORTH))
                 .because(Reason::Effort, -0.06 - 0.004 * days - 0.5 * tired - 0.04 * dependents)
                 .because(Reason::Danger, -(0.02 + 0.3 * bitter) * caution)
         };
@@ -310,6 +351,11 @@ impl People {
                 if regions > TRADE_REACH {
                     continue;
                 }
+                // Even the best deal may not be worth the walk.
+                let days = regions * 3.4 + 2.0;
+                if hauling * MOST_WORTH - haul_costs(days) + RESOLVE + MARGIN < bar.get() {
+                    continue;
+                }
                 let Some(deal) = best_deal(prices, place.prices.unpack(), spare, site.carts())
                 else {
                     continue;
@@ -318,9 +364,11 @@ impl People {
                 if welcome == 0.0 {
                     continue;
                 }
-                let days = regions * 3.4 + 2.0;
                 let worth = ease * welcome * deal.gain * place.trust(scene.today) / days / GOOD_DAY;
-                weigh(haul(goal, worth, days));
+                let most = hauling * worth.min(MOST_WORTH) - haul_costs(days);
+                if most + RESOLVE + MARGIN >= bar.get() {
+                    weigh(haul(goal, worth, days));
+                }
             }
         }
         for (goal, days) in scene.land.ways(here) {
@@ -328,11 +376,16 @@ impl People {
             if known > 0.45 {
                 continue;
             }
-            let option =
-                journey(Activity::Explore, goal, days, scene.glimpse(goal), scene.water(goal))
-                    .because(Reason::Curiosity, restless * (1.0 - known))
-                    .because(Reason::Danger, -0.05 * caution);
-            weigh(option);
+            let (glimpse, water) = (scene.glimpse(goal), scene.water(goal));
+            let curiosity = restless * (1.0 - known);
+            if hopeless(goal, days, glimpse, water, curiosity - 0.05 * caution) {
+                continue;
+            }
+            weigh(
+                journey(Activity::Explore, goal, days, glimpse, water)
+                    .because(Reason::Curiosity, curiosity)
+                    .because(Reason::Danger, -0.05 * caution),
+            );
         }
         // Follow someone dear to where they went, even to an unknown place.
         for dear in company.iter().filter(|dear| dear.warmth > 0.45) {
@@ -400,14 +453,22 @@ impl Company {
         self.dear[..self.count].iter()
     }
 
+    /// What a place would offer if everybody were there. None offers more.
+    fn most(&self) -> f32 {
+        self.sum(|_| 0.0)
+    }
+
     /// How much of the company they care about is at a place, or on the way
     /// there. Bands hold together, and split, through this alone.
     fn pull(&self, land: &Land, region: usize) -> f32 {
         let [x, y] = land.spot(region);
+        self.sum(|dear| if dear.comes_along { 0.0 } else { length(dear.at[0] - x, dear.at[1] - y) })
+    }
+
+    fn sum(&self, apart: impl Fn(&Dear) -> f32) -> f32 {
         let (mut closest, mut pull) = (0.0, 0.0);
         for dear in self.iter() {
-            let apart = if dear.comes_along { 0.0 } else { length(dear.at[0] - x, dear.at[1] - y) };
-            let pulled = dear.warmth * (1.0 - apart / 2.5).max(0.0);
+            let pulled = dear.warmth * (1.0 - apart(dear) / 2.5).max(0.0);
             match dear.tie {
                 Tie::Partner => closest += 1.7 * pulled,
                 Tie::Child | Tie::Parent => pull += 1.2 * pulled,

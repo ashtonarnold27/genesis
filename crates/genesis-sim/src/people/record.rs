@@ -368,11 +368,20 @@ impl Decision {
         self.options.iter_mut().for_each(|option| option.visit(f));
     }
 
+    /// The score that an option has to beat to be kept.
+    pub fn bar(&self) -> f32 {
+        if self.count as usize == OPTIONS {
+            self.options[OPTIONS - 1].score()
+        } else {
+            f32::NEG_INFINITY
+        }
+    }
+
     /// Adds an option, keeping only the best few in order.
     pub fn consider(&mut self, option: Choice) {
         // Most options are worse than all that were kept, so that is checked first.
         let score = option.score();
-        if self.count as usize == OPTIONS && self.options[OPTIONS - 1].score() >= score {
+        if self.bar() >= score {
             return;
         }
         // Several friends in one place are still one place to go.
@@ -427,6 +436,15 @@ pub struct Memory {
     pub places: [Place; PLACES],
 }
 
+/// Where the least of these is, by some measure, and how much that is.
+fn least_of<T>(items: &[T], measure: impl Fn(&T) -> f32) -> (usize, f32) {
+    items
+        .iter()
+        .map(measure)
+        .enumerate()
+        .fold((0, f32::INFINITY), |least, this| if this.1 < least.1 { this } else { least })
+}
+
 impl Memory {
     pub fn visit(&mut self, f: &mut impl Fields) {
         for place in &mut self.places {
@@ -461,13 +479,7 @@ impl Memory {
                 (p.bounty + p.water * 0.5 + p.people * 0.05 + market + 0.2) * p.trust(today)
             }
         };
-        let mut worst = 0;
-        for i in 1..PLACES {
-            if worth(&self.places[i]) < worth(&self.places[worst]) {
-                worst = i;
-            }
-        }
-        self.places[worst] = place;
+        self.places[least_of(&self.places, worth).0] = place;
         true
     }
 
@@ -551,13 +563,8 @@ impl Bonds {
             (_, Tie::Parent | Tie::Child) => 2.0 + b.warmth,
             (_, Tie::Partner) => 4.0,
         };
-        let mut faintest = 0;
-        for i in 1..BONDS {
-            if ease(&self.all[i]) < ease(&self.all[faintest]) {
-                faintest = i;
-            }
-        }
-        if ease(&self.all[faintest]) < ease(&bond) {
+        let (faintest, least) = least_of(&self.all, ease);
+        if least < ease(&bond) {
             self.all[faintest] = bond;
         }
     }
