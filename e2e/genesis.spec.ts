@@ -61,7 +61,7 @@ test('a person can be met, understood and left again', async ({ page }) => {
 test('people settle down, and a settlement can be visited', async ({ page }) => {
   // Farming is invented early in this world, but it still takes some decades.
   test.setTimeout(180_000);
-  const problems = await open(page, '/#seed=early-10');
+  const problems = await open(page, '/#seed=early-17');
   await page.getByRole('radio', { name: '1 year a second' }).click();
   const visit = page.getByRole('button', { name: 'Visit the largest settlement' });
   await expect(visit).toBeVisible({ timeout: 140_000 });
@@ -85,17 +85,13 @@ test('people settle down, and a settlement can be visited', async ({ page }) => 
 test('a realm can be looked into, and its history retraced', async ({ page }) => {
   test.setTimeout(120_000);
   // People gather early in this world, so their first realm does not take long.
-  const problems = await open(page, '/#seed=early-10');
+  const problems = await open(page, '/#seed=early-12');
   await page.getByRole('radio', { name: '1 year a second' }).click();
-  const read = page.getByRole('button', { name: 'Read the chronicle' });
-  await expect(read).toBeVisible({ timeout: 80_000 });
+  const realms = page.getByRole('region', { name: 'Realms' }).getByRole('listitem');
+  await expect(realms.first()).toBeVisible({ timeout: 80_000 });
   await pause(page);
 
-  await page
-    .getByRole('region', { name: 'Realms' })
-    .getByRole('listitem')
-    .getByRole('button')
-    .click();
+  await realms.first().getByRole('button').click();
   const realm = page.getByRole('complementary', { name: 'Selected realm' });
   await expect(realm.getByRole('heading', { name: /^Council of / })).toBeVisible();
   await expect(realm.getByRole('listitem').filter({ hasText: /Ruler$/ })).toBeVisible();
@@ -105,7 +101,7 @@ test('a realm can be looked into, and its history retraced', async ({ page }) =>
   await expect(place.getByRole('button', { name: /^Council of / })).toBeVisible();
   await page.keyboard.press('Escape');
 
-  await read.click();
+  await page.getByRole('button', { name: 'Read the chronicle' }).click();
   const chronicle = page.getByRole('dialog', { name: 'Chronicle' });
   await chronicle.getByRole('button', { name: 'Wars' }).click();
   await expect(chronicle.getByRole('listitem')).toHaveCount(0);
@@ -433,6 +429,27 @@ test('a family can be followed through its generations and seen on the map', asy
   await expect(banner).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(banner).toBeHidden();
+  expect(problems).toEqual([]);
+});
+
+test('languages can be seen on the map and compared', async ({ page }) => {
+  const problems = await open(page, '/#seed=ember-coast');
+  // The first bands come from far apart, and each brings its own words.
+  await page.getByRole('radio', { name: 'Languages' }).click();
+  const legend = page.getByRole('region', { name: 'Languages spoken' });
+  await expect(legend.getByRole('listitem').first()).toContainText('%');
+  await legend.getByRole('button', { name: 'Compare' }).click();
+
+  const table = page.getByRole('dialog', { name: 'Languages' });
+  await expect(table.getByRole('columnheader', { name: 'water' })).toBeVisible();
+  await expect(table.getByRole('img', { name: 'How the languages may be related' })).toBeVisible();
+  await table.getByRole('rowheader').first().getByRole('button').click();
+  await expect(table).toBeHidden();
+  await expect(page.getByRole('radio', { name: 'Languages' })).toBeChecked();
+
+  await page.getByRole('button', { name: 'Meet someone' }).click();
+  const person = page.getByRole('complementary', { name: 'Selected person' });
+  await expect(person.getByRole('heading', { name: 'Speech' })).toBeVisible();
   expect(problems).toEqual([]);
 });
 
