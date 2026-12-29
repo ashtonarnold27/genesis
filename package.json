@@ -19,6 +19,7 @@
     "test": "vitest run",
     "showcase": "node scripts/make-showcase.mjs",
     "measure": "node scripts/measure.mjs",
+    "ask": "node scripts/ask.mjs",
     "test:parity": "node scripts/check-parity.mjs",
     "test:browser": "playwright test --project=chromium --project=phone",
     "test:browsers": "playwright test --project=firefox --project=webkit"

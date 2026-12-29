@@ -22,6 +22,10 @@ import {
   type Toll,
   type Ware,
 } from '@genesis/protocol';
+import { OUTCOMES, type Outcome } from '../lab/outcomes';
+import type { Question } from '../lab/questions';
+import type { Comparison } from '../lab/statistics';
+import type { Verdict } from '../state/lab';
 
 /** Turns the engine's numbers about a person into plain sentences. */
 
@@ -516,4 +520,41 @@ export function causeText(cause: string): string {
     sea: 'shipwreck',
   };
   return longer[cause] ?? cause;
+}
+
+/** A difference with its direction, such as "+12" or "−0.3". */
+function signed(value: number): string {
+  const size = Math.abs(value);
+  const text = size.toLocaleString(undefined, { maximumFractionDigits: size < 10 ? 1 : 0 });
+  if (text === '0') return '0';
+  return `${value > 0 ? '+' : '−'}${text}`;
+}
+
+/** How large a difference is, and how large it may be: "+36%, between +12% and +60%". */
+export function shiftText(
+  { a, shift, low, high }: Comparison,
+  { relative }: Pick<Outcome, 'relative'>,
+): string {
+  const share = relative && a > 0;
+  const text = (value: number) =>
+    Number.isFinite(value)
+      ? `${signed(share ? (100 * value) / a : value)}${share ? '%' : ''}`
+      : '?';
+  if (low === 0 && high === 0) return 'No difference';
+  return `${text(shift)}, between ${text(low)} and ${text(high)}`;
+}
+
+/** What an experiment found, in a sentence. */
+export function summary(
+  found: readonly ({ comparison: Comparison; verdict: Verdict } | null)[],
+  { arms: [, { name }] }: Question,
+): string {
+  const clear = OUTCOMES.flatMap(({ words: [more, fewer] }, i) => {
+    const finding = found[i];
+    if (finding?.verdict !== 'clear') return [];
+    return [finding.comparison.shift > 0 ? more : fewer];
+  });
+  if (clear.length === 0) return 'Nothing here stands out from luck.';
+  const last = clear.pop();
+  return `${name}: ${clear.length > 0 ? `${clear.join(', ')} and ${last}` : last}.`;
 }
