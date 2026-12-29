@@ -26,6 +26,7 @@ import {
   type Ware,
 } from '@genesis/protocol';
 import { bannerOf } from '@genesis/renderer';
+import type { Comparison as Timelines } from '../compare/gather';
 import { OUTCOMES, type Outcome } from '../lab/outcomes';
 import type { Question } from '../lab/questions';
 import type { Comparison } from '../lab/statistics';
@@ -616,6 +617,15 @@ export function shiftText(
       : '?';
   if (low === 0 && high === 0) return 'No difference';
   return `${text(shift)}, between ${text(low)} and ${text(high)}`;
+}
+
+/** When two timelines parted, and when they are looked at. */
+export function compareText({ tick, split, sides: [a, b] }: Timelines): string {
+  const years = Math.floor((tick - split) / DAYS_PER_YEAR);
+  const since = years < 1 ? 'less than a year' : years === 1 ? 'one year' : `${years} years`;
+  const day = dayText(tick).toLowerCase();
+  if (tick <= split) return `${a.name} and ${b.name} are still the same in ${day}.`;
+  return `The same land in ${day}, ${since} after the two parted.`;
 }
 
 /** What an experiment found, in a sentence. */

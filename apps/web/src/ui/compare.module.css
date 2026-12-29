@@ -1,0 +1,207 @@
+.lead {
+  margin-top: 6px;
+  color: var(--quiet);
+}
+
+.sights {
+  display: flex;
+  gap: 2px;
+  padding: 0;
+  margin: 14px 0 10px;
+  border: 0;
+}
+
+.sights button {
+  min-height: 34px;
+  padding: 0 14px;
+  color: var(--quiet);
+  border-radius: 8px;
+}
+
+.sights button:hover {
+  background: var(--raised);
+}
+
+.sights [aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--raised-strong);
+}
+
+.maps {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+.maps img {
+  display: block;
+  width: 100%;
+  user-select: none;
+}
+
+.over {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 calc(100% - var(--split)) 0 0);
+}
+
+.name {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  max-width: 45%;
+  padding: 4px 10px;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: rgb(8 12 17 / 0.78);
+  border-radius: 7px;
+}
+
+.name.right {
+  right: 10px;
+  left: auto;
+}
+
+.edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--split);
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink);
+  box-shadow: 0 0 8px rgb(0 0 0 / 0.6);
+}
+
+.edge svg {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 36px;
+  height: 36px;
+  padding: 8px;
+  color: #10161d;
+  background: var(--ink);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* The numbers go beside the map where there is room for both. */
+@media (min-width: 900px) {
+  .columns {
+    display: grid;
+    grid-template-columns: 1fr 270px;
+    gap: 24px;
+  }
+
+  /* As large as the window's height allows. */
+  .columns > :first-child {
+    width: min(100%, calc((100dvh - 230px) * 1.6));
+  }
+
+  .columns > :last-child {
+    padding-top: 44px;
+  }
+}
+
+/* The real slider lies over the whole picture, so it can be held anywhere. */
+.maps input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: ew-resize;
+  appearance: none;
+  opacity: 0;
+}
+
+/* Without a width of its own, the thumb is exactly where the edge is. */
+.maps input::-webkit-slider-thumb {
+  width: 1px;
+  height: 100%;
+  appearance: none;
+}
+
+.maps input::-moz-range-thumb {
+  width: 1px;
+  height: 100%;
+  border: 0;
+}
+
+.maps:has(input:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.numbers {
+  width: 100%;
+  margin-top: 14px;
+  font-variant-numeric: tabular-nums;
+  border-collapse: collapse;
+}
+
+.numbers th,
+.numbers td {
+  padding: 5px 0 5px 10px;
+  text-align: right;
+}
+
+.numbers th {
+  font-weight: 400;
+  color: var(--quiet);
+}
+
+.numbers tbody tr {
+  border-top: 1px solid var(--line);
+}
+
+.numbers th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.others {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 14px;
+  color: var(--quiet);
+}
+
+.others button {
+  min-height: 32px;
+  padding: 0 12px;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+.others button:hover {
+  background: var(--raised);
+}
+
+.realms h3 {
+  margin: 16px 0 6px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--quiet);
+}
+
+.realms ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.realms li {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}

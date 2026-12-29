@@ -12,6 +12,7 @@ import type {
 } from '@genesis/protocol';
 import type { LayerId } from '@genesis/renderer';
 import { create } from 'zustand';
+import type { Comparison } from '../compare/gather';
 import type { Experiment } from './lab';
 
 export interface Cell {
@@ -22,6 +23,13 @@ export interface Cell {
 export interface Selection extends Cell {
   /** The way water takes to the sea, as `x, y` pairs. Null until known. */
   route: Float32Array | null;
+}
+
+/** Something that takes a journey through history to make. */
+export interface Making {
+  what: 'film' | 'book' | 'comparison';
+  /** From 0 to 1. */
+  done: number;
 }
 
 /** A day on one branch of history. */
@@ -37,6 +45,7 @@ export type Dialog =
   | 'chronicle'
   | 'analytics'
   | 'experiments'
+  | 'compare'
   | 'family'
   | 'languages'
   | 'book'
@@ -100,12 +109,14 @@ interface State {
   /** The latest question put to many worlds. It goes on while the map is used. */
   experiment: Experiment | null;
   /**
-   * The film or book being made, and how much of it is done, from 0 to 1. The
+   * The film, book or comparison being made, and how much of it is done, from 0 to 1. The
    * map travels through history meanwhile, so everything else has to wait.
    */
-  making: { what: 'film' | 'book'; done: number } | null;
+  making: Making | null;
   /** The book that was made last. */
   book: { pages: string; name: string } | null;
+  /** The timelines that were compared last. */
+  comparison: Comparison | null;
   /** The step of the guided tour. Null while there is none. */
   tour: number | null;
   /** Whether a newcomer is offered the tour. */
@@ -157,6 +168,7 @@ export const useStore = create<State>()(() => ({
   experiment: null,
   making: null,
   book: null,
+  comparison: null,
   tour: null,
   invited: false,
   showcase: false,

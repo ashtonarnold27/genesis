@@ -12,6 +12,7 @@ import {
   Pencil,
   RotateCcw,
   SkipForward,
+  SquareSplitHorizontal,
   StepBack,
   StepForward,
   Trash2,
@@ -157,6 +158,14 @@ function Panel({ session }: { session: Session }) {
             run={() => void session.makeBook()}
             text="Book"
           />
+          {branches.length > 1 && (
+            <Tool
+              name="Compare this timeline with another"
+              icon={SquareSplitHorizontal}
+              run={() => void session.compare()}
+              text="Compare"
+            />
+          )}
           <Tool
             name="Start a new timeline here"
             icon={GitBranchPlus}

@@ -353,6 +353,56 @@ test('a disaster in the past starts a timeline of its own', async ({ page }) => 
   expect(problems).toEqual([]);
 });
 
+test('two timelines can be compared on the same day', async ({ page }) => {
+  test.slow();
+  const problems = await open(page, '/#seed=genesis&land=0.3');
+  const compare = page.getByRole('button', { name: 'Compare this timeline with another' });
+  await page.getByRole('radio', { name: '1 year a second' }).click();
+  await expect(year(page)).toHaveText(from(4));
+  await pause(page);
+  // There is nothing to compare with yet.
+  await expect(compare).toBeHidden();
+  await page.keyboard.press('[');
+  await expect(page.getByText('Watching the past')).toBeVisible();
+  await page.getByRole('button', { name: 'Climate' }).click();
+  await page.getByRole('slider', { name: 'Temperature' }).press('ArrowRight');
+  await page.getByRole('radio', { name: '1 year a second' }).click();
+  await expect(year(page)).toHaveText(from(5));
+  await pause(page);
+  const stopped = (await year(page).textContent()) ?? '';
+  await compare.click();
+
+  const dialog = page.getByRole('dialog', { name: 'Two timelines' });
+  await expect(dialog).toBeVisible({ timeout: 120_000 });
+  await expect(
+    dialog.getByText(/^The same land in year \d+.* after the two parted\.$/),
+  ).toBeVisible();
+  await expect(dialog.getByRole('columnheader')).toHaveText(['Original', '0.5° warmer']);
+  await expect(dialog.getByRole('row', { name: /^People \d+ \d+$/ })).toBeVisible();
+
+  // The same pictures, more or less of the first.
+  const slider = dialog.getByRole('slider', { name: 'How much of Original is shown' });
+  await expect(slider).toHaveValue('50');
+  await slider.press('Home');
+  await expect(slider).toHaveValue('0');
+  const land = await dialog.getByRole('img', { name: /^Original/ }).getAttribute('src');
+  expect(land).toMatch(/^data:image\/jpeg/);
+  await dialog.getByRole('button', { name: 'Realms' }).click();
+  await expect(dialog.getByRole('img', { name: /^Original/ })).not.toHaveAttribute(
+    'src',
+    land ?? '',
+  );
+
+  // The timeline that was being watched is still there, on the same day.
+  await page.keyboard.press('Escape');
+  await expect(year(page)).toHaveText(stopped);
+  await expect(page.getByRole('button', { name: 'Watch 0.5° warmer' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  expect(problems).toEqual([]);
+});
+
 test('a film can be made of a timeline', async ({ page }) => {
   // It shares the machine with a test that keeps every core busy. Below, a film
   // that gets stuck is noticed long before this.

@@ -29,7 +29,7 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **Languages that nobody designed.** Children learn from their parents and get a little wrong. Peoples who lose touch stop understanding each other, neighbours borrow words, and towns are named in what is spoken there.
 - **Realms that rise and fall.** Leaders weigh trust, need and ambition before they make a pact or go to war. Twelve ideas, from pottery to coinage, are thought of at work and spread with travellers. Each realm's banner is worked out from where it began, who founded it and how it is ruled.
 - **Worlds with causes.** Plates raise mountains, rivers carve them down, and deserts lie where the air arrives dry.
-- **Time travel and branches.** Go to any day that has passed and see it exactly as it was. Change something, and compare the two histories.
+- **Time travel and branches.** Go to any day that has passed and see it exactly as it was. Change something, and lay the two histories over each other as maps of the same day.
 - **Questions put to many worlds.** One history proves nothing, so ask what islands, warmth or a plague do in up to 48 worlds. An exact test says whether the difference is more than luck, and a second round in fresh worlds whether it holds up. [What came out](docs/findings.md).
 - **A history book of any world.** One click cuts the past into chapters where it changed course, and sets them in one printable file with a map of every era. Each sentence follows from the record.
 - **God mode.** Raise mountains, flood valleys, or send drought, plague, fire and volcanoes. Rivers find new beds, and people cope or move away.
@@ -51,6 +51,8 @@ There is no server, no account and no paid service. The engine is written in Rus
 ![Two pages of a history book: a map above the title and contents, and a chapter called The first war with its map, its numbers and its events](docs/images/book.jpg)
 
 ![Nine realms in their own colours on a dark map. Over each name hangs its banner: a pick, an ear of grain, the sun, a stag and a fish](docs/images/realms.jpg)
+
+![One world in year 270, twice. Left of a movable line it went on as it was, right of it the climate turned colder 60 years ago. Lists name the realms that exist in both or in one](docs/images/compare.jpg)
 
 ![Nine charts that compare a world with the same world after the rain failed, above its turning points and causes of death](docs/images/analytics.jpg)
 

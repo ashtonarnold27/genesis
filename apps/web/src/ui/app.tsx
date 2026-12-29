@@ -6,6 +6,7 @@ import { useStore } from '../state/store';
 import { AnalyticsDialog } from './analytics';
 import css from './app.module.css';
 import { BookDialog } from './book';
+import { CompareDialog } from './compare';
 import { ChronicleDialog, HelpDialog, NewWorldDialog, SavesDialog } from './dialogs';
 import { ExperimentsDialog } from './experiments';
 import { FamilyDialog, KinBanner } from './family';
@@ -97,6 +98,7 @@ export function App({ session }: { session: Session }) {
       {dialog === 'experiments' && <ExperimentsDialog session={session} />}
       {dialog === 'languages' && <LanguagesDialog session={session} />}
       {dialog === 'book' && <BookDialog session={session} />}
+      {dialog === 'compare' && <CompareDialog session={session} />}
       {dialog === 'family' && <FamilyDialog session={session} />}
       {dialog === 'help' && <HelpDialog session={session} />}
       <div role="status">
@@ -110,7 +112,13 @@ export function App({ session }: { session: Session }) {
   );
 }
 
-/** Shown while history is travelled through for a film or a book. */
+const MADE = {
+  film: { name: 'Film', hint: 'Move the map while it runs, and the film moves along.' },
+  book: { name: 'Book', hint: 'It visits the end of every chapter to take a picture.' },
+  comparison: { name: 'Comparison', hint: 'It visits the same day in both timelines.' },
+} as const;
+
+/** Shown while history is travelled through to make something. */
 function Making({ session }: { session: Session }) {
   const { what, done } = useStore((s) => s.making) ?? { what: 'film', done: 0 };
   return (
@@ -121,18 +129,14 @@ function Making({ session }: { session: Session }) {
       <div
         className={css.progress}
         role="progressbar"
-        aria-label={what === 'film' ? 'Film' : 'Book'}
+        aria-label={MADE[what].name}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.floor(done * 100)}
       >
         <i style={{ transform: `scaleX(${done})` }} />
       </div>
-      <p className={css.note}>
-        {what === 'film'
-          ? 'Move the map while it runs, and the film moves along.'
-          : 'It visits the end of every chapter to take a picture.'}
-      </p>
+      <p className={css.note}>{MADE[what].hint}</p>
       <button type="button" className={css.button} onClick={() => session.stopMaking()}>
         Cancel
       </button>

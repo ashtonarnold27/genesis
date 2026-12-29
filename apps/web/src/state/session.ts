@@ -19,6 +19,7 @@ import {
 import { type LayerId, WorldView } from '@genesis/renderer';
 import { gather } from '../book/gather';
 import { toPages } from '../book/pages';
+import { gather as compare } from '../compare/gather';
 import { EngineClient } from '../engine/client';
 import { planFilm } from '../film/plan';
 import { Recorder } from '../film/recorder';
@@ -29,8 +30,8 @@ import { coveredByPanels } from '../ui/covered';
 import { positionOf } from '../ui/person';
 import { isJourney, tollText } from '../ui/words';
 import { toLink } from './link';
-import { type Cell, type Moment, notify, SPEEDS, useStore } from './store';
-import { endOf, playhead, sharedUntil } from './timeline';
+import { type Cell, type Making, type Moment, notify, SPEEDS, useStore } from './store';
+import { dayFor, endOf, playhead, rivalOf, sharedUntil } from './timeline';
 import { isBrush, toolFor } from './tools';
 
 const set = useStore.setState;
@@ -772,41 +773,76 @@ export class Session {
    * through history, but it only stops once for each chapter.
    */
   async makeBook(): Promise<void> {
-    const { world, frame, branches, making, layer, clouds, night } = get();
-    const view = this.#view;
-    const camera = view?.camera;
+    const { world, frame, branches } = get();
     const line = branches.find(({ id }) => id === frame?.branch);
-    if (!world || !frame || !view || !camera || !line || making) return;
-    const from: Moment = { branch: line.id, tick: frame.tick };
+    if (!world || !frame || !line) return;
     const last = endOf(line, frame);
     if (last < DAYS_PER_YEAR) {
       notify('Let a year or more go by first.');
       return;
     }
-    this.setPlaying(false);
-    const { x, y, scale } = camera;
-    set({
-      making: { what: 'book', done: 0 },
-      dialog: null,
-      ...{ selection: null, person: null, realm: null, following: false },
-    });
-    this.#view?.markPerson(null);
-    view.setOptions({ still: true, clouds: false, night: false });
-    try {
+    await this.#travel('book', async (view, journey) => {
       const material = await gather({
+        ...journey,
         world,
         view,
         last,
         arrive: (tick) => this.#arrive({ branch: line.id, tick }),
         meet: (id) => this.#lookInto(id),
-        report: (done) => get().making && set({ making: { what: 'book', done } }),
-        stopped: () => get().making === null,
       });
       if (!material) return;
       const name = `${fileName(world.settings.seed)}-history.html`;
       set({ book: { pages: toPages(material), name }, dialog: 'book' });
+    });
+  }
+
+  /** Holds this timeline against another one, by default the one it left. */
+  async compare(rival?: number): Promise<void> {
+    const { world, frame, branches } = get();
+    const line = branches.find(({ id }) => id === frame?.branch);
+    if (!world || !frame || !line) return;
+    const other =
+      rival === undefined ? rivalOf(branches, line) : branches.find((b) => b.id === rival);
+    if (!other || other === line) return;
+    // The older one goes to the left.
+    const pair = other.id < line.id ? ([other, line] as const) : ([line, other] as const);
+    const tick = dayFor({ branches, frame }, line, other);
+    await this.#travel('comparison', async (view, journey) => {
+      const arrive = (moment: Moment) => this.#arrive(moment);
+      const comparison = await compare({ ...journey, world, view, tick, pair, arrive });
+      if (comparison) set({ comparison, dialog: 'compare' });
+    });
+  }
+
+  /** Goes through history for some purpose, and puts everything back after. */
+  async #travel(
+    what: Making['what'],
+    job: (
+      view: WorldView,
+      journey: { report: (done: number) => void; stopped: () => boolean },
+    ) => Promise<void>,
+  ): Promise<void> {
+    const { frame, making, layer, clouds, night } = get();
+    const view = this.#view;
+    const camera = view?.camera;
+    if (!frame || !view || !camera || making) return;
+    const from: Moment = { branch: frame.branch, tick: frame.tick };
+    this.setPlaying(false);
+    const { x, y, scale } = camera;
+    set({
+      making: { what, done: 0 },
+      dialog: null,
+      ...{ selection: null, person: null, realm: null, following: false },
+    });
+    view.markPerson(null);
+    view.setOptions({ still: true, clouds: false, night: false });
+    try {
+      await job(view, {
+        report: (done) => get().making && set({ making: { what, done } }),
+        stopped: () => get().making === null,
+      });
     } catch {
-      notify('The book could not be made.');
+      notify(`The ${what} could not be made.`);
     } finally {
       set({ making: null });
       this.#engine.watch(null);
