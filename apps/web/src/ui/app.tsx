@@ -9,6 +9,7 @@ import { ChronicleDialog, HelpDialog, NewWorldDialog, SavesDialog } from './dial
 import { ExperimentsDialog } from './experiments';
 import { FamilyDialog, KinBanner } from './family';
 import { Inspector } from './inspector';
+import { LanguagesDialog } from './languages';
 import { LayerPanel } from './layer-panel';
 import { MapCorner } from './map-corner';
 import { PersonPanel } from './person';
@@ -93,6 +94,7 @@ export function App({ session }: { session: Session }) {
       {dialog === 'chronicle' && <ChronicleDialog session={session} />}
       {dialog === 'analytics' && <AnalyticsDialog session={session} />}
       {dialog === 'experiments' && <ExperimentsDialog session={session} />}
+      {dialog === 'languages' && <LanguagesDialog session={session} />}
       {dialog === 'family' && <FamilyDialog session={session} />}
       {dialog === 'help' && <HelpDialog session={session} />}
       <div role="status">

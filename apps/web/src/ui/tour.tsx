@@ -77,6 +77,17 @@ const STEPS: readonly Step[] = [
     },
   },
   {
+    title: 'Every shore has its own words',
+    text: 'Children learn to talk from their parents, and now and then a word or a sound changes. Settlers far apart stop understanding each other, traders pick up words, and towns are named in what is spoken there.',
+    about: '[aria-label="Languages spoken"]',
+    when: () => useStore.getState().languages.length > 1,
+    enter: (session) => {
+      session.selectRealm(null);
+      session.setLayer('tongues');
+      session.fit();
+    },
+  },
+  {
     title: 'Go back, and change it',
     text: 'Drag along the timeline to any day that has passed. It is simulated again, exactly as it was. Change something there, and a second history grows beside the first.',
     about: '[aria-label="Timeline"]:is(section)',

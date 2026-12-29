@@ -10,6 +10,7 @@ import {
   type Family,
   type Frame,
   type FromWorker,
+  type Language,
   type Realm,
   type RoadMap,
   SITE_FIELDS,
@@ -139,6 +140,10 @@ function roadsOf(from: Engine, sites: Float32Array): RoadMap | null {
     names,
     realms: JSON.parse(from.realms()) as Realm[],
     annals: JSON.parse(from.annals()) as Annal[],
+    speech: {
+      places: own(from.speech()) as Float32Array<ArrayBuffer>,
+      languages: JSON.parse(from.languages()) as Language[],
+    },
   };
 }
 
@@ -217,7 +222,7 @@ function perform(act: Act, stroke: number): void {
 function buffersOf(frame: Frame): ArrayBuffer[] {
   const { weather, life, hazards, spells, people, sites, roads, history } = frame;
   const network = roads
-    ? [roads.points, roads.lengths, roads.freight, roads.lanes, roads.harbours]
+    ? [roads.points, roads.lengths, roads.freight, roads.lanes, roads.harbours, roads.speech.places]
     : [];
   const kin = frame.family?.kin;
   return [weather, life, hazards, spells, people, sites, ...network, history, kin].flatMap(

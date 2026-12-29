@@ -124,6 +124,7 @@ function Settlement({ session, site, frame }: { session: Session; site: Site; fr
             founder.name
           )}{' '}
           of the {band} people. {dayText(founded)}.
+          {site.firstName && ` They called it ${site.firstName}.`}
         </p>
       )}
       {elder && (

@@ -40,14 +40,10 @@ export const OUTCOMES: readonly Outcome[] = [
     of: (years) => last(years)?.settlements ?? 0,
   },
   {
-    title: 'First village',
-    words: ['later villages', 'earlier villages'],
-    unit: 'year',
-    // A world without one is counted as if the next year had brought it.
-    of: (years) => {
-      const first = years.findIndex((year) => year.settlements > 0);
-      return (first < 0 ? years.length : first) + 1;
-    },
+    title: 'Languages',
+    words: ['more languages', 'fewer languages'],
+    unit: 'spoken at the end',
+    of: (years) => last(years)?.languages ?? 0,
   },
   {
     title: 'Ideas',

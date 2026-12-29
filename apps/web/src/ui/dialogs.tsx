@@ -1,5 +1,4 @@
 import { type Annal, dateFromTick, type WorldSettings } from '@genesis/protocol';
-import { LAYERS } from '@genesis/renderer';
 import { Dices, Download, FolderOpen, Landmark, Signpost, Trash2, X } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Save } from '../saves/store';
@@ -305,7 +304,7 @@ const KEYS: [string, string][] = [
   ['Show or hide the timeline', 'T'],
   ['Shape the world', 'G, then click or paint. Escape puts the tool away'],
   ['Undo what you did today', 'Ctrl or ⌘ Z'],
-  ['Switch layer', `1 to ${LAYERS.length}`],
+  ['Switch to one of the first nine layers', '1 to 9'],
   ['Meet someone', 'M'],
   ['Night and day', 'L'],
   ['Experiments', 'X'],

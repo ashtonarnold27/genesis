@@ -49,6 +49,7 @@ export const MEASURES: readonly Measure[] = [
   { title: 'Voyages', unit: 'a year, over five years', of: (year) => year.voyages, noisy: true },
   { title: 'Realms', unit: 'standing', of: (year) => year.realms },
   { title: 'Ideas', unit: 'known', of: (year) => year.ideas },
+  { title: 'Languages', unit: 'with ten speakers or more', of: (year) => year.languages },
 ];
 
 /** One value for each year. */

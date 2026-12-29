@@ -4,6 +4,7 @@ import type {
   Deed,
   Family,
   Frame,
+  Language,
   Realm,
   Stage,
   WorldData,
@@ -30,7 +31,15 @@ export interface Moment {
 }
 
 export type Dialog =
-  'new' | 'saves' | 'help' | 'chronicle' | 'analytics' | 'experiments' | 'family' | null;
+  | 'new'
+  | 'saves'
+  | 'help'
+  | 'chronicle'
+  | 'analytics'
+  | 'experiments'
+  | 'family'
+  | 'languages'
+  | null;
 
 export const SPEEDS = [
   { days: 6, label: '1×', name: '6 days a second' },
@@ -50,6 +59,8 @@ interface State {
   selection: Selection | null;
   /** Id of the person being looked at. */
   person: number | null;
+  /** Spoken today, largest first. */
+  languages: Language[];
   /** Whose family is being looked at. */
   kinOf: number | null;
   /** What is known of that family, and who of it is alive. */
@@ -114,6 +125,7 @@ export const useStore = create<State>()(() => ({
   night: false,
   selection: null,
   person: null,
+  languages: [],
   kinOf: null,
   family: null,
   kinShown: false,

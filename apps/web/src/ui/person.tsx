@@ -15,6 +15,7 @@ import {
   momentText,
   optionName,
   scoreOf,
+  speechText,
 } from './words';
 
 /** Everything about the selected person, led by why they do what they do. */
@@ -84,6 +85,9 @@ export function PersonPanel({ session }: { session: Session }) {
             </ul>
           </Section>
         )}
+        <Section title="Speech">
+          <p className={css.note}>{speechText(citizen.speech)}</p>
+        </Section>
         {citizen.places.length > 0 && (
           <Section title="Places they remember">
             <ul className={css.rows}>

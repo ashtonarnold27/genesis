@@ -7,6 +7,7 @@ import {
   dateFromTick,
   type Frame,
   HARBOUR_FIELDS,
+  type Language,
   PERSON_FIELDS,
   REGION_CELLS,
   SITE_FIELDS,
@@ -102,6 +103,7 @@ export class Session {
           kinShown: false,
           realm: null,
           realms: frame.roads?.realms ?? [],
+          languages: frame.roads?.speech.languages ?? [],
           annals: frame.roads?.annals ?? [],
           harbours: frame.roads?.harbours ?? new Float32Array(0),
           following: false,
@@ -134,8 +136,8 @@ export class Session {
           this.#showKin();
         }
         if (frame.roads) {
-          const { realms, annals, harbours } = frame.roads;
-          set({ realms, annals, harbours });
+          const { realms, annals, harbours, speech } = frame.roads;
+          set({ realms, annals, harbours, languages: speech.languages });
         }
         if (this.#newLand) this.#showLand(this.#newLand, frame);
         else this.#view?.setFrame(frame);
@@ -500,6 +502,13 @@ export class Session {
     void this.select(null);
     set({ realm: id });
     if (id !== null) this.setLayer('realms');
+  }
+
+  /** Shows the map of languages, around where most people speak one. */
+  visitLanguage({ spot }: Language): void {
+    set({ dialog: null });
+    this.setLayer('tongues');
+    this.look(spot, 4);
   }
 
   /** Looks into the family of somebody, who may be long dead. */

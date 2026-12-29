@@ -5,6 +5,7 @@ import {
   Cloud,
   CloudRain,
   Crown,
+  Languages,
   Layers,
   type LucideIcon,
   Moon,
@@ -19,6 +20,7 @@ import {
 import type { Session } from '../state/session';
 import { useStore } from '../state/store';
 import css from './app.module.css';
+import { LanguageLegend } from './languages';
 
 const ICONS: Record<LayerId, LucideIcon> = {
   terrain: Layers,
@@ -32,6 +34,7 @@ const ICONS: Record<LayerId, LucideIcon> = {
   people: Users,
   trade: ArrowLeftRight,
   realms: Crown,
+  tongues: Languages,
 };
 
 const toCss = (colour: Rgb) => `rgb(${colour.map(Math.round).join(' ')})`;
@@ -67,6 +70,7 @@ export function LayerPanel({ session }: { session: Session }) {
       </div>
       {layer?.ramp && <RampLegend layer={layer} />}
       {active === 'biomes' && <BiomeLegend />}
+      {active === 'tongues' && <LanguageLegend />}
       {active === 'terrain' && (
         <>
           <Toggle icon={Moon} name="Night" on={night} change={(on) => session.setNight(on)} />

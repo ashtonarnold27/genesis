@@ -158,6 +158,13 @@
     color var(--quick);
 }
 
+/* Twelve layers and two switches should fit without scrolling. */
+@media (max-height: 940px) {
+  .layer {
+    min-height: 30px;
+  }
+}
+
 .layer:hover {
   color: var(--ink);
 }

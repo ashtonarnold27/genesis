@@ -536,12 +536,28 @@ export function lifeYears({ born, died }: Relative): string {
 export const ledText = ({ form, name }: { form: number; name: string }) =>
   `${['Led the council of', 'Chief of', 'Ruler of'][form] ?? 'Led'} ${name}`;
 
+/** A part of everybody, such as "12%". */
+export function shareText(part: number, all: number): string {
+  const share = Math.round((100 * part) / Math.max(1, all));
+  return part > 0 && share < 1 ? 'under 1%' : `${share}%`;
+}
+
+/** What a person's speech has in common with that around them. */
+export function speechText({ words, alike }: Citizen['speech']): string {
+  const [, water, fire] = words;
+  const says = `Water is “${water?.text}”, and fire is “${fire?.text}”.`;
+  if (alike === null) return says;
+  if (alike > 0.999) return `${says} Everybody here talks like that.`;
+  if (alike > 0.85) return `${says} People here talk almost the same.`;
+  if (alike >= 0.6) return `${says} People here have another dialect.`;
+  return `${says} People here speak another language.`;
+}
+
 /** How many descendants live, out of everybody. */
 export function kinText(living: number, alive: number): string {
   if (living === 0) return 'None of them are alive.';
-  const share = Math.round((100 * living) / Math.max(1, alive));
   const count = `${living.toLocaleString()} ${living === 1 ? 'is' : 'are'} alive`;
-  return `${count}, ${share < 1 ? 'less than 1%' : `${share}%`} of everybody.`;
+  return `${count}, ${shareText(living, alive)} of everybody.`;
 }
 
 /** What people died of, such as "old age" or "the sea". */

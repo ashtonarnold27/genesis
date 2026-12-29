@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { initSync, WorldBuilder } from '../packages/engine/pkg/genesis_wasm.js';
 
-const [seed = 'strait', years = '270', islands = '0.8', land = '0.34'] = process.argv.slice(2);
+const [seed = 'tide', years = '270', islands = '0.8', land = '0.34'] = process.argv.slice(2);
 const settings = { islands: Number(islands), land: Number(land) };
 const YEAR = 360;
 /** Early summer, when the land looks its best. */
