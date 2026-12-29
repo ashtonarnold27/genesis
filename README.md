@@ -2,7 +2,9 @@
 
 **An emergent civilization simulation engine that runs entirely in your browser.** [Open the live demo](https://ashtonarnold27.github.io/genesis/).
 
-![A generated continent in early spring, with thousands of people glowing amber along its rivers and forests](docs/images/people.jpg)
+![270 years in eleven seconds: a few camps become villages, roads join them, and cities and borders appear](docs/images/history.webp)
+
+_270 years of one world. Nobody drew any of it. The film was made with the button in the app._
 
 Genesis grows whole worlds from a few words. Plates collide and raise mountains, rivers carve them down, winds carry rain, and snow comes and goes with the seasons. Then people arrive: five small bands who gather, hunt, make friends, raise children and spread across the land. In time somebody works out how to grow food, and camps turn into villages. Nobody scripts what they do. You can click any of them and see why they did it.
 
@@ -37,6 +39,8 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **Map layers.** Elevation, temperature, rainfall, biomes, tectonic plates, wild food, farmland, population, trade and realms.
 - **Inspect any place.** Follow its water to the sea, or see who founded a village, how long its stores will last, and what it buys and sells.
 - **Links and saves.** A link recreates a world exactly. Saves are kept in your browser.
+
+![A generated continent in early spring, with thousands of people glowing amber along its rivers and forests](docs/images/people.jpg)
 
 ![A walled city of 307 people among a dozen towns, roads and fields, beside its panel: what stands there, who leads it and what it sent its capital](docs/images/city.jpg)
 
