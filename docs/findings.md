@@ -45,9 +45,11 @@ This is why the page has a button that says "Check in fresh worlds".
 
 **Drought brings hunger.** The range is far from zero in both runs.
 
-Drought also shows the opposite mistake. The first forty worlds saw no clear loss of people: 24 fewer, from 54 fewer to 8 more. The others had 77 fewer (43 to 110). So the first look missed something. Strictly, that is now a new finding, and it would need fresh worlds of its own.
+Drought also shows how much two looks can differ. The first forty worlds saw no clear loss of people: 24 fewer, from 54 fewer to 8 more. The others had 77 fewer (43 to 110). Either the first look missed something, or the second one had luck. Strictly, that is now a new finding, and it would need fresh worlds of its own.
 
-So here is the prediction, written down before worlds 81 to 120 were run: after 100 years with a third less rain, fewer people are alive. One measure, one direction, and it holds up if the one-sided p is below 0.05.
+So here is the prediction, committed before worlds 81 to 120 were run ([5c85ef8](https://github.com/ashtonarnold27/genesis/commit/5c85ef8)): after 100 years with a third less rain, fewer people are alive. One measure, one direction, and it holds up if the one-sided p is below 0.05.
+
+It did not hold up. In worlds 81 to 120, there were 21 fewer people, from 54 fewer to 12 more, with a one-sided p of 0.096. All three runs point the same way, so I still think that drought costs some lives. But I said beforehand what would count, and this does not. Hunger came back for the third time: 0.96 more deaths a year per 1,000 (0.63 to 1.26, p < 0.0001). My guess is that more people go hungry, and that the births of later years make up for most of it.
 
 **A plague is forgotten.** It kills in the year it comes. Seventy years later, no number stands out.
 
