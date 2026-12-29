@@ -617,6 +617,11 @@
   max-width: calc(100vw - 32px);
 }
 
+/* Makes room for a banner in the same place. */
+:root:has([aria-label="Guided tour"], [aria-label="Family on the map"]) .notice {
+  top: 136px;
+}
+
 .dialog {
   width: min(460px, calc(100vw - 24px));
   max-height: calc(100dvh - 24px);
@@ -881,6 +886,10 @@
 
   .notice {
     width: max-content;
+  }
+
+  :root:has([aria-label="Guided tour"], [aria-label="Family on the map"]) .notice {
+    top: 190px;
   }
 }
 
