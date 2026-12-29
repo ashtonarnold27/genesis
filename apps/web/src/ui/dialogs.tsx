@@ -1,6 +1,6 @@
 import { type Annal, dateFromTick, type WorldSettings } from '@genesis/protocol';
 import { LAYERS } from '@genesis/renderer';
-import { Dices, Landmark, Signpost, Trash2, X } from 'lucide-react';
+import { Dices, Download, FolderOpen, Landmark, Signpost, Trash2, X } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Save } from '../saves/store';
 import { MAX_SEED_LENGTH, RANGES, randomSeed, type Tunable } from '../state/link';
@@ -181,6 +181,7 @@ export function ChronicleDialog({ session }: { session: Session }) {
 export function SavesDialog({ session }: { session: Session }) {
   const [saves, setSaves] = useState<Save[] | null>(null);
   const showcase = useStore((s) => s.showcase);
+  const picker = useRef<HTMLInputElement>(null);
   useEffect(() => {
     session.saves.list().then(setSaves, () => {
       setSaves([]);
@@ -203,6 +204,21 @@ export function SavesDialog({ session }: { session: Session }) {
           Visit a world that is 270 years old
         </button>
       )}
+      <input
+        ref={picker}
+        type="file"
+        aria-label="World file"
+        hidden
+        onChange={({ target }) => {
+          const [file] = target.files ?? [];
+          if (file) void session.openFile(file);
+          target.value = '';
+        }}
+      />
+      <button type="button" className={css.meet} onClick={() => picker.current?.click()}>
+        <FolderOpen aria-hidden />
+        Open a world file
+      </button>
       <ul className={css.saves}>
         {saves?.map((save) => (
           <li key={save.id}>
@@ -228,6 +244,15 @@ export function SavesDialog({ session }: { session: Session }) {
                   })}
                 </small>
               </span>
+            </button>
+            <button
+              type="button"
+              className={css.button}
+              aria-label={`Download ${save.settings.seed}`}
+              title="Download as a file, to keep or to share"
+              onClick={() => void session.downloadWorld(save)}
+            >
+              <Download aria-hidden />
             </button>
             <button
               type="button"

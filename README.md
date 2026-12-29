@@ -38,7 +38,7 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **Nothing is lost.** Undo what you did today, or strike the past and compare the two histories.
 - **Map layers.** Elevation, temperature, rainfall, biomes, tectonic plates, wild food, farmland, population, trade and realms.
 - **Inspect any place.** Follow its water to the sea, or see who founded a village, how long its stores will last, and what it buys and sells.
-- **Links and saves.** A link recreates a world exactly. Saves are kept in your browser.
+- **Links, saves and files.** A link recreates a world from its first day. Saves are kept in your browser, and a world file carries all of its history, branches included, to somebody else.
 
 ![A generated continent in early spring, with thousands of people glowing amber along its rivers and forests](docs/images/people.jpg)
 

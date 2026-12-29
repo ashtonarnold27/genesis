@@ -183,6 +183,40 @@ test('time passes, and a saved world continues where it stopped', async ({ page 
   await expect(year(page)).toHaveText(stopped ?? '');
 });
 
+test('a world can be handed on as a file', async ({ page, browser }) => {
+  await open(page, '/#seed=genesis&land=0.3');
+  await page.getByRole('radio', { name: '1 year a second' }).click();
+  await expect(year(page)).toHaveText(from(2));
+  await pause(page);
+  const stopped = (await year(page).textContent()) ?? '';
+  const people = await page.getByRole('complementary', { name: 'Population' }).textContent();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('World saved in this browser.')).toBeVisible();
+  await page.getByRole('button', { name: 'Saved worlds' }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download genesis' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^genesis-genesis-year-\d+\.genesis$/);
+  const path = await file.path();
+
+  // Somebody else, who has never seen this world.
+  const other = await (await browser.newContext()).newPage();
+  await open(other, '/#seed=aurora');
+  await pause(other);
+  await other.getByRole('button', { name: 'Saved worlds' }).click();
+  await other.getByLabel('World file').setInputFiles({
+    name: 'notes.genesis',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('not a world'),
+  });
+  await expect(other.getByText('This file does not hold a world')).toBeVisible();
+  await other.getByLabel('World file').setInputFiles(path);
+  await expect(other.getByRole('banner').getByText('genesis', { exact: true })).toBeVisible();
+  await expect(year(other)).toHaveText(stopped);
+  await expect(other.getByRole('complementary', { name: 'Population' })).toHaveText(people ?? '');
+  await other.context().close();
+});
+
 test('a new world can be made and its link shared', async ({ page }) => {
   await open(page, '/?still#seed=aurora');
   await map(page).focus();
