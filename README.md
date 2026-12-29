@@ -25,6 +25,7 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **A chronicle.** Every world writes its own history. Choose a line, and travel to the day it happened.
 - **Populations that find their own level.** Bands form, split and migrate, and hunger and sickness hold numbers down. None of it is scripted.
 - **Worlds with causes.** Deserts lie behind mountains because the air arrives dry. Every river reaches the sea.
+- **Nights.** Switch to moonlight, and windows light up the lanes, torches burn on the town walls and cities glow from afar.
 - **A living map.** Zoom from the whole continent to a single valley, with seasons, drifting clouds and moving water.
 - **Time.** Run history at up to a year per second, and change the climate while it runs.
 - **Time travel.** Drag the timeline to any day that has passed and watch it again, exactly as it was.
@@ -37,6 +38,8 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **Links and saves.** A link recreates a world exactly. Saves are kept in your browser.
 
 ![A walled city of 307 people among a dozen towns, roads and fields, beside its panel: what stands there, who leads it and what it sent its capital](docs/images/city.jpg)
+
+![The same cities by night: lit windows, torches on a town wall, and roads in the moonlight](docs/images/night.jpg)
 
 ![A map of realms in their own colours, beside a kingdom's panel: its ruler and heir, its neighbours, and the reasons behind its latest pact](docs/images/realms.jpg)
 

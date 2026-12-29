@@ -14,6 +14,14 @@ test.describe('pictures of fixed worlds', () => {
       expect(problems).toEqual([]);
     });
   }
+
+  test('Night', async ({ page }) => {
+    const problems = await open(page, '/?still#seed=ember-coast');
+    await page.getByRole('switch', { name: 'Night' }).click();
+    await page.addStyleTag({ content: '[class*="interface"] { visibility: hidden }' });
+    await expect(map(page)).toHaveScreenshot('night.png');
+    expect(problems).toEqual([]);
+  });
 });
 
 test('inspecting a place describes it and traces its water', async ({ page }) => {

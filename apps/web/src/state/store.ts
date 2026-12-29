@@ -43,6 +43,7 @@ interface State {
   failure: string | null;
   layer: LayerId;
   clouds: boolean;
+  night: boolean;
   selection: Selection | null;
   /** Id of the person being looked at. */
   person: number | null;
@@ -95,6 +96,7 @@ export const useStore = create<State>()(() => ({
   failure: null,
   layer: 'terrain',
   clouds: true,
+  night: false,
   selection: null,
   person: null,
   realm: null,

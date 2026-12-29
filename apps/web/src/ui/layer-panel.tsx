@@ -2,10 +2,12 @@ import { BIOMES } from '@genesis/protocol';
 import { BIOME_COLOURS, LAYERS, type Layer, type LayerId, type Rgb } from '@genesis/renderer';
 import {
   ArrowLeftRight,
+  Cloud,
   CloudRain,
   Crown,
   Layers,
   type LucideIcon,
+  Moon,
   Mountain,
   Puzzle,
   Thermometer,
@@ -37,6 +39,7 @@ const toCss = (colour: Rgb) => `rgb(${colour.map(Math.round).join(' ')})`;
 export function LayerPanel({ session }: { session: Session }) {
   const active = useStore((s) => s.layer);
   const clouds = useStore((s) => s.clouds);
+  const night = useStore((s) => s.night);
   const layer = LAYERS.find((item) => item.id === active);
   return (
     <section className={`${css.panel} ${css.left}`} aria-label="Map layers">
@@ -65,18 +68,37 @@ export function LayerPanel({ session }: { session: Session }) {
       {layer?.ramp && <RampLegend layer={layer} />}
       {active === 'biomes' && <BiomeLegend />}
       {active === 'terrain' && (
-        <button
-          type="button"
-          role="switch"
-          aria-checked={clouds}
-          className={css.toggle}
-          onClick={() => session.setClouds(!clouds)}
-        >
-          Clouds
-          <i />
-        </button>
+        <>
+          <Toggle icon={Moon} name="Night" on={night} change={(on) => session.setNight(on)} />
+          <Toggle icon={Cloud} name="Clouds" on={clouds} change={(on) => session.setClouds(on)} />
+        </>
       )}
     </section>
+  );
+}
+
+interface ToggleProps {
+  icon: LucideIcon;
+  name: string;
+  on: boolean;
+  change: (on: boolean) => void;
+}
+
+function Toggle({ icon: Icon, name, on, change }: ToggleProps) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={name}
+      title={name}
+      className={css.toggle}
+      onClick={() => change(!on)}
+    >
+      <Icon aria-hidden />
+      <span>{name}</span>
+      <i />
+    </button>
   );
 }
 

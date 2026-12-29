@@ -155,8 +155,8 @@ export class Session {
           return;
         }
         this.#view = view;
-        const { world, frame, layer, clouds } = get();
-        view.setOptions({ still: this.#still || this.#reducedMotion, clouds });
+        const { world, frame, layer, clouds, night } = get();
+        view.setOptions({ still: this.#still || this.#reducedMotion, clouds, night });
         view.setLayer(layer);
         this.#showTool();
         if (world && frame) view.setWorld(world, frame);
@@ -203,6 +203,11 @@ export class Session {
   setClouds(clouds: boolean): void {
     set({ clouds });
     this.#view?.setOptions({ clouds });
+  }
+
+  setNight(night: boolean): void {
+    set({ night });
+    this.#view?.setOptions({ night });
   }
 
   setPlaying(playing: boolean): void {

@@ -1,4 +1,5 @@
 import { SITE_FIELDS } from '@genesis/protocol';
+import { NIGHT } from './terrain/night.glsl';
 import { NOISE } from './terrain/noise.glsl';
 
 /** Numbers per building sent to the graphics card: x, y, turn, size, kind, luck. */
@@ -150,6 +151,7 @@ uniform float uPixel;
 uniform float uNatural;
 
 ${NOISE}
+${NIGHT}
 
 // Width of a holding, in cells.
 const float HOLDING = 1.15;
@@ -223,6 +225,7 @@ void main() {
   float now = climate.r * 80.0 - 40.0 + (weather.a - 0.5) * 80.0;
   colour = mix(colour, vec3(0.80, 0.84, 0.88), weather.r * smoothstep(8.0, -1.0, now) * 0.85);
 
+  colour = moonlit(colour);
   float alpha = mix(0.62, 0.90, near) * smoothstep(1.1, 0.25, uPixel) * uNatural;
   alpha *= smoothstep(0.25, 0.45, terrain.a);
   outColour = vec4(colour * alpha, alpha);
@@ -268,9 +271,11 @@ uniform sampler2D uTerrain;
 uniform sampler2D uClimate;
 uniform vec2 uWorld;
 uniform float uPixel;
+uniform float uTime;
 uniform float uNatural;
 
 ${NOISE}
+${NIGHT}
 
 const float TAU = 6.28318;
 
@@ -298,6 +303,7 @@ void main() {
   float alpha = worn * mix(0.50, 0.78, smoothstep(1.4, 3.0, vReach));
   vec3 colour = ground * mix(0.72, 1.06, light);
 
+  float torches = 0.0;
   if (vWalls > 0.5) {
     float soft = uPixel;
     // Straight stretches between towers, rather than a perfect circle.
@@ -324,7 +330,16 @@ void main() {
     colour = mix(colour, stone, wall);
     colour = mix(colour, vec3(0.80, 0.77, 0.70) * (0.8 - 1.8 * dot(tower, vec2(0.6, 0.8))), keep);
     alpha = max(alpha, max(wall, keep));
+    // Every other tower keeps a torch burning.
+    float burns = step(0.5, mod(floor(turn / step_ + 0.5) + sides, 2.0));
+    torches = burns * exp(-dot(tower, tower) * 26.0) * (0.85 + 0.15 * sin(uTime * 7.0 + corner * 9.0));
   }
+  colour = moonlit(colour);
+  // Light spills into the lanes from the houses along them.
+  float lamps = uNight * uNatural * worn * (1.0 - smoothstep(0.2, 1.0, far / vReach));
+  colour += vec3(0.95, 0.52, 0.18) * 0.20 * lamps;
+  colour = mix(colour, vec3(1.0, 0.62, 0.22), torches * uNight * uNatural);
+  alpha = max(alpha, torches * uNight * uNatural * 0.8);
   alpha *= vShown * land * mix(0.3, 1.0, uNatural);
   outColour = vec4(colour * alpha, alpha);
 }`;
@@ -372,6 +387,9 @@ flat in float vKind;
 out vec4 outColour;
 
 uniform float uNatural;
+uniform float uTime;
+
+${NIGHT}
 
 const vec2 SUN = vec2(-0.6, -0.8);
 
@@ -393,6 +411,22 @@ float outline(vec2 p) {
 /** How lit a slope is that falls away in a direction of the building's own. */
 float slope(mat2 turned, vec2 way) {
   return 0.5 + 0.5 * dot(transpose(turned) * way, SUN);
+}
+
+/** Light that falls on the ground outside, from windows and open doors. */
+float glow(vec2 p, float shape) {
+  // Stores are dark, wells too, and in some homes everybody is asleep.
+  if (vKind < 1.5) {
+    if (vLuck > 0.78) return 0.0;
+    float side = p.y < 0.0 ? -1.0 : 1.0;
+    // A door on one side, and a smaller window on the other.
+    vec2 from = p - vec2(vLuck * 1.1 - 0.45, side * 0.62);
+    float flicker = 0.92 + 0.08 * sin(uTime * (2.0 + vLuck * 3.0) + vLuck * 40.0);
+    return (side > 0.0 ? 1.0 : 0.6) * flicker * exp(-dot(from, from) * 5.5);
+  }
+  if (vKind < 2.5 || (vKind > 3.5 && vKind < 4.5)) return 0.0;
+  // Lanterns all along the market hall, and fires in front of the temple.
+  return 0.85 * exp(-max(shape, 0.0) * 4.0);
 }
 
 void main() {
@@ -439,7 +473,16 @@ void main() {
   float solid = 1.0 - smoothstep(-0.5 * vSoft, 0.5 * vSoft, shape);
   float dark = (1.0 - smoothstep(-0.05, 0.22 + vSoft, shadow)) * 0.45;
   float alpha = max(solid, dark) * vShown * mix(0.35, 1.0, uNatural);
-  outColour = vec4(colour * solid * alpha, alpha);
+  vec3 seen = moonlit(colour) * solid * alpha;
+  float night = uNight * uNatural;
+  if (night > 0.0) {
+    float spill = glow(p, shape) * night * vShown;
+    // A bright edge where the light comes out, and a pool of it on the ground.
+    float source = smoothstep(0.16 + vSoft, 0.0, abs(shape + 0.04)) * smoothstep(0.35, 0.8, spill);
+    seen += vec3(1.0, 0.58, 0.20) * spill * mix(1.0, 0.25, solid) * 0.75;
+    seen += vec3(1.0, 0.82, 0.48) * source * 0.8;
+  }
+  outColour = vec4(seen, alpha);
 }`;
 
 export const ROAD_VERTEX = /* glsl */ `#version 300 es
@@ -488,6 +531,7 @@ uniform float uPixel;
 uniform float uNatural;
 
 ${NOISE}
+${NIGHT}
 
 void main() {
   float edge = clamp((1.0 - abs(vSide)) * vHalfWidth + 0.5, 0.0, 1.0);
@@ -496,6 +540,7 @@ void main() {
   float whole = smoothstep(gaps * 0.55, gaps * 0.55 + 0.2, vWorn + 0.3);
   float light = texture(uClimate, vCell / uWorld).b;
   vec3 colour = mix(vec3(0.50, 0.42, 0.29), vec3(0.76, 0.67, 0.49), vWorn) * mix(0.74, 1.06, light);
+  colour = moonlit(colour);
   float shown = smoothstep(1.4, 5.0, (0.5 + vWorn * 2.0) / uPixel);
   float alpha = edge * whole * shown * mix(0.6, 0.95, vWorn) * mix(0.3, 1.0, uNatural);
   outColour = vec4(colour * alpha, alpha);

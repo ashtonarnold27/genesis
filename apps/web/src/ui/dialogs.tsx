@@ -267,6 +267,7 @@ const KEYS: [string, string][] = [
   ['Undo what you did today', 'Ctrl or ⌘ Z'],
   ['Switch layer', `1 to ${LAYERS.length}`],
   ['Meet someone', 'M'],
+  ['Night and day', 'L'],
   ['New world', 'N'],
 ];
 

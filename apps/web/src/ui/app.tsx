@@ -141,6 +141,7 @@ function useShortcuts(session: Session): void {
       else if (event.key === 't') session.toggleTimeline();
       else if (event.key === '[') session.stepYears(-1);
       else if (event.key === ']') session.stepYears(1);
+      else if (event.key === 'l') session.setNight(!useStore.getState().night);
       else if (event.key === 'n') useStore.setState({ dialog: 'new' });
       else if (event.key === '?') useStore.setState({ dialog: 'help' });
       else if (layer) session.setLayer(layer.id);

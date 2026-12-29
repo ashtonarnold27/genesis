@@ -210,12 +210,22 @@
 .toggle {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
   min-height: 34px;
   padding: 0 8px;
   color: var(--quiet);
+}
+
+.toggle svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.75;
+}
+
+.toggle span {
+  flex: 1;
+  text-align: left;
 }
 
 .toggle:hover {
@@ -763,15 +773,22 @@
 
   .left .panelTitle,
   .left .legend,
-  .left .toggle,
+  .left .toggle:not([aria-label="Night"]),
+  .toggle i,
+  .toggle span,
   .layer span {
     display: none;
   }
 
-  .layer {
+  .layer,
+  .toggle {
     justify-content: center;
     min-height: 40px;
     padding: 0;
+  }
+
+  .toggle[aria-checked="true"] {
+    color: var(--ink);
   }
 
   .right {
