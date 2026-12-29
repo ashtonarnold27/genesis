@@ -10,7 +10,9 @@ use genesis_sim::calendar::DAYS_PER_YEAR;
 use genesis_sim::ideas::Idea;
 use genesis_sim::market::Good;
 use genesis_sim::people::record::Moment;
-use genesis_sim::people::{CAUSES, Cause, place_name};
+use genesis_sim::people::record::band_of;
+use genesis_sim::people::tongue::{WORDS, languages};
+use genesis_sim::people::{CAUSES, Cause};
 use genesis_sim::realms::{Entry, News, Realm};
 use genesis_sim::{Act, Command, Deed, Simulation};
 use genesis_worldgen::{Generator, World, WorldParams};
@@ -185,7 +187,8 @@ fn people(seed: &str, years: u64) {
     println!("largest towns: {:?}", &sizes[..sizes.len().min(12)]);
     seafaring(&simulation);
     markets(&simulation);
-    annals(&simulation, seed);
+    speech(&simulation);
+    annals(&simulation);
     let mut doing = [0; 18];
     for plan in &simulation.people().plans {
         doing[plan.activity as usize] += 1;
@@ -261,12 +264,46 @@ fn markets(simulation: &Simulation) {
     }
 }
 
+/// Prints how much the larger languages have in common, and how they sound.
+fn speech(simulation: &Simulation) {
+    let speech = simulation.people().speech();
+    let spoken = languages(&speech);
+    let years = simulation.people().history.iter().step_by(20).map(|year| year.languages);
+    println!("languages every 20 years: {:?}", years.collect::<Vec<_>>());
+    for language in spoken.iter().take(8) {
+        let town = language.regions[0];
+        let band = band_of(simulation.works().sites[town].founder);
+        let alike = spoken.iter().take(8).map(|other| language.tongue.alike(other.tongue));
+        let alike: Vec<_> = alike.map(|share| format!("{share:.2}")).collect();
+        let words: Vec<_> = (0..WORDS).map(|word| simulation.word(language.tongue, word)).collect();
+        println!(
+            "{:>12} {:>5} in {:>3} places  {}  {}",
+            simulation.place_name(town, band),
+            language.speakers,
+            language.regions.len(),
+            alike.join(" "),
+            words.join(" "),
+        );
+    }
+    // How well people in one town understand each other.
+    let people = simulation.people();
+    let (mut total, mut count) = (0.0, 0);
+    for i in 0..people.len() {
+        let here = people.plans[i].here;
+        if let Ok(k) = speech.binary_search_by_key(&(here as usize), |one| one.0) {
+            total += people.tongues[i].alike(speech[k].1);
+            count += 1;
+        }
+    }
+    println!("people share {:.2} with their neighbours", total / count.max(1) as f32);
+}
+
 /// Prints the realms that stand, and what is told of them.
-fn annals(simulation: &Simulation, seed: &str) {
+fn annals(simulation: &Simulation) {
     let realms = simulation.realms();
     let name = |key: u32| {
         let (region, band) = Realm::named_after(key);
-        place_name(seed_from_text(seed), simulation.land(), region, band)
+        simulation.place_name(region, band)
     };
     for realm in &realms.realms {
         let towns = simulation.works().sites.iter().filter(|site| site.realm == realm.id);

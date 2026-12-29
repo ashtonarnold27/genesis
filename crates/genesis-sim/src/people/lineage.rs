@@ -20,28 +20,34 @@ pub struct Birth {
     pub died: u32,
     /// The realm they came to rule, as in [`Realm::name`](crate::realms::Realm).
     pub realm: u32,
-    /// Cause of death, band and rank, packed into one number.
+    /// Cause of death, band, rank and the sounds of their first words, packed
+    /// into one number: 4, 3, 3 and 22 bits.
     marks: u32,
 }
 
 impl Birth {
-    pub(super) fn new(mother: Id, father: Id, born: u32, band: u32) -> Self {
-        Self { mother, father, born, marks: band << 8, ..Self::default() }
+    pub(super) fn new(mother: Id, father: Id, born: u32, band: u32, sounds: u32) -> Self {
+        Self { mother, father, born, marks: band << 4 | sounds << 10, ..Self::default() }
     }
 
     /// Index of a [`Cause`]. It means nothing while they live.
     pub fn cause(&self) -> u32 {
-        self.marks & 0xff
+        self.marks & 0xf
     }
 
     fn band(&self) -> u32 {
-        self.marks >> 8 & 0xff
+        self.marks >> 4 & 7
     }
 
     /// Zero for most people, and one more than the [`Form`](crate::realms::Form)
     /// of the realm for those who led one.
     pub fn rank(&self) -> u32 {
-        self.marks >> 16
+        self.marks >> 7 & 7
+    }
+
+    /// How their parents said their name. See [`pronounce`](super::tongue::pronounce).
+    pub fn sounds(&self) -> u32 {
+        self.marks >> 10
     }
 
     pub fn is_alive(&self) -> bool {
@@ -108,7 +114,7 @@ impl Lineage {
             && birth.rank() <= form
         {
             birth.realm = realm;
-            birth.marks = birth.marks & 0xffff | (form + 1) << 16;
+            birth.marks = birth.marks & !(7 << 7) | (form + 1) << 7;
         }
     }
 
@@ -176,7 +182,6 @@ impl Lineage {
     pub(super) fn is_sound(&self, regions: u32) -> bool {
         self.births.iter().enumerate().all(|(slot, birth)| {
             [birth.mother, birth.father].into_iter().all(|parent| order(parent) <= slot)
-                && birth.band() < 8
                 && birth.cause() < CAUSES as u32
                 && birth.rank() <= 3
                 && birth.realm >> 3 < regions
@@ -196,7 +201,7 @@ mod tests {
         let parents = [(0, 0), (0, 0), (0, 0), (1, 2), (4, 3), (3, 0)];
         for (n, (mother, father)) in parents.into_iter().enumerate() {
             let id = ids[n + 1];
-            lineage.add(id, Birth::new(ids[mother], ids[father], n as u32, band_of(id)));
+            lineage.add(id, Birth::new(ids[mother], ids[father], n as u32, band_of(id), 0x3f_ffff));
         }
         (lineage, ids)
     }
@@ -219,7 +224,7 @@ mod tests {
         let mut lineage = Lineage::default();
         let id = |n: u32| n << 3;
         for (n, (mother, father)) in (1..).zip(parents) {
-            lineage.add(id(n), Birth::new(id(mother), id(father), n, 0));
+            lineage.add(id(n), Birth::new(id(mother), id(father), n, 0, 0));
         }
         let close = |a, b| {
             assert_eq!(lineage.are_close(id(a), id(b)), lineage.are_close(id(b), id(a)));

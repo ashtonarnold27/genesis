@@ -171,6 +171,8 @@ impl People {
                     }
                     None => {
                         if site.build(region, able, id, today) {
+                            site.tongue = self.tongues[i];
+                            site.first_sounds = site.tongue.sounds();
                             self.remember_moment(i, today, Moment::Founded, NOBODY);
                             self.bring_ideas(i, around, today);
                         }

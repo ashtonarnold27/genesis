@@ -45,7 +45,7 @@ use roads::Roads;
 use works::Works;
 
 /// Raise this whenever the same inputs would produce different state.
-pub const ENGINE_VERSION: u32 = 9;
+pub const ENGINE_VERSION: u32 = 10;
 
 /// An outside influence on the world. Commands are the only way in.
 ///

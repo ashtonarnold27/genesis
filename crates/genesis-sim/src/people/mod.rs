@@ -9,8 +9,11 @@ pub(crate) mod mind;
 mod names;
 mod ordeal;
 pub mod record;
+pub mod tongue;
 mod voyage;
 mod work;
+
+use std::collections::BTreeMap;
 
 use genesis_core::math::{exp, smoothstep};
 use genesis_core::{Rng, Stream};
@@ -28,9 +31,9 @@ use crate::works::Works;
 use journey::Pathfinder;
 pub use lineage::{Birth, Lineage};
 use mind::Scene;
-pub use names::{band_name, name, place_name};
 pub use ordeal::Sickness;
 use record::*;
+use tongue::Tongue;
 
 const YEAR: u32 = 360;
 /// Children younger than this go where their carer goes.
@@ -98,6 +101,8 @@ pub struct Census {
     pub ideas: u32,
     /// Times that somebody came ashore from a boat.
     pub voyages: u32,
+    /// Languages that at least ten people speak.
+    pub languages: u32,
 }
 
 impl Census {
@@ -113,6 +118,7 @@ impl Census {
         f.number(&mut self.realms);
         f.number(&mut self.ideas);
         f.number(&mut self.voyages);
+        f.number(&mut self.languages);
     }
 }
 
@@ -129,6 +135,7 @@ pub struct People {
     pub memories: Vec<Memory>,
     pub bonds: Vec<Bonds>,
     pub stories: Vec<Story>,
+    pub tongues: Vec<Tongue>,
     /// Completed years, then the one in progress.
     pub history: Vec<Census>,
     pub this_year: Census,
@@ -184,6 +191,7 @@ impl People {
             memories: Vec::new(),
             bonds: Vec::new(),
             stories: Vec::new(),
+            tongues: Vec::new(),
             history: Vec::new(),
             this_year: Census::default(),
             born_so_far: 0,
@@ -310,9 +318,37 @@ impl People {
                 .filter(|&i| self.livings[i].trade().is_some_and(|(_, skill)| skill >= MASTERY))
                 .count() as u32;
             self.this_year.realms = around.realms.realms.len() as u32;
+            self.listen(around.works);
             self.this_year.ideas = around.realms.ideas.count_ones();
             self.history.push(std::mem::take(&mut self.this_year));
         }
+    }
+
+    /// What most say in each region with people in it, and how many are there.
+    pub fn speech(&self) -> Vec<(usize, Tongue, u32)> {
+        let mut crowds: BTreeMap<u32, Vec<Tongue>> = BTreeMap::new();
+        for (plan, &tongue) in self.plans.iter().zip(&self.tongues) {
+            crowds.entry(plan.here).or_default().push(tongue);
+        }
+        let common = |crowd: &[Tongue]| Tongue::common(crowd, crowd[0]);
+        crowds
+            .into_iter()
+            .map(|(region, crowd)| (region as usize, common(&crowd), crowd.len() as u32))
+            .collect()
+    }
+
+    /// Settlements come to call themselves what most of their people say, and
+    /// the census counts the languages.
+    fn listen(&mut self, works: &mut Works) {
+        let speech = self.speech();
+        for &(region, tongue, _) in &speech {
+            let site = &mut works.sites[region];
+            if site.is_settlement() {
+                site.tongue = tongue;
+            }
+        }
+        let spoken = tongue::languages(&speech);
+        self.this_year.languages = spoken.iter().filter(|one| one.speakers >= 10).count() as u32;
     }
 
     /// Notes who is where, and who looks after whom.
@@ -642,7 +678,8 @@ impl People {
         }
         for i in 0..people as usize {
             let (family, plan) = (Family::default(), Plan::default());
-            self.admit(NOBODY, Body::default(), Traits::default(), family, plan, Bonds::default());
+            let (body, traits, tongue) = Default::default();
+            self.admit(NOBODY, body, traits, tongue, family, plan, Bonds::default());
             self.visit_person(i, reader);
             reader.check()?;
             // Everything used as an index has to be one.
@@ -655,7 +692,7 @@ impl People {
                 && self.livings[i].duty <= regions
                 && self.memories[i].places.iter().all(|place| place.region <= regions);
             let sound = self.livings[i].cargo.units >= 0.0 && self.livings[i].cargo.units < 1e4;
-            if !in_order || !on_map || !sound {
+            if !in_order || !on_map || !sound || !self.tongues[i].is_sound() {
                 return Err(SnapshotError::Damaged);
             }
             self.seat(i);
@@ -675,6 +712,7 @@ impl People {
         self.memories[i].visit(f);
         self.bonds[i].visit(f);
         self.stories[i].visit(f);
+        self.tongues[i].visit(f);
     }
 
     fn bury_everyone(&mut self) {

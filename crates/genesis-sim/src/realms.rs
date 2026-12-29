@@ -629,7 +629,6 @@ impl Realms {
             own().map(|town| works.sites[town.region].supply(&land.regions[town.region])).sum();
         let need = 1.0 - smoothstep(60.0, 320.0, supply / mouths.max(1.0));
         let mine = self.strength(works, towns, realm.id);
-        let band = Realm::named_after(realm.name).1;
         let counsel = if realm.form == Form::Council as u32 { 0.12 } else { 0.0 };
 
         let mut best = Verdict::new(Policy::Wait, 0, today).because(Motive::Safety, 0.30);
@@ -656,8 +655,9 @@ impl Realms {
                 .map(|(_, worth)| worth)
                 .sum();
             let trade = trade / (trade + 900.0);
-            let kin = Realm::named_after(them.name).1 == band;
-            let kinship = if kin { 1.0 } else { 0.0 };
+            // Peoples who speak alike feel like one.
+            let speech = |realm: &Realm| works.sites[realm.capital as usize].tongue;
+            let kinship = smoothstep(0.3, 0.8, speech(&realm).alike(speech(them)));
             let trust = relation.trust;
             let mut weigh = |verdict: Verdict| {
                 if verdict.score() > best.score() {

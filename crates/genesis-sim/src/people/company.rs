@@ -1,6 +1,7 @@
 //! What happens when people meet: friendship, news, food and love.
 
 use genesis_core::Rng;
+use genesis_core::math::smoothstep;
 
 use super::record::*;
 use super::{People, YEAR};
@@ -28,20 +29,32 @@ impl People {
         }
         let (me, them) = (self.ids[i], self.ids[other]);
         let likeness = self.traits[i].likeness(self.traits[other]);
+        // Those who cannot follow each other take longer to become friends.
+        let (mine, theirs) = (self.tongues[i], self.tongues[other]);
+        let follow = smoothstep(0.2, 0.7, mine.alike(theirs));
+        let is_child = self.is_child(other, today);
+        self.tongues[i].hear(theirs, false, rng);
+        self.tongues[other].hear(mine, is_child, rng);
         let talking = self.plans[i].activity == Activity::Talk;
-        let warmth =
-            0.03 * likeness * (0.5 + self.traits[i].sociable) * if talking { 3.0 } else { 1.0 };
+        let warmth = 0.03
+            * likeness
+            * (0.4 + 0.6 * follow)
+            * (0.5 + self.traits[i].sociable)
+            * if talking { 3.0 } else { 1.0 };
         let mine = self.bonds[i].warm(them, warmth);
         self.bonds[other].warm(me, warmth);
         self.bodies[i].lonely -= 0.008 + 0.016 * mine;
         self.bodies[other].lonely = (self.bodies[other].lonely - 0.008).max(0.0);
 
         self.share_food(i, other, mine, today, rng);
-        if self.is_child(other, today) {
+        if is_child {
             return;
         }
         // Each tells the other about one place they know.
         for (teller, hearer) in [(i, other), (other, i)] {
+            if rng.unit() > 0.3 + 0.7 * follow {
+                continue;
+            }
             let slot = (rng.next_bits() % PLACES as u64) as usize;
             let place = self.memories[teller].places[slot];
             if place.region == 0 || (place.bounty < 0.6 && !place.prices.is_known()) {

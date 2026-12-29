@@ -16,6 +16,7 @@ use crate::ideas::{Idea, Ideas};
 use crate::land::{Land, Region};
 use crate::market::{Commerce, GOODS, Good, Market};
 use crate::people::record::{Id, NOBODY};
+use crate::people::tongue::Tongue;
 
 /// Food from one plot of the best land.
 const PLOT_YIELD: f32 = 16.0;
@@ -72,6 +73,10 @@ pub struct Site {
     pub tribute: f32,
     /// How much of each common building stands, from 0 to 1.
     pub civics: [f32; CIVICS],
+    /// What is spoken here. It stays with the ruins, and gives them their name.
+    pub tongue: Tongue,
+    /// How its founder spoke on the day it became a settlement.
+    pub first_sounds: u32,
 }
 
 /// The most useful thing to do in the fields today.
@@ -85,6 +90,11 @@ pub enum FieldWork {
 impl Site {
     pub fn is_used(&self) -> bool {
         self.fields > 0.0 || self.homes > 0.0 || self.store > 0.0 || self.has_goods()
+    }
+
+    /// Whether there is anything here that a snapshot has to hold.
+    fn is_noted(&self) -> bool {
+        self.is_used() || self.tongue != Tongue::default()
     }
 
     fn has_goods(&self) -> bool {
@@ -254,6 +264,8 @@ impl Site {
         }
         self.goods.iter_mut().for_each(|units| f.float(units));
         self.civics.iter_mut().for_each(|built| f.float(built));
+        self.tongue.visit(f);
+        f.number(&mut self.first_sounds);
         self.market.visit(f);
         self.commerce.visit(f);
     }
@@ -263,6 +275,7 @@ impl Site {
         let amounts = [self.fields, self.sown, self.growth, self.wear, self.store, self.homes];
         amounts.iter().chain(&self.goods).all(|amount| (0.0..1e7).contains(amount))
             && self.ideas.is_sound()
+            && self.tongue.is_sound()
             && (0.0..=1.0).contains(&self.unrest)
             && (0.0..=2.0).contains(&self.siege)
             && self.tribute.abs() < 1e7
@@ -316,9 +329,9 @@ impl Works {
     }
 
     pub(crate) fn visit(&mut self, f: &mut impl Fields) {
-        let mut count = self.sites.iter().filter(|site| site.is_used()).count() as u32;
+        let mut count = self.sites.iter().filter(|site| site.is_noted()).count() as u32;
         f.number(&mut count);
-        for (i, site) in self.sites.iter_mut().enumerate().filter(|(_, site)| site.is_used()) {
+        for (i, site) in self.sites.iter_mut().enumerate().filter(|(_, site)| site.is_noted()) {
             f.number(&mut (i as u32));
             site.visit(f);
         }

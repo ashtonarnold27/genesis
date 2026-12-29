@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 use genesis_sim::calendar::DAYS_PER_YEAR;
 use genesis_sim::market::Good;
-use genesis_sim::people::record::{Activity, NOBODY};
+use genesis_sim::people::record::{Activity, NOBODY, band_of};
 use genesis_sim::{Act, Command, Deed, Simulation, SnapshotError};
 use genesis_worldgen::{World, WorldParams};
 use proptest::prelude::*;
@@ -392,4 +392,36 @@ fn a_realm_outlives_the_loss_of_its_capital_or_falls() {
     if let Some(now) = simulation.realms().find(realm.id) {
         assert_ne!(now.capital, realm.capital, "it is ruled from the bottom of the sea");
     }
+}
+
+#[test]
+fn neighbours_talk_alike_and_strangers_do_not() {
+    let mut simulation = Simulation::new(&WORLD);
+    simulation.advance(DAYS_PER_YEAR * 40);
+    let people = simulation.people();
+    let mut shared = [(0.0, 0); 2];
+    for i in 0..people.len() {
+        for other in 0..i {
+            let together = people.plans[i].here == people.plans[other].here;
+            let (total, count) = &mut shared[usize::from(together)];
+            *total += people.tongues[i].alike(people.tongues[other]);
+            *count += 1;
+        }
+    }
+    let [apart, together] = shared.map(|(total, count)| total / count.max(1) as f32);
+    println!("people share {together:.2} with those around them, {apart:.2} with others");
+    assert!(together > 0.8 && together > apart + 0.1);
+}
+
+#[test]
+fn a_town_is_named_in_its_own_language() {
+    let works = OLD.works();
+    let mut changed = 0;
+    for (region, site) in works.settlements() {
+        let band = band_of(site.founder);
+        let now = OLD.place_name(region, band);
+        assert_eq!(now, OLD.place_name_in(region, band, site.tongue.sounds()));
+        changed += u32::from(now != OLD.place_name_in(region, band, site.first_sounds));
+    }
+    assert!(changed > 0, "every town kept its first name");
 }

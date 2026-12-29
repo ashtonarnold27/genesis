@@ -5,6 +5,7 @@ use genesis_core::math::smoothstep;
 
 use super::mind::store_goal;
 use super::record::*;
+use super::tongue::Tongue;
 use super::{Birth, Cause, OLDEST, People, Surroundings, YEAR};
 use crate::civics::Civic;
 use crate::ideas::Idea;
@@ -220,9 +221,10 @@ impl People {
             carer: mother_id,
             last_birth: 0,
         };
-        self.lineage.add(id, Birth::new(mother_id, father_id, today, band_of(id)));
+        let tongue = Tongue::learnt(self.tongues[mother], self.tongues[father], &mut rng);
+        self.lineage.add(id, Birth::new(mother_id, father_id, today, band_of(id), tongue.sounds()));
         let body = Body { x: place.x, y: place.y, health: 1.0, ..Body::default() };
-        self.admit(id, body, traits, family, plan, bonds);
+        self.admit(id, body, traits, tongue, family, plan, bonds);
         let newest = self.len() - 1;
         self.remember_moment(newest, today, Moment::Born, mother_id);
     }
@@ -232,11 +234,13 @@ impl People {
         (self.born_so_far << 3) | band
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn admit(
         &mut self,
         id: Id,
         body: Body,
         traits: Traits,
+        tongue: Tongue,
         family: Family,
         plan: Plan,
         bonds: Bonds,
@@ -251,6 +255,7 @@ impl People {
         self.memories.push(Memory::default());
         self.bonds.push(bonds);
         self.stories.push(Story::default());
+        self.tongues.push(tongue);
         self.dependents.push(0);
         self.seat(self.len() - 1);
     }
@@ -301,6 +306,7 @@ impl People {
         drop_at(&mut self.memories, leaving);
         drop_at(&mut self.bonds, leaving);
         drop_at(&mut self.stories, leaving);
+        drop_at(&mut self.tongues, leaving);
         drop_at(&mut self.dependents, leaving);
         (0..self.len()).for_each(|i| self.seat(i));
     }
