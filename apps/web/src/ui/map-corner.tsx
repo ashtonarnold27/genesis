@@ -12,7 +12,7 @@ export function MapCorner({ session }: { session: Session }) {
   // The longest round distance that fits in 120 pixels.
   const km = ROUND.findLast((distance) => distance * pixelsPerKm <= 120) ?? 1;
   return (
-    <div className={css.corner}>
+    <section className={css.corner} aria-label="Scale and zoom">
       <div className={css.scale} style={{ width: km * pixelsPerKm }}>
         {km.toLocaleString()} km
         <i />
@@ -43,6 +43,6 @@ export function MapCorner({ session }: { session: Session }) {
           <Maximize aria-hidden />
         </button>
       </div>
-    </div>
+    </section>
   );
 }

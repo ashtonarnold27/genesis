@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { map, open, pause, year } from './page';
 
@@ -68,4 +69,25 @@ test('a browser that cannot draw the map is told so', async ({ page }) => {
   // It has to stay when the world is ready.
   await page.waitForTimeout(6000);
   await expect(page.getByRole('alert')).toContainText('Genesis needs WebGL 2');
+});
+
+test('nothing on the page shuts anybody out', async ({ page }) => {
+  await open(page, '/#seed=ember-coast');
+  const check = async () => {
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([]);
+  };
+  await check();
+  await page.getByRole('button', { name: 'Not now' }).click();
+  await page.getByRole('button', { name: 'Meet someone' }).click();
+  await expect(page.getByRole('complementary', { name: 'Selected person' })).toBeVisible();
+  await check();
+  await page.keyboard.press('Escape');
+  for (const name of ['New world', 'Analytics', 'Saved worlds', 'Help']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await check();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+  }
 });

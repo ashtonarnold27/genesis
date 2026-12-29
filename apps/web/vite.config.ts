@@ -7,7 +7,8 @@ export default defineConfig({
   base: './',
   plugins: [react()],
   worker: { format: 'es' },
-  build: { target: 'es2023', chunkSizeWarningLimit: 900 },
+  // The source is public, so whoever opens the developer tools may as well read it.
+  build: { target: 'es2023', chunkSizeWarningLimit: 900, sourcemap: true },
   server: { port: 5173, strictPort: true },
   preview: { port: 4173, strictPort: true },
 });

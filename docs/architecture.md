@@ -81,18 +81,20 @@ About every 80 ms, the worker sends a frame: weather, plants and hazards for eac
 
 ## Where to put something new
 
-| To add                | Start in                                                                                     |
-| --------------------- | -------------------------------------------------------------------------------------------- |
-| Something people do   | `Activity` in `record.rs`, then what speaks for it in `mind.rs` and what it does in `mod.rs` |
-| A good                | `crafts.rs` and `market.rs`                                                                  |
-| An idea               | `ideas.rs`                                                                                   |
-| A disaster or a brush | `Deed` in `acts.rs`, then `deeds.rs`                                                         |
-| A map layer           | `layers.ts` and the shader                                                                   |
-| A chart               | `analytics.ts`                                                                               |
+| To add                | Start in                                                                                      |
+| --------------------- | --------------------------------------------------------------------------------------------- |
+| Something people do   | `Activity` in `record.rs`, then what speaks for it in `mind.rs` and what it does in `work.rs` |
+| A good                | `crafts.rs` and `market.rs`                                                                   |
+| An idea               | `ideas.rs`                                                                                    |
+| A disaster or a brush | `Deed` in `acts.rs`, then `deeds.rs`                                                          |
+| A map layer           | `layers.ts` and the shader                                                                    |
+| A chart               | `analytics.ts`                                                                                |
 
 ## How it is tested
 
 - **Properties over many random worlds**: every river runs downhill to the sea, a restored snapshot has the same future, and damaged saves are refused.
 - **Fingerprints**: a few worlds must end in exactly the state that is on file, natively and in WebAssembly, also after a detour through a snapshot.
 - **Going back and forth**: a timeline is left and entered again at many days and must agree with itself.
-- **A real browser**: Playwright takes the tour, reshapes land, branches history, makes a film and compares pictures. The essentials also run on an emulated phone, in Firefox and in WebKit.
+- **A real browser**: Playwright takes the tour, reshapes land, branches history, makes a film and compares pictures. The essentials also run on an emulated phone, in Firefox and in WebKit. [axe](https://github.com/dequelabs/axe-core) looks for accessibility problems in every panel and dialog.
+
+The Rust tests reach 97% of the lines in the three engine crates (measured with `cargo llvm-cov` in December 2026). The browser bindings have no Rust tests of their own. The fingerprints in WebAssembly and the browser tests go through them instead.

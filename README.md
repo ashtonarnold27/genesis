@@ -2,6 +2,8 @@
 
 **An emergent civilization simulation engine that runs entirely in your browser.** [Open the live demo](https://ashtonarnold27.github.io/genesis/).
 
+[![Checks](https://github.com/ashtonarnold27/genesis/actions/workflows/ci.yml/badge.svg)](https://github.com/ashtonarnold27/genesis/actions/workflows/ci.yml)
+
 ![270 years in eleven seconds: a few camps become villages, roads join them, and cities and borders appear](docs/images/history.webp)
 
 _270 years of one world. Nobody drew any of it. The film was made with the button in the app._
@@ -10,35 +12,24 @@ Genesis grows whole worlds from a few words. Plates collide and raise mountains,
 
 There is no server, no account and no paid service. The engine is written in Rust, compiled to about 170 KB of compressed WebAssembly, and runs on your own machine.
 
-## What works today
+## If you have five minutes
 
-- **People with minds of their own.** Everyone has needs, a character, friends, family and a memory of places. They weigh up what to do from what they know, which may be out of date or hearsay.
-- **Real explanations.** Click a person to see the options they weighed and the exact numbers that decided it.
-- **Farming that has to be invented.** A curious person works it out where wild food runs short, and the skill passes from hand to hand. In some worlds that takes thirty years, and in others more than a century.
-- **Villages nobody placed.** Fields, stores and homes belong to a place. Good soil and company hold people there, and worn-out soil or sickness sends them off to start somewhere new.
-- **Paths that wear into roads.** Every journey smooths the way a little, and smoother ways are chosen more often.
-- **An economy without a price list.** Villages cut timber, dig ore, make tools and weave cloth. Each values goods by what it has and what it lacks, and people get better at what they practise.
-- **Traders who go by hearsay.** News of a market travels by word of mouth. Someone who hears that cloth is dear three valleys away loads up and walks, and the routes they wear can be watched at work.
-- **A world with a past.** A guided tour opens a world that has already lived through 270 years, so there is a civilization to explore from the first minute.
-- **Analytics.** Nine charts over all of history, the turning points, and one timeline held against another. Everything can be read as a table or saved as CSV.
-- **Cities.** A few towns outgrow the rest. They are fed by tribute and by farmers who grow food to sell, and their people put up granaries, market halls, wells, temples and walls.
-- **Realms that rise and fall.** Settlements choose leaders, and leaders weigh trust, trade, need and ambition before they make a pact, join a neighbour or go to war. Realms that ask too much of their towns break apart.
-- **Ideas that travel.** Pottery, the wheel, writing and seven others are thought of at work, and spread with the people who walk between towns.
-- **A chronicle.** Every world writes its own history. Choose a line, and travel to the day it happened.
-- **Populations that find their own level.** Bands form, split and migrate, and hunger and sickness hold numbers down. None of it is scripted.
-- **Worlds with causes.** Deserts lie behind mountains because the air arrives dry. Every river reaches the sea.
-- **Nights.** Switch to moonlight, and windows light up the lanes, torches burn on the town walls and cities glow from afar.
-- **Films.** Turn a whole timeline into a short video that flies through the centuries, made on your own machine.
-- **A living map.** Zoom from the whole continent to a single valley, with seasons, drifting clouds and moving water.
-- **Time.** Run history at up to a year per second, and change the climate while it runs.
-- **Time travel.** Drag the timeline to any day that has passed and watch it again, exactly as it was.
-- **Branching timelines.** Change the climate in the past and a second history grows beside the first. Compare how many people live in each, or follow the same person through both.
-- **God mode.** Raise mountains, flood valleys or make a desert bloom. Rivers find new beds, lakes fill behind new ridges, and rain shadows move with the mountains.
-- **Disasters with consequences.** Fire runs with the wind through whatever is dry. Plague travels with the people who carry it, faster along good roads. The ash of a volcano dims the sun for a year or more.
-- **Nothing is lost.** Undo what you did today, or strike the past and compare the two histories.
-- **Map layers.** Elevation, temperature, rainfall, biomes, tectonic plates, wild food, farmland, population, trade and realms.
-- **Inspect any place.** Follow its water to the sea, or see who founded a village, how long its stores will last, and what it buys and sells.
-- **Links, saves and files.** A link recreates a world from its first day. Saves are kept in your browser, and a world file carries all of its history, branches included, to somebody else.
+1. **[Take the tour](https://ashtonarnold27.github.io/genesis/)** (one minute). It opens a world that has already lived through 270 years.
+2. **Click a person and read "Why".** Those are the numbers the decision was made with, not a story made up afterwards.
+3. **Drag the timeline back a century and change the climate.** The old history stays, and a second one grows beside it.
+4. **Read [`mind.rs`](crates/genesis-sim/src/people/mind.rs)**, where people make up their minds, or [record 9](docs/adr/0009-time-travel.md) on how time travel works.
+
+## What it does
+
+- **People with minds of their own.** Everyone has needs, a character, friends, family and a memory of places, which may be out of date or hearsay. They weigh up what to do from that, and you can see the exact numbers.
+- **Settlements nobody placed.** Farming has to be invented. Good soil and company hold people, paths wear into roads, and a few towns grow into walled cities fed by the country around them.
+- **An economy without a price list.** Each village values goods by what it has and lacks. News of a market travels by word of mouth, and traders walk after it.
+- **Realms that rise and fall.** Leaders weigh trust, need and ambition before they make a pact or go to war. Ten ideas, from pottery to coinage, are thought of at work and spread with travellers.
+- **Worlds with causes.** Plates raise mountains, rivers carve them down, and deserts lie where the air arrives dry.
+- **Time travel and branches.** Go to any day that has passed and see it exactly as it was. Change something, and compare the two histories.
+- **God mode.** Raise mountains, flood valleys, or send drought, plague, fire and volcanoes. Rivers find new beds, and people cope or move away.
+- **Ways to look closer.** Eleven map layers, a night view, charts over all of history, a chronicle that every world writes, and a film of any timeline.
+- **Yours to keep.** Links recreate a world, saves stay in your browser, and a world file carries a whole history to somebody else.
 
 ![A generated continent in early spring, with thousands of people glowing amber along its rivers and forests](docs/images/people.jpg)
 
@@ -123,16 +114,11 @@ Then open <http://localhost:5173>.
 | `cargo run --release -- act plague 100 5 genesis`  | Compares a world with one that somebody struck                                  |
 | `cargo run --release -- map ember-coast world.png` | Draws a world without a browser                                                 |
 
-## Roadmap
+## Where it stops
 
-1. **World**: geography, rendering, time
-2. **Life**: citizens with needs, personality, memory and Utility AI
-3. **Settlement**: families, farming, buildings, and paths that wear into roads
-4. **Time**: replay, scrubbing and branching timelines
-5. **Economy**: production chains, local prices and trade
-6. **God Mode**: terrain editing, climate shifts and disasters
-7. **Civilization**: governments, borders, diplomacy and technology
-8. **Flagship release**: analytics, a guided tour and a performance report _(this version)_
+- One thread runs the engine, so a year takes longer than a second past about 3,000 people. The [performance report](docs/performance.md) says why, and what would come next.
+- A realm has a ruler but no laws or parties, and goods belong to a village rather than to a person. The [decision records](docs/adr) name what each choice costs.
+- It has been tested in Chrome, Firefox and the engine of Safari, but without a graphics card, and on emulated phones only.
 
 ## License
 
