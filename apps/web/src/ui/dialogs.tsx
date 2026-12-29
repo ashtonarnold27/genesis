@@ -244,11 +244,11 @@ export function SavesDialog({ session }: { session: Session }) {
   );
 }
 
-function Thumbnail({ picture }: { picture: Blob | null }) {
+function Thumbnail({ picture }: { picture: Save['thumbnail'] }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     if (!picture) return;
-    const next = URL.createObjectURL(picture);
+    const next = URL.createObjectURL(new Blob([picture]));
     setUrl(next);
     return () => URL.revokeObjectURL(next);
   }, [picture]);
