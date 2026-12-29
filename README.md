@@ -6,7 +6,7 @@
 
 Genesis grows whole worlds from a few words. Plates collide and raise mountains, rivers carve them down, winds carry rain, and snow comes and goes with the seasons. Then people arrive: five small bands who gather, hunt, make friends, raise children and spread across the land. In time somebody works out how to grow food, and camps turn into villages. Nobody scripts what they do. You can click any of them and see why they did it.
 
-There is no server, no account and no paid service. The engine is written in Rust, compiled to about 122 KB of compressed WebAssembly, and runs on your own machine.
+There is no server, no account and no paid service. The engine is written in Rust, compiled to about 143 KB of compressed WebAssembly, and runs on your own machine.
 
 ## What works today
 
@@ -23,11 +23,18 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **Time.** Run history at up to a year per second, and change the climate while it runs.
 - **Time travel.** Drag the timeline to any day that has passed and watch it again, exactly as it was.
 - **Branching timelines.** Change the climate in the past and a second history grows beside the first. Compare how many people live in each, or follow the same person through both.
+- **God mode.** Raise mountains, flood valleys or make a desert bloom. Rivers find new beds, lakes fill behind new ridges, and rain shadows move with the mountains.
+- **Disasters with consequences.** Fire runs with the wind through whatever is dry. Plague travels with the people who carry it, faster along good roads. The ash of a volcano dims the sun for a year or more.
+- **Nothing is lost.** Undo what you did today, or strike the past and compare the two histories.
 - **Map layers.** Elevation, temperature, rainfall, biomes, tectonic plates, wild food, farmland, population and trade.
 - **Inspect any place.** Follow its water to the sea, or see who founded a village, how long its stores will last, and what it buys and sells.
 - **Links and saves.** A link recreates a world exactly. Saves are kept in your browser.
 
 ![Three timelines of one world: the original, one with less rain and one that is warmer, each with its own population curve](docs/images/timelines.jpg)
+
+![A new volcano with burning slopes, two wildfires and a sky full of ash, above the panel of tools](docs/images/disasters.jpg)
+
+![The same land before and after a ridge was painted across it. A long lake has filled behind the ridge](docs/images/shaping.jpg)
 
 ![The trade layer: glowing routes between dozens of settlements, beside one town's market with its prices and partners](docs/images/trade.jpg)
 
@@ -87,6 +94,7 @@ Then open <http://localhost:5173>.
 | `npm run test:browser`                             | Tests the built app in a real browser (`npx playwright install chromium` first) |
 | `cargo run --release -- time ember-coast`          | Times each stage of generation                                                  |
 | `cargo run --release -- people 100 ember-coast`    | Follows a population through time                                               |
+| `cargo run --release -- act plague 100 5 genesis`  | Compares a world with one that somebody struck                                  |
 | `cargo run --release -- map ember-coast world.png` | Draws a world without a browser                                                 |
 
 ## Roadmap
@@ -95,8 +103,8 @@ Then open <http://localhost:5173>.
 2. **Life**: citizens with needs, personality, memory and Utility AI
 3. **Settlement**: families, farming, buildings, and paths that wear into roads
 4. **Time**: replay, scrubbing and branching timelines
-5. **Economy**: production chains, local prices and trade _(this version)_
-6. **God Mode**: terrain editing, climate shifts and disasters
+5. **Economy**: production chains, local prices and trade
+6. **God Mode**: terrain editing, climate shifts and disasters _(this version)_
 7. **Civilization**: governments, borders, diplomacy and technology
 8. **Flagship release**: analytics, a guided tour and a performance report
 

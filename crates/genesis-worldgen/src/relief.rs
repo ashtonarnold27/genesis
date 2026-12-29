@@ -4,6 +4,7 @@
 use genesis_core::math::smoothstep;
 use genesis_core::{Grid, math};
 
+#[derive(Clone)]
 pub struct Relief {
     /// Change in elevation per cell, `(east, south)`, in metres.
     pub slope_x: Grid<f32>,

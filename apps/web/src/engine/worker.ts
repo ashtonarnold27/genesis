@@ -2,6 +2,8 @@
 import init, { type Engine, WorldBuilder } from '@genesis/engine';
 import wasmUrl from '@genesis/engine/wasm?url';
 import {
+  type Act,
+  BRUSHES,
   type Citizen,
   dateFromTick,
   type Frame,
@@ -12,6 +14,7 @@ import {
   STAGES,
   type ToWorker,
   type WorldData,
+  type WorldSettings,
 } from '@genesis/protocol';
 import { Pacer } from './pacer';
 import { Timeline } from './timeline';
@@ -36,6 +39,13 @@ let watched: number | null = null;
 let watchedPlace: number | null = null;
 let lastYear = -1;
 let lastRoads = { tick: -1, at: 0 };
+/** The land that the page has, as the engine tells one from another. */
+let shownLand = '';
+let shownSettings: WorldSettings | null = null;
+/** Whether the brush is on the land. The rivers wait until it is lifted. */
+let shaping = false;
+/** The latest stroke, whose acts are undone together. */
+let lastStroke = -1;
 /** The latest request to travel. */
 let lastSeek = 0;
 /** Raised by each request, so an overtaken generation can stop early. */
@@ -62,6 +72,11 @@ function frameOf(from: Engine, along: Timeline): Frame {
     regionsHigh: from.regionsHigh(),
     weather: own(from.weather()) as Uint8Array<ArrayBuffer>,
     life: own(from.life()) as Uint8Array<ArrayBuffer>,
+    hazards: own(from.hazards()) as Uint8Array<ArrayBuffer>,
+    spells: own(from.spells()) as Float32Array<ArrayBuffer>,
+    dust: from.dust(),
+    ill: from.countIll(),
+    undo: along.canUndo,
     people: own(from.people()) as Float32Array<ArrayBuffer>,
     sites,
     roads: roadsOf(from, sites),
@@ -103,14 +118,76 @@ function sendFrame(): void {
     shownRevision = timeline.revision;
     send({ type: 'branches', branches: timeline.branches() });
   }
+  sendLand();
   const frame = frameOf(engine, timeline);
   send({ type: 'frame', frame }, buffersOf(frame));
 }
 
+/** Sends geography if the page has another one. */
+function sendLand(): void {
+  if (!engine || !shownSettings || shaping || engine.landKey() === shownLand) return;
+  engine.refresh();
+  const world = worldOf(engine, shownSettings);
+  // Roads may have to go another way now.
+  lastRoads.tick = -1;
+  send({ type: 'land', world }, landBuffersOf(world));
+}
+
+function worldOf(from: Engine, settings: WorldSettings): WorldData {
+  shownLand = from.landKey();
+  shownSettings = settings;
+  return {
+    settings,
+    width: from.width(),
+    height: from.height(),
+    hash: from.worldHash(),
+    terrain: own(from.terrainTexture()),
+    climate: own(from.climateTexture()),
+    elevation: own(from.elevation()),
+    temperature: own(from.temperature()),
+    rainfall: own(from.rainfall()),
+    discharge: own(from.discharge()),
+    biome: own(from.biome()),
+    plate: own(from.plate()),
+    riverPoints: own(from.riverPoints()),
+    riverLengths: own(from.riverLengths()),
+  } as WorldData;
+}
+
+const landBuffersOf = (world: WorldData) =>
+  Object.values(world).flatMap((value) =>
+    ArrayBuffer.isView(value) ? [value.buffer as ArrayBuffer] : [],
+  );
+
+/** Room around a dab in which the coast may look different, in cells. */
+const PATCH_MARGIN = 10;
+
+function perform(act: Act, stroke: number): void {
+  if (!engine || !timeline) return;
+  if (stroke !== lastStroke) timeline.mark();
+  lastStroke = stroke;
+  const toll = timeline.act(act);
+  if (!BRUSHES.has(act.kind)) {
+    sendFrame();
+    send({ type: 'toll', act, toll });
+    return;
+  }
+  shaping = true;
+  // Rain only shows once the land has been worked out again.
+  if (act.kind === 'moisten' || act.kind === 'parch') return;
+  const reach = act.radius + PATCH_MARGIN;
+  const from = (centre: number) => Math.max(0, Math.floor(centre - reach));
+  const to = (centre: number, most: number) => Math.min(most, Math.ceil(centre + reach));
+  const [left, top] = [from(act.x), from(act.y)];
+  const [width, height] = [to(act.x, engine.width()) - left, to(act.y, engine.height()) - top];
+  const terrain = own(engine.terrainPatch(left, top, width, height)) as Uint16Array<ArrayBuffer>;
+  send({ type: 'patch', patch: { left, top, width, height, terrain } }, [terrain.buffer]);
+}
+
 function buffersOf(frame: Frame): ArrayBuffer[] {
-  const { weather, life, people, sites, roads, history } = frame;
+  const { weather, life, hazards, spells, people, sites, roads, history } = frame;
   const network = roads ? [roads.points, roads.lengths, roads.freight] : [];
-  return [weather, life, people, sites, ...network, history].flatMap((array) =>
+  return [weather, life, hazards, spells, people, sites, ...network, history].flatMap((array) =>
     array ? [array.buffer] : [],
   );
 }
@@ -188,29 +265,14 @@ async function generate(message: Extract<ToWorker, { type: 'generate' }>): Promi
   watchedPlace = null;
   lastYear = -1;
   lastRoads = { tick: -1, at: 0 };
-  const world = {
-    settings,
-    width: next.width(),
-    height: next.height(),
-    hash: next.worldHash(),
-    terrain: own(next.terrainTexture()),
-    climate: own(next.climateTexture()),
-    elevation: own(next.elevation()),
-    temperature: own(next.temperature()),
-    rainfall: own(next.rainfall()),
-    discharge: own(next.discharge()),
-    biome: own(next.biome()),
-    plate: own(next.plate()),
-    riverPoints: own(next.riverPoints()),
-    riverLengths: own(next.riverLengths()),
-  } as WorldData;
+  shaping = false;
+  lastStroke = -1;
+  next.refresh();
+  const world = worldOf(next, message.settings);
   const frame = frameOf(next, timeline);
-  const buffers = Object.values(world).flatMap((value) =>
-    ArrayBuffer.isView(value) ? [value.buffer as ArrayBuffer] : [],
-  );
   const branches = timeline.branches();
   send({ type: 'world', world, frame, branches, snapshotRejected }, [
-    ...buffers,
+    ...landBuffersOf(world),
     ...buffersOf(frame),
   ]);
 
@@ -246,7 +308,23 @@ self.onmessage = async ({ data: message }: MessageEvent<ToWorker>) => {
         timeline?.setClimate(message.warmth, message.rainfall);
         sendFrame();
         break;
+      case 'act':
+        await arrival();
+        perform(message.act, message.stroke);
+        break;
+      case 'settle':
+        shaping = false;
+        sendFrame();
+        break;
+      case 'undo':
+        await arrival();
+        shaping = false;
+        lastStroke = -1;
+        if (timeline?.undo()) lastYear = -1;
+        sendFrame();
+        break;
       case 'seek':
+        shaping = false;
         // Another branch can have a different past in the same year.
         lastYear = -1;
         lastRoads.tick = -1;

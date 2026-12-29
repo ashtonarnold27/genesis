@@ -1,5 +1,6 @@
 import {
   ACTIVITIES,
+  type Act,
   CELL_KM,
   type Citizen,
   DAYS_PER_YEAR,
@@ -10,6 +11,7 @@ import {
   type Site,
   type Spot,
   seasonName,
+  type Toll,
   type Ware,
 } from '@genesis/protocol';
 
@@ -162,6 +164,14 @@ export function character(traits: number[]): string {
 /** Order matches `Moment` in the engine. */
 export function momentText(moment: number, other: string | null): string {
   const them = other ?? 'someone';
+  // Set apart, because the engine leaves room for others between the two.
+  const later = {
+    24: 'Survived a disaster',
+    25: 'Recovered from the plague',
+    26: 'Fled for their life',
+  };
+  const text = later[moment as keyof typeof later];
+  if (text) return text;
   return (
     [
       '',
@@ -293,4 +303,34 @@ export function storeText({ store, people }: Pick<Site, 'store' | 'people'>): st
 
 function placeAt(citizen: Citizen, spot: Spot) {
   return citizen.places.find((place) => place.spot[0] === spot[0] && place.spot[1] === spot[1]);
+}
+
+/** What an act did at once, for the moment after it. */
+export function tollText({ kind }: Act, { dead, homes, touched }: Toll): string {
+  const people = (count: number) => (count === 1 ? '1 person' : `${count.toLocaleString()} people`);
+  const lost = Math.round(homes);
+  const ruined = lost > 0 ? `${lost.toLocaleString()} ${lost === 1 ? 'home' : 'homes'} lost` : '';
+  const died = dead > 0 ? `${people(dead)} died` : '';
+  switch (kind) {
+    case 'plague':
+      return touched > 0
+        ? `${people(touched)} fell ill. It will take a week before it spreads.`
+        : 'Nobody lives here, so the plague found no one.';
+    case 'arrival':
+      return touched > 0 ? `${people(touched)} arrived.` : 'Nobody can live here.';
+    case 'bounty':
+      return touched > 0
+        ? `The land is rich again for ${people(touched)}.`
+        : 'The land is rich again.';
+    case 'rains':
+      return 'Months of rain begin.';
+    case 'drought':
+      return 'The rain stays away from today.';
+    case 'frost':
+      return 'Bitter cold sets in.';
+    case 'fire':
+      return 'The fire is lit. The wind decides where it goes.';
+    default:
+      return died || ruined ? `${[died, ruined].filter(Boolean).join(', ')}.` : 'Nobody was hurt.';
+  }
 }

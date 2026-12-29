@@ -2,8 +2,9 @@
 
 mod founding;
 mod journey;
-mod mind;
+pub(crate) mod mind;
 mod names;
+mod ordeal;
 pub mod record;
 
 use genesis_core::math::{exp, smoothstep};
@@ -19,6 +20,7 @@ use crate::works::{Works, growing};
 use journey::Pathfinder;
 use mind::{Scene, store_goal};
 pub use names::{band_name, name, place_name};
+pub use ordeal::Sickness;
 use record::*;
 
 const YEAR: u32 = 360;
@@ -53,9 +55,11 @@ pub enum Cause {
     Injury = 3,
     Illness = 4,
     Age = 5,
+    Plague = 6,
+    Disaster = 7,
 }
 
-pub const CAUSES: usize = 6;
+pub const CAUSES: usize = 8;
 
 /// One year of the whole population.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -729,7 +729,8 @@
 @media (max-width: 620px) {
   .interface {
     --gap: 10px;
-    grid-template: auto minmax(0, 1fr) auto auto / 1fr auto;
+    grid-template: auto minmax(0, 1fr) / 1fr auto;
+    grid-auto-rows: auto;
   }
 
   .brand h1 {
@@ -765,6 +766,11 @@
     width: 100%;
   }
 
+  /* The map has to stay in sight while somebody shapes it. */
+  .interface[data-tools] .right {
+    display: none;
+  }
+
   .facts {
     columns: 2;
     column-gap: 24px;
@@ -776,7 +782,7 @@
 
   .time {
     flex: 1;
-    gap: 6px;
+    gap: 3px;
     padding-right: 10px;
   }
 
@@ -801,6 +807,10 @@
 
   .climateButton span {
     display: none;
+  }
+
+  .climateButton {
+    padding: 0 8px;
   }
 
   .notice {
@@ -960,6 +970,12 @@
 
 .needs [data-state="desperate"] span {
   color: var(--ink);
+}
+
+.ill {
+  margin-top: 6px;
+  font-size: 13px;
+  color: #c9a3dc;
 }
 
 .note {

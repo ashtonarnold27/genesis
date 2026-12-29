@@ -1,6 +1,9 @@
 import {
   ACTIVITIES,
+  type Act,
+  type Change,
   DAYS_PER_YEAR,
+  type Deed,
   type Frame,
   REGION_CELLS,
   SITE_FIELDS,
@@ -11,13 +14,30 @@ import { type LayerId, WorldView } from '@genesis/renderer';
 import { EngineClient } from '../engine/client';
 import { type Save, SaveStore } from '../saves/store';
 import { positionOf } from '../ui/person';
-import { isJourney } from '../ui/words';
+import { isJourney, tollText } from '../ui/words';
 import { toLink } from './link';
 import { type Cell, type Moment, notify, SPEEDS, useStore } from './store';
 import { endOf, playhead, sharedUntil } from './timeline';
+import { isBrush, toolFor } from './tools';
 
 const set = useStore.setState;
 const get = useStore.getState;
+
+/** Time between touches of a brush that is held down. */
+const DAB_MS = 50;
+/** A brush works slowly, so that its strength can be felt. */
+const DAB_SHARE = 0.6;
+/** Acts further back than this are not shown again when time is replayed. */
+const REPLAY_DAYS = 60;
+const BRUSH_COLOURS: Partial<Record<Deed, number>> = {
+  moisten: 0x8ab8e0,
+  parch: 0xe0bd80,
+  fire: 0xff6b47,
+  plague: 0xff6b47,
+  quake: 0xff6b47,
+  eruption: 0xff6b47,
+  meteor: 0xff6b47,
+};
 
 /**
  * Connects the engine, the map and the store, and carries out what a person
@@ -37,6 +57,14 @@ export class Session {
   /** The next place to scrub to. At most one request goes out per picture. */
   #scrubFrame: number | null = null;
   #lastSeek = 0;
+  /** Numbers the strokes of the brush, and every other act. */
+  #stroke = 0;
+  #timelineWasOpen = false;
+  #lastDab: { spot: Cell; at: number } | null = null;
+  /** New land, until there is a frame to draw it with. */
+  #newLand: WorldData | null = null;
+  /** The day of the latest act by hand, which has been shown already. */
+  #actedOn = -1;
   #reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   constructor(options: { still: boolean }) {
@@ -59,7 +87,10 @@ export class Session {
           branches,
           scrub: null,
           bound: null,
+          painting: false,
         });
+        this.#newLand = null;
+        this.#actedOn = -1;
         this.#view?.setWorld(world, frame);
         if (this.#pendingCamera) {
           const { x, y, scale } = this.#pendingCamera;
@@ -75,8 +106,18 @@ export class Session {
         const previous = get().frame;
         if (frame.seek === this.#lastSeek) set({ bound: null });
         set(frame.history ? { frame, history: frame.history } : { frame });
-        this.#view?.setFrame(frame);
+        if (this.#newLand) this.#showLand(this.#newLand, frame);
+        else this.#view?.setFrame(frame);
+        this.#replayActs(frame, previous);
         this.#attend(frame, previous);
+      },
+      onLand: (world) => {
+        this.#newLand = world;
+      },
+      onPatch: (patch) => this.#view?.patch(patch),
+      onToll: (act, toll) => {
+        this.#view?.strike(act);
+        notify(tollText(act, toll));
       },
       onBranches: (branches) => set({ branches }),
       onFailure: (failure) => set({ failure, building: null }),
@@ -90,6 +131,9 @@ export class Session {
     const events = {
       onPick: (cell: Cell | null) => void this.select(cell),
       onPerson: (id: number) => this.selectPerson(id),
+      onStrike: (spot: Cell) => this.#act(spot),
+      onPaint: (spot: Cell) => this.#dab(spot),
+      onPaintEnd: () => this.#endStroke(),
       onPan: () => this.setFollowing(false),
       onCamera: (camera: { scale: number }) => {
         if (Math.abs(get().scale - camera.scale) > camera.scale * 0.01)
@@ -108,6 +152,7 @@ export class Session {
         const { world, frame, layer, clouds } = get();
         view.setOptions({ still: this.#still || this.#reducedMotion, clouds });
         view.setLayer(layer);
+        this.#showTool();
         if (world && frame) view.setWorld(world, frame);
       },
       () => set({ failure: 'This browser cannot draw the map. Genesis needs WebGL 2.' }),
@@ -153,8 +198,8 @@ export class Session {
   }
 
   #applySpeed(): void {
-    const { playing, speed, scrub } = get();
-    const running = playing && !scrub && !this.#still;
+    const { playing, speed, scrub, painting } = get();
+    const running = playing && !scrub && !painting && !this.#still;
     this.#engine.setSpeed(running ? (SPEEDS[speed]?.days ?? 0) : 0);
   }
 
@@ -232,6 +277,114 @@ export class Session {
     const { frame } = get();
     if (frame) set({ frame: { ...frame, warmth, rainfall } });
     this.#engine.setClimate(warmth, rainfall);
+  }
+
+  toggleTools(): void {
+    const toolsOpen = !get().toolsOpen;
+    if (toolsOpen) {
+      // The two share the bottom of the screen, and the map needs the rest.
+      this.#timelineWasOpen = get().timelineOpen;
+      set({ toolsOpen, timelineOpen: false });
+    } else {
+      set({ toolsOpen, timelineOpen: this.#timelineWasOpen || get().timelineOpen });
+      this.pickTool(null);
+    }
+  }
+
+  /** Takes a tool in hand. The next touch of the map uses it. */
+  pickTool(deed: Deed | null): void {
+    const tool = deed && toolFor(deed);
+    if (tool) set({ tool: deed, toolRadius: tool.radius, toolStrength: tool.strength });
+    else set({ tool: null });
+    this.#showTool();
+  }
+
+  setTool(change: { toolRadius?: number; toolStrength?: number }): void {
+    set(change);
+    this.#showTool();
+  }
+
+  #showTool(): void {
+    const { tool, toolRadius } = get();
+    this.#view?.setBrush(
+      tool && {
+        radius: toolRadius,
+        colour: BRUSH_COLOURS[tool] ?? 0xe8ecf1,
+        paints: isBrush(tool),
+        trail: tool === 'moisten' || tool === 'parch',
+      },
+    );
+  }
+
+  undo(): void {
+    if (get().frame?.undo && !get().painting) this.#engine.undo();
+  }
+
+  #act(spot: Cell, share = 1): void {
+    const { tool, toolRadius, toolStrength, frame } = get();
+    if (!tool || !frame) return;
+    if (!get().painting) this.#stroke += 1;
+    this.#actedOn = frame.tick;
+    const act: Act = {
+      kind: tool,
+      ...{ x: spot.x, y: spot.y, radius: toolRadius, strength: toolStrength * share },
+    };
+    this.#engine.act(act, this.#stroke);
+  }
+
+  /** Called on every frame that the brush is down. */
+  #dab(spot: Cell): void {
+    const now = performance.now();
+    if (!get().painting) {
+      this.#stroke += 1;
+      this.#lastDab = null;
+      set({ painting: true });
+      this.#applySpeed();
+    }
+    const last = this.#lastDab;
+    if (last && now - last.at < DAB_MS) return;
+    this.#lastDab = { spot, at: now };
+    // A quick stroke leaves no gaps behind.
+    const length = last ? Math.hypot(spot.x - last.spot.x, spot.y - last.spot.y) : 0;
+    // Slow frames have to make up for the ones that are missing.
+    const share = DAB_SHARE * (last ? Math.min(4, (now - last.at) / DAB_MS) : 1);
+    const steps = Math.min(8, Math.max(1, Math.round(length / (get().toolRadius * 0.4))));
+    for (let i = 1; i <= steps; i++) {
+      const along = (from: number, to: number) => from + ((to - from) * i) / steps;
+      const from = last?.spot ?? spot;
+      this.#act({ x: along(from.x, spot.x), y: along(from.y, spot.y) }, Math.min(1, share / steps));
+    }
+  }
+
+  #endStroke(): void {
+    if (!get().painting) return;
+    set({ painting: false });
+    this.#engine.settle();
+    this.#applySpeed();
+  }
+
+  /** Draws land that has been changed, and keeps everything else in place. */
+  #showLand(world: WorldData, frame: Frame): void {
+    this.#newLand = null;
+    set({ world });
+    this.#view?.setWorld(world, frame, true);
+    const { selection } = get();
+    // Its water may take another way now.
+    if (selection) void this.select(selection);
+  }
+
+  /** Shows what was done to the world again while its history is replayed. */
+  #replayActs(frame: Frame, previous: Frame | null): void {
+    if (!previous || previous.branch !== frame.branch || get().scrub || frame.heading !== null)
+      return;
+    const days = frame.tick - previous.tick;
+    if (days <= 0 || days > REPLAY_DAYS) return;
+    const changes = get().branches.find(({ id }) => id === frame.branch)?.changes ?? [];
+    const recent = (change: Change) =>
+      change.tick >= previous.tick && change.tick < frame.tick && change.tick !== this.#actedOn;
+    for (const change of changes) {
+      if (change.kind !== 'climate' && recent(change)) this.#view?.strike(change);
+    }
   }
 
   async select(cell: Cell | null): Promise<void> {

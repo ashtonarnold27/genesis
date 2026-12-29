@@ -1,5 +1,5 @@
 import { dateFromTick, seasonName } from '@genesis/protocol';
-import { History, Pause, Play, SunSnow } from 'lucide-react';
+import { History, Pause, Play, SunSnow, Wand } from 'lucide-react';
 import { type CSSProperties, useState } from 'react';
 import type { Session } from '../state/session';
 import { SPEEDS, useStore } from '../state/store';
@@ -14,6 +14,7 @@ export function TimeBar({ session }: { session: Session }) {
   const playing = useStore((s) => s.playing);
   const speed = useStore((s) => s.speed);
   const timelineOpen = useStore((s) => s.timelineOpen);
+  const toolsOpen = useStore((s) => s.toolsOpen);
   const [climateOpen, setClimateOpen] = useState(false);
   const date = dateFromTick(tick);
 
@@ -63,6 +64,16 @@ export function TimeBar({ session }: { session: Session }) {
       >
         <History aria-hidden />
         <span>Timeline</span>
+      </button>
+      <button
+        type="button"
+        className={`${css.button} ${css.climateButton}`}
+        aria-label="Shape the world"
+        aria-expanded={toolsOpen}
+        onClick={() => session.toggleTools()}
+      >
+        <Wand aria-hidden />
+        <span>Shape</span>
       </button>
       <div className={css.year} aria-hidden>
         {MONTHS.map((month) => {

@@ -188,6 +188,8 @@ const KEYS: [string, string][] = [
   ['Pause or play', 'Space'],
   ['Go back or forward a year', '[ and ]'],
   ['Show or hide the timeline', 'T'],
+  ['Shape the world', 'G, then click or paint. Escape puts the tool away'],
+  ['Undo what you did today', 'Ctrl or ⌘ Z'],
   ['Switch layer', `1 to ${LAYERS.length}`],
   ['Meet someone', 'M'],
   ['New world', 'N'],

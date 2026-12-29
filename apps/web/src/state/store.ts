@@ -1,4 +1,4 @@
-import type { Branch, Frame, Stage, WorldData, WorldSettings } from '@genesis/protocol';
+import type { Branch, Deed, Frame, Stage, WorldData, WorldSettings } from '@genesis/protocol';
 import type { LayerId } from '@genesis/renderer';
 import { create } from 'zustand';
 
@@ -49,6 +49,15 @@ interface State {
   scrub: Moment | null;
   /** Where the worker was asked to go, until a frame shows that it knows. */
   bound: Moment | null;
+  toolsOpen: boolean;
+  /** What the next touch of the map does. Null looks at things instead. */
+  tool: Deed | null;
+  /** Cells. */
+  toolRadius: number;
+  /** From 0 to 1. */
+  toolStrength: number;
+  /** Whether the brush is on the land. Time stands still meanwhile. */
+  painting: boolean;
   dialog: Dialog;
   notice: { id: number; text: string } | null;
   /** Pixels per cell, for the scale bar. */
@@ -77,6 +86,11 @@ export const useStore = create<State>()(() => ({
   timelineOpen: matchMedia('(min-width: 861px) and (min-height: 700px)').matches,
   scrub: null,
   bound: null,
+  toolsOpen: false,
+  tool: null,
+  toolRadius: 14,
+  toolStrength: 0.5,
+  painting: false,
   dialog: null,
   notice: null,
   scale: 1,

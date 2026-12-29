@@ -1,9 +1,12 @@
 import type {
+  Act,
   Branch,
   Frame,
   FromWorker,
+  LandPatch,
   SavedTimeline,
   Stage,
+  Toll,
   ToWorker,
   WorldData,
   WorldSettings,
@@ -18,6 +21,9 @@ export interface EngineEvents {
     snapshotRejected: string | null,
   ): void;
   onBranches(branches: Branch[]): void;
+  onLand(world: WorldData): void;
+  onPatch(patch: LandPatch): void;
+  onToll(act: Act, toll: Toll): void;
   onFrame(frame: Frame): void;
   onFailure(message: string): void;
 }
@@ -61,6 +67,18 @@ export class EngineClient {
 
   setClimate(warmth: number, rainfall: number): void {
     this.#send({ type: 'climate', warmth, rainfall });
+  }
+
+  act(act: Act, stroke: number): void {
+    this.#send({ type: 'act', act, stroke });
+  }
+
+  settle(): void {
+    this.#send({ type: 'settle' });
+  }
+
+  undo(): void {
+    this.#send({ type: 'undo' });
   }
 
   /** Returns the number that `Frame.seek` will have once this is under way. */
@@ -120,6 +138,15 @@ export class EngineClient {
         break;
       case 'frame':
         this.events.onFrame(message.frame);
+        break;
+      case 'land':
+        this.events.onLand(message.world);
+        break;
+      case 'patch':
+        this.events.onPatch(message.patch);
+        break;
+      case 'toll':
+        this.events.onToll(message.act, message.toll);
         break;
       case 'branches':
         this.events.onBranches(message.branches);
