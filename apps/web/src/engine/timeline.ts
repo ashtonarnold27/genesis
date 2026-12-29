@@ -261,11 +261,13 @@ export class Timeline {
   /**
    * Sets off for a day of a branch. The engine jumps to the best starting point
    * at once. If `heading` is then not null, call `approach` until it is.
+   * A day that this branch has not lived yet counts only if it may `grow`.
    */
-  seek(id: number, day: number): void {
+  seek(id: number, day: number, grow = false): void {
     const line = this.#lines.get(id);
     if (!line) return;
-    const target = Math.min(line.end, Math.max(0, Math.round(day)));
+    const wanted = Math.max(0, Math.round(day));
+    const target = grow ? wanted : Math.min(line.end, wanted);
     const now = this.engine.tick();
     // Until now nobody had to be told how far this branch reaches.
     if (now === this.#line.end) this.#revision += 1;
@@ -282,6 +284,24 @@ export class Timeline {
     this.#line = line;
     this.#settle();
     this.#heading = this.engine.tick() < target ? target : null;
+  }
+
+  /**
+   * Gives a world that has not begun a history to repeat, and sets off for a
+   * day of it. As with `seek`, `approach` does the rest.
+   */
+  foretell(changes: Change[], day: number): void {
+    const line = this.#line;
+    if (line.end > 0 || line.parent !== null) return;
+    line.changes = changes;
+    this.#settle();
+    this.#heading = day > 0 ? day : null;
+    this.#revision += 1;
+  }
+
+  /** Everything done to this world up to today. */
+  done(): Change[] {
+    return readLog(this.engine);
   }
 
   /** Travels on for at most this many days. */

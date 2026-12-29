@@ -6,11 +6,13 @@ import {
   seasonName,
 } from '@genesis/protocol';
 import {
+  BookOpen,
   Clapperboard,
   GitBranchPlus,
   Pencil,
   RotateCcw,
   SkipForward,
+  SquareSplitHorizontal,
   StepBack,
   StepForward,
   Trash2,
@@ -111,7 +113,11 @@ function Panel({ session }: { session: Session }) {
   };
 
   return (
-    <section className={`${shared.panel} ${css.timeline}`} aria-label="Timeline">
+    <section
+      data-covers="bottom"
+      className={`${shared.panel} ${css.timeline}`}
+      aria-label="Timeline"
+    >
       <div className={css.head}>
         <p className={css.when}>
           <strong>{when(looking)}</strong>{' '}
@@ -142,8 +148,22 @@ function Panel({ session }: { session: Session }) {
             <Tool
               name="Make a film of this timeline"
               icon={Clapperboard}
-              run={() => void session.makeFilm()}
+              run={() => void session.studio.film()}
               text="Film"
+            />
+          )}
+          <Tool
+            name="Write a book about this timeline"
+            icon={BookOpen}
+            run={() => void session.studio.book()}
+            text="Book"
+          />
+          {branches.length > 1 && (
+            <Tool
+              name="Compare this timeline with another"
+              icon={SquareSplitHorizontal}
+              run={() => void session.studio.compare()}
+              text="Compare"
             />
           )}
           <Tool

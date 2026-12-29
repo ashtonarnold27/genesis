@@ -1,4 +1,5 @@
-export { Camera } from './camera';
+export { type Banner, bannerOf, bannerUrl, drawBanner } from './banner';
+export { Camera, type Covered } from './camera';
 export {
   BIOME_COLOURS,
   LAYERS,
@@ -9,6 +10,7 @@ export {
   rampColour,
 } from './layers';
 export { realmColour } from './realms';
+export { tongueColour } from './tongues';
 export {
   type Brush,
   type Marks,

@@ -1,0 +1,172 @@
+.tree {
+  --joint: rgb(255 255 255 / 0.22);
+  display: grid;
+  justify-items: center;
+  gap: 28px;
+  margin-top: 16px;
+}
+
+.generation {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.generation[data-size] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.generation[data-size="4"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.generation[data-size="8"] {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+
+.generation li {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+/* Every couple is joined to the child below it. */
+.generation[data-size] li:not([data-unknown])::after {
+  position: absolute;
+  bottom: -15px;
+  width: 50%;
+  height: 15px;
+  content: "";
+  border-bottom: 1px solid var(--joint);
+}
+
+.generation[data-size] li:nth-child(odd)::after {
+  left: 50%;
+  border-left: 1px solid var(--joint);
+  border-bottom-left-radius: 8px;
+}
+
+.generation[data-size] li:nth-child(even)::after {
+  right: 50%;
+  border-right: 1px solid var(--joint);
+  border-bottom-right-radius: 8px;
+}
+
+.children {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--joint);
+}
+
+.card {
+  display: grid;
+  gap: 1px;
+  align-content: start;
+  min-width: 96px;
+  max-width: 100%;
+  padding: 7px 10px 8px;
+  text-align: center;
+  color: var(--quiet);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  transition: background var(--quick);
+}
+
+.card:hover {
+  background: var(--raised-strong);
+}
+
+.card strong {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.card svg,
+.centre h3 svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.card small {
+  font-size: 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Amber stands for people who are alive, here as on the map. */
+.card[data-alive] {
+  border-color: rgb(240 179 90 / 0.55);
+}
+
+.centre {
+  max-width: 680px;
+  padding: 16px 24px 14px;
+  text-align: center;
+  color: var(--quiet);
+  background: var(--raised);
+  border: 1px solid var(--joint);
+  border-radius: 14px;
+}
+
+.centre h3 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.partners {
+  margin-top: 8px;
+}
+
+.banner {
+  position: absolute;
+  top: 78px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 6px 8px 6px 16px;
+  transform: translateX(-50%);
+}
+
+.banner p {
+  margin-right: 8px;
+}
+
+@media (max-width: 760px) {
+  /* Eight names in a row need a wider screen. */
+  .generation[data-size="8"] {
+    display: none;
+  }
+
+  .card {
+    min-width: 0;
+    padding: 6px 8px;
+  }
+}

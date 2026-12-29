@@ -4,16 +4,25 @@
 //! WebAssembly memory, so the worker can transfer it to the page and later
 //! memory growth cannot invalidate it.
 
+mod banner;
 mod citizen;
+mod family;
 mod politics;
 mod settlement;
+mod speech;
 mod textures;
 
-use genesis_core::math::to_unorm8;
+use std::cell::OnceCell;
+use std::collections::BTreeMap;
+
+use banner::Birthplaces;
+use genesis_core::math::{length, to_unorm8};
 use genesis_core::seed_from_text;
 use genesis_sim::civics::Civic;
 use genesis_sim::environment::REGION_CELLS;
-use genesis_sim::people::{Sickness, place_name, record::band_of};
+use genesis_sim::people::Sickness;
+use genesis_sim::people::record::band_of;
+use genesis_sim::sea::{Vessel, landings};
 use genesis_sim::survey::Surveyor;
 use genesis_sim::{Act, Command, Deed, ENGINE_VERSION, Simulation};
 use genesis_worldgen::{Generator, World, WorldParams};
@@ -44,10 +53,20 @@ impl WorldBuilder {
         warmth: f32,
         rainfall: f32,
         mountains: f32,
+        islands: f32,
     ) -> Self {
         let seed = seed_from_text(seed);
-        let params =
-            WorldParams { seed, width, height, plates, land_fraction, warmth, rainfall, mountains };
+        let params = WorldParams {
+            seed,
+            width,
+            height,
+            plates,
+            land_fraction,
+            warmth,
+            rainfall,
+            mountains,
+            islands,
+        };
         Self { generator: Generator::new(params), world: None }
     }
 
@@ -73,7 +92,7 @@ impl WorldBuilder {
         let origin = Simulation::new(&world);
         drop(world);
         let (simulation, surveyor) = (origin.clone(), Surveyor::default());
-        Ok(Engine { simulation, origin, surveyor, surveyed: 0 })
+        Ok(Engine { simulation, origin, surveyor, surveyed: 0, birthplaces: OnceCell::new() })
     }
 }
 
@@ -89,6 +108,7 @@ pub struct Engine {
     surveyor: Surveyor,
     /// The land that the surveyor's routes were found on.
     surveyed: u64,
+    birthplaces: OnceCell<Birthplaces>,
 }
 
 #[wasm_bindgen]
@@ -213,10 +233,12 @@ impl Engine {
     /// `id, x, y, activity` for everyone alive, ordered by id.
     pub fn people(&self) -> Vec<f32> {
         let people = self.simulation.people();
-        let mut out = Vec::with_capacity(people.len() * 4);
+        let mut out = Vec::with_capacity(people.len() * 5);
         for (i, body) in people.bodies.iter().enumerate() {
             let activity = f32::from(people.plans[i].activity as u8);
-            out.extend([people.ids[i] as f32, body.x, body.y, activity]);
+            // The boat is drawn for whoever sails it.
+            let aboard = f32::from(citizen::aboard(&self.simulation, i));
+            out.extend([people.ids[i] as f32, body.x, body.y, activity, aboard]);
         }
         out
     }
@@ -236,17 +258,22 @@ impl Engine {
             .collect()
     }
 
-    /// Eighteen numbers for each completed year: people alive, births, deaths
-    /// from hunger, thirst, cold, injury, illness, age, plague, disaster and
-    /// war, regions lived in, settlements, farmers, worth of trade, people known
-    /// for a craft, realms and ideas.
+    /// Twenty-one numbers for each completed year: people alive, births, deaths
+    /// from hunger, thirst, cold, injury, illness, age, plague, disaster,
+    /// war and the sea, regions lived in, settlements, farmers, worth of trade,
+    /// people known for a craft, realms, ideas, voyages and languages.
     pub fn history(&self) -> Vec<u32> {
         let years = self.simulation.people().history.iter();
         years
             .flat_map(|year| {
                 let place =
                     [year.regions, year.settlements, year.farmers, year.traded, year.crafters];
-                let place = place.into_iter().chain([year.realms, year.ideas]);
+                let place = place.into_iter().chain([
+                    year.realms,
+                    year.ideas,
+                    year.voyages,
+                    year.languages,
+                ]);
                 [year.alive, year.births].into_iter().chain(year.deaths).chain(place)
             })
             .collect()
@@ -279,13 +306,13 @@ impl Engine {
     #[wasm_bindgen(js_name = settlementName)]
     pub fn settlement_name(&self, region: usize) -> Option<String> {
         let site = self.simulation.works().sites.get(region)?;
-        let (seed, band) = (self.simulation.world().params.seed, band_of(site.founder));
-        site.is_settlement().then(|| place_name(seed, self.simulation.first_land(), region, band))
+        let band = band_of(site.founder);
+        site.is_settlement().then(|| self.simulation.place_name(region, band))
     }
 
     /// One region's works as JSON, or nothing if there are none.
     pub fn site(&self, region: usize) -> Option<String> {
-        settlement::describe(&self.simulation, self.simulation.world().params.seed, region)
+        settlement::describe(&self.simulation, region)
     }
 
     /// `x, y, quality` for each point of each road.
@@ -315,9 +342,51 @@ impl Engine {
             .collect()
     }
 
+    /// `x, y, x, y, quality, freight` for each lane over water that is in use,
+    /// from shore to shore.
+    pub fn lanes(&self) -> Vec<f32> {
+        let land = self.simulation.land();
+        let lanes = self.simulation.roads().sea_lanes().filter(|lane| lane.quality > SEEN);
+        lanes
+            .flat_map(|lane| {
+                let [a, b] = landings(land, lane.from, lane.to);
+                [a[0], a[1], b[0], b[1], lane.quality, lane.freight]
+            })
+            .collect()
+    }
+
+    /// `x, y, towards x, towards y, people, ships` for the harbour of each
+    /// settlement that has one. The jetty runs out along the busiest lane.
+    pub fn harbours(&self) -> Vec<f32> {
+        let (land, works) = (self.simulation.land(), self.simulation.works());
+        let crowd = self.simulation.people().crowd();
+        let mut busiest: BTreeMap<usize, (f32, usize)> = BTreeMap::new();
+        for lane in self.simulation.roads().sea_lanes().filter(|lane| lane.quality > SEEN) {
+            for (here, there) in [(lane.from, lane.to), (lane.to, lane.from)] {
+                let best = busiest.entry(here).or_default();
+                if lane.quality > best.0 {
+                    *best = (lane.quality, there);
+                }
+            }
+        }
+        busiest
+            .into_iter()
+            .filter(|&(region, _)| works.sites[region].is_settlement())
+            .flat_map(|(region, (_, there))| {
+                let [from, to] = landings(land, region, there);
+                let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
+                let far = length(dx, dy).max(1e-3);
+                let ships = Vessel::of(works.sites[region].ideas) == Vessel::Ship;
+                let people = f32::from(crowd[region]);
+                [from[0], from[1], dx / far, dy / far, people, f32::from(u8::from(ships))]
+            })
+            .collect()
+    }
+
     /// Every realm as JSON.
     pub fn realms(&self) -> String {
-        politics::realms(&self.teller())
+        let birthplaces = self.birthplaces.get_or_init(|| Birthplaces::new(&self.origin));
+        politics::realms(&self.teller(), birthplaces)
     }
 
     /// What is told of the realms so far, oldest first, as JSON.
@@ -325,8 +394,19 @@ impl Engine {
         politics::annals(&self.teller())
     }
 
+    /// Seven numbers for each place with people: `region, x, y, people,
+    /// language` and two for a colour. Languages count from one, largest first.
+    pub fn speech(&self) -> Vec<f32> {
+        speech::places(&self.simulation)
+    }
+
+    /// The larger languages as JSON, in the same order.
+    pub fn languages(&self) -> String {
+        speech::describe(&self.teller())
+    }
+
     fn teller(&self) -> citizen::Teller<'_> {
-        citizen::Teller { simulation: &self.simulation, seed: self.simulation.world().params.seed }
+        citizen::Teller { simulation: &self.simulation }
     }
 
     /// Worth of the goods carried along each road lately, in the same order.
@@ -339,7 +419,17 @@ impl Engine {
 
     /// One person as JSON, or nothing if they are not alive.
     pub fn citizen(&self, id: u32) -> Option<String> {
-        citizen::describe(&self.simulation, self.simulation.world().params.seed, id)
+        citizen::describe(&self.simulation, id)
+    }
+
+    /// The family of somebody who lived at some time, as JSON.
+    pub fn family(&self, id: u32) -> Option<String> {
+        family::describe(&self.simulation, id)
+    }
+
+    /// Ids of everyone alive who descends from somebody, in order.
+    pub fn descendants(&self, id: u32) -> Vec<u32> {
+        family::living_descendants(&self.simulation, id)
     }
 
     /// `day, kind` and four numbers for each command so far, oldest first. For
@@ -385,7 +475,7 @@ impl Engine {
     }
 
     /// Bytes per region: fire, burnt ground, people who are ill (ten steps
-    /// each), unused.
+    /// each), and how rough it blows.
     pub fn hazards(&self) -> Vec<u8> {
         let (fires, people) = (self.simulation.fires(), self.simulation.people());
         let today = self.simulation.today();
@@ -396,9 +486,12 @@ impl Engine {
                 *count = count.saturating_add(10);
             }
         }
-        let regions = fires.fire.iter().zip(&fires.scar).zip(ill);
+        let gales = self.simulation.environment().gales().data();
+        let regions = fires.fire.iter().zip(&fires.scar).zip(ill).zip(gales);
         regions
-            .flat_map(|((&fire, &scar), ill)| [to_unorm8(fire), to_unorm8(scar), ill, 255])
+            .flat_map(|(((&fire, &scar), ill), &gale)| {
+                [to_unorm8(fire), to_unorm8(scar), ill, to_unorm8(gale)]
+            })
             .collect()
     }
 

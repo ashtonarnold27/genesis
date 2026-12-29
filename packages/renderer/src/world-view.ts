@@ -3,6 +3,7 @@ import 'pixi.js/unsafe-eval';
 import {
   type Act,
   type Frame,
+  HARBOUR_FIELDS,
   type LandPatch,
   SITE_FIELDS,
   type WorldData,
@@ -28,9 +29,19 @@ import { BIOME_COLOURS, GROUND, LAYERS, type LayerId, plateColour } from './laye
 import { QualityGovernor } from './quality';
 import { drawTerritory, TERRITORY_CELLS } from './realms';
 import { buildRibbons, RIVER_FRAGMENT, RIVER_STRIDE, RIVER_VERTEX, type Ribbon } from './rivers';
+import {
+  HARBOUR_FRAGMENT,
+  HARBOUR_VERTEX,
+  LANE_FRAGMENT,
+  LANE_VERTEX,
+  laneRibbons,
+  SHIP_FRAGMENT,
+  SHIP_VERTEX,
+} from './ships';
 import { Strikes } from './strikes';
 import { softenBorders } from './terrain/ground';
 import { TERRAIN_FRAGMENT, TERRAIN_VERTEX } from './terrain/shader';
+import { drawTongues } from './tongues';
 import { TRADE_FRAGMENT, TRADE_VERTEX, tradeRoutes } from './trade';
 import {
   FIELD_FRAGMENT,
@@ -50,6 +61,7 @@ import {
 const AMBER = 0xf0b35a;
 const TRADE_LAYER = LAYERS.findIndex((layer) => layer.id === 'trade');
 const REALMS_LAYER = LAYERS.findIndex((layer) => layer.id === 'realms');
+const TONGUES_LAYER = LAYERS.findIndex((layer) => layer.id === 'tongues');
 /** How long night takes to fall. */
 const DUSK_SECONDS = 1.4;
 const LAYER_FADE_SECONDS = 0.35;
@@ -64,6 +76,8 @@ export interface WorldViewEvents {
   onPick(cell: { x: number; y: number } | null): void;
   /** The person picked someone. */
   onPerson(id: number): void;
+  /** The person asked for the whole map. */
+  onFit(): void;
   /** The person used a tool that acts at once. */
   onStrike(spot: Point): void;
   /** A brush is on the land. Called on every frame until it is lifted. */
@@ -131,8 +145,13 @@ interface Scene {
   climate: BufferImageSource;
   life: BufferImageSource;
   territory: BufferImageSource;
+  tongues: BufferImageSource;
+  /** Places and their speech, until they are drawn. See `SPEECH_FIELDS`. */
+  speech: Float32Array | null;
   crowd: Crowd;
   people: Instances;
+  ships: Instances;
+  harbours: Instances;
   fields: Instances;
   /** Trodden ground and walls. */
   towns: Instances;
@@ -140,6 +159,8 @@ interface Scene {
   roads: Mesh<Geometry, Shader> | null;
   /** Goods on the move, drawn over the roads. */
   trade: Mesh<Geometry, Shader> | null;
+  /** Lines that boats follow over the water. */
+  lanes: Mesh<Geometry, Shader> | null;
   labels: Labels;
   root: Container;
   highlight: Mesh<Geometry, Shader> | null;
@@ -176,6 +197,7 @@ export class WorldView {
   #layerFrom = 0;
   #layerTo = 0;
   #layerMix = 1;
+  #kin: ReadonlySet<number> | null = null;
   #cameraKey = '';
   #brush: Brush | null = null;
   /** Where the pointer is, in pixels. */
@@ -196,7 +218,9 @@ export class WorldView {
     uLayerTo: { value: 0, type: 'f32' },
     uLayerMix: { value: 1, type: 'f32' },
     uNatural: { value: 1, type: 'f32' },
+    uFamily: { value: 0, type: 'f32' },
     uRealmsShown: { value: 0, type: 'f32' },
+    uTonguesShown: { value: 0, type: 'f32' },
     uTrade: { value: 0, type: 'f32' },
     uProgress: { value: 1, type: 'f32' },
     uDust: { value: 0, type: 'f32' },
@@ -218,6 +242,7 @@ export class WorldView {
       onPan: () => {
         if (this.#following) events.onPan();
       },
+      onFit: () => events.onFit(),
       tool: () => this.#brush && (this.#brush.paints ? 'brush' : 'other'),
       onPaint: (point) => this.#paint(point),
       onPaintEnd: () => this.#endPaint(),
@@ -277,6 +302,17 @@ export class WorldView {
     this.#layerFrom = this.#layerMix > 0.5 ? this.#layerTo : this.#layerFrom;
     this.#layerTo = index;
     this.#layerMix = this.#options.still ? 1 : 0;
+    this.#drawSpeech();
+  }
+
+  /** Works out who speaks what where, once somebody looks. */
+  #drawSpeech(): void {
+    const scene = this.#scene;
+    if (!scene?.speech || this.#layerTo !== TONGUES_LAYER) return;
+    const { tongues } = scene;
+    drawTongues(scene.speech, tongues.width, tongues.height, tongues.resource as Uint8Array);
+    tongues.update();
+    scene.speech = null;
   }
 
   /**
@@ -329,6 +365,7 @@ export class WorldView {
     const wide = Math.ceil(width / TERRITORY_CELLS);
     const high = Math.ceil(height / TERRITORY_CELLS);
     const territory = texture(new Uint8Array(wide * high * 4), wide, high);
+    const tongues = texture(new Uint8Array(wide * high * 4), wide, high);
     const hazard = texture(frame.hazards.slice(), frame.regionsWide, frame.regionsHigh);
     const terrain = texture(world.terrain);
     const sources = {
@@ -340,6 +377,7 @@ export class WorldView {
       uWeather: weather,
       uLife: life,
       uRealms: territory,
+      uTongues: tongues,
       uHazard: hazard,
     };
 
@@ -370,9 +408,20 @@ export class WorldView {
     const crowd = new Crowd();
     const people = this.#instances(
       CROWD_STRIDE,
-      { aMove: ['float32x4', 0], aWho: ['float32x2', 4] },
+      { aMove: ['float32x4', 0], aWho: ['float32x4', 4] },
       { vertex: CROWD_VERTEX, fragment: CROWD_FRAGMENT, name: 'crowd' },
     );
+    const ships = this.#instances(
+      CROWD_STRIDE,
+      { aMove: ['float32x4', 0], aWho: ['float32x4', 4] },
+      { vertex: SHIP_VERTEX, fragment: SHIP_FRAGMENT, name: 'ships' },
+    );
+    const harbours = this.#instances(
+      HARBOUR_FIELDS,
+      { aShore: ['float32x4', 0], aPort: ['float32x2', 4] },
+      { vertex: HARBOUR_VERTEX, fragment: HARBOUR_FRAGMENT, name: 'harbours' },
+    );
+    fill(harbours, new Float32Array(0));
     const fields = this.#instances(
       SITE_FIELDS,
       { aPlace: ['float32x4', 0], aWork: ['float32x4', 4] },
@@ -397,13 +446,18 @@ export class WorldView {
       climate,
       life,
       territory,
+      tongues,
+      speech: null,
       crowd,
       people,
+      ships,
+      harbours,
       fields,
       towns,
       homes,
       roads: null,
       trade: null,
+      lanes: null,
       labels: new Labels(this.host),
       weather,
       weatherFade: fadeTo(frame.weather, before?.weatherFade),
@@ -416,8 +470,10 @@ export class WorldView {
     };
     root.addChild(fields.mesh);
     root.addChild(this.#ribbonMesh(buildRibbons(world.riverPoints, world.riverLengths), 'river'));
+    root.addChild(harbours.mesh);
     root.addChild(towns.mesh);
     root.addChild(homes.mesh);
+    root.addChild(ships.mesh);
     root.addChild(people.mesh);
     root.addChild(this.#sketch);
     root.addChild(this.#marker);
@@ -507,31 +563,37 @@ export class WorldView {
       layOutHomes(sites, (x, y) => isWet(scene.world, x, y)),
     );
     if (!roads) return;
-    scene.labels.update(sites, roads.names, roads.realms);
+    scene.labels.update(sites, roads.names, roads.realms, roads.speech);
     const { territory } = scene;
     drawTerritory(sites, territory.width, territory.height, territory.resource as Uint8Array);
     territory.update();
-    for (const old of [scene.roads, scene.trade]) {
+    scene.speech = roads.speech.places;
+    this.#drawSpeech();
+    for (const old of [scene.roads, scene.trade, scene.lanes]) {
       old?.geometry.destroy(true);
       old?.shader?.destroy();
       old?.destroy();
     }
-    const draw = (points: Float32Array, lengths: Uint32Array, kind: 'road' | 'trade') => {
+    const draw = (points: Float32Array, lengths: Uint32Array, kind: 'road' | 'trade' | 'lane') => {
       if (lengths.length === 0) return null;
       const mesh = this.#ribbonMesh(buildRibbons(points, lengths), kind);
       // Above fields and rivers, which it bridges, and under homes and people.
       scene.root.addChildAt(mesh, scene.root.getChildIndex(scene.towns.mesh));
       return mesh;
     };
+    const lanes = laneRibbons(roads.lanes);
+    scene.lanes = draw(lanes.points, lanes.lengths, 'lane');
+    fill(scene.harbours, roads.harbours);
     scene.roads = draw(roads.points, roads.lengths, 'road');
     const routes = tradeRoutes(roads);
     scene.trade = draw(routes.points, routes.lengths, 'trade');
   }
 
   #moveCrowd(scene: Scene, people: Float32Array): void {
-    scene.crowd.update(people, this.#progress);
+    scene.crowd.update(people, this.#progress, this.#kin);
     this.#progress = this.#options.still ? 1 : 0;
     fill(scene.people, scene.crowd.data);
+    fill(scene.ships, scene.crowd.sailors());
   }
 
   /** A mesh that draws one rectangle for each record in a buffer. */
@@ -559,6 +621,12 @@ export class WorldView {
     });
     const shader = Shader.from({ gl, resources: { ...textures, view: this.#uniforms } });
     return { mesh: new Mesh({ geometry, shader }), buffer, stride };
+  }
+
+  /** Lets a family stand out from everybody else. Null shows all alike. */
+  setKin(kin: ReadonlySet<number> | null): void {
+    this.#kin = kin;
+    this.#uniforms.uniforms.uFamily = kin ? 1 : 0;
   }
 
   /** Marks a person, where they are heading and the places they remember. */
@@ -709,7 +777,10 @@ export class WorldView {
     blend(scene.hazard, scene.hazardFade, 1);
   }
 
-  #ribbonMesh(ribbon: Ribbon, kind: 'river' | 'route' | 'road' | 'trade'): Mesh<Geometry, Shader> {
+  #ribbonMesh(
+    ribbon: Ribbon,
+    kind: 'river' | 'route' | 'road' | 'trade' | 'lane',
+  ): Mesh<Geometry, Shader> {
     const scene = this.#scene;
     if (!scene) throw new Error('Ribbons need a world');
     const buffer = new GpuBuffer({
@@ -737,6 +808,7 @@ export class WorldView {
       river,
       route: river,
       road: { vertex: ROAD_VERTEX, fragment: ROAD_FRAGMENT, name: 'roads' },
+      lane: { vertex: LANE_VERTEX, fragment: LANE_FRAGMENT, name: 'lanes' },
       trade: { vertex: TRADE_VERTEX, fragment: TRADE_FRAGMENT, name: 'trade' },
     };
     return new Mesh({
@@ -843,7 +915,8 @@ export class WorldView {
     if (!scene) return;
     const { camera } = scene;
     this.#drawMarks(scene);
-    scene.labels.place(camera, this.#layerTo === REALMS_LAYER);
+    const naming = { [REALMS_LAYER]: 'realms', [TONGUES_LAYER]: 'tongues' } as const;
+    scene.labels.place(camera, naming[this.#layerTo] ?? null);
     const { width, height } = camera.viewport;
     const uniforms = this.#uniforms.uniforms;
     const [shakeX, shakeY] = this.#strikes.shake();
@@ -869,6 +942,7 @@ export class WorldView {
     uniforms.uNatural = showing(0);
     uniforms.uTrade = showing(TRADE_LAYER);
     uniforms.uRealmsShown = showing(REALMS_LAYER);
+    uniforms.uTonguesShown = showing(TONGUES_LAYER);
     this.#uniforms.update();
 
     this.#marker.visible = this.#marked !== null;

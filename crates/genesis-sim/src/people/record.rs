@@ -609,17 +609,20 @@ pub enum Moment {
     Devised = 21,
     /// Finished a building that everybody in town uses. `other` says which one.
     Raised = 22,
-    // 23 is free.
+    /// Set foot on a shore that nobody can walk to from where they came from.
+    Crossed = 23,
     /// Lived through a disaster that could have killed them.
     Survived = 24,
     /// Got over the plague.
     Recovered = 25,
     /// Lost the ground under their feet.
     Fled = 26,
+    /// Lost their boat, and reached the shore alive.
+    Shipwrecked = 27,
 }
 
 impl Moment {
-    const ALL: [Self; 26] = [
+    const ALL: [Self; 28] = [
         Self::Nothing,
         Self::Born,
         Self::CameOfAge,
@@ -643,9 +646,11 @@ impl Moment {
         Self::WentToWar,
         Self::Devised,
         Self::Raised,
+        Self::Crossed,
         Self::Survived,
         Self::Recovered,
         Self::Fled,
+        Self::Shipwrecked,
     ];
 
     fn from_code(code: u32) -> Self {
@@ -661,6 +666,7 @@ impl Moment {
             Self::CameOfAge | Self::Lost | Self::Learned | Self::Settled | Self::Recovered => 3,
             Self::Traded | Self::Mastered | Self::Led | Self::Raised => 3,
             Self::HadChild | Self::Paired | Self::Fled => 4,
+            Self::Crossed | Self::Shipwrecked => 4,
             Self::Rebelled | Self::WentToWar => 4,
             Self::Born | Self::Invented | Self::Founded | Self::Devised => 5,
         }

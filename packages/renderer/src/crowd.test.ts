@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { Crowd } from './crowd';
+import { CROWD_STRIDE, Crowd } from './crowd';
 
 const people = (...rows: [id: number, x: number, y: number][]) =>
-  Float32Array.from(rows.flatMap(([id, x, y]) => [id, x, y, 0]));
+  Float32Array.from(rows.flatMap(([id, x, y]) => [id, x, y, 0, 0]));
 
 describe('Crowd', () => {
   it('walks people from where they were, as others come and go', () => {
@@ -25,6 +25,23 @@ describe('Crowd', () => {
     const halfway = crowd.find(8, 0.5);
     crowd.update(people([8, 10, 10]), 0.5);
     expect(crowd.find(8, 0)?.x).toBeCloseTo(halfway?.x ?? 0, 4);
+  });
+
+  it('turns boats the way they go, and lets children be carried', () => {
+    const crowd = new Crowd();
+    const row = (x: number, aboard: number) => [8, x, 10, 0, aboard, 16, x, 10, 0, aboard && 3];
+    crowd.update(Float32Array.from(row(10, 1)), 1);
+    crowd.update(Float32Array.from(row(25, 1)), 1);
+    const [fromX, , toX, , id, , aboard, heading] = crowd.sailors();
+    expect(crowd.sailors()).toHaveLength(CROWD_STRIDE);
+    expect([id, aboard]).toEqual([8, 1]);
+    expect((toX ?? 0) - (fromX ?? 0)).toBeCloseTo(15, 4);
+    expect(heading).toBeCloseTo(0, 5);
+    // Becalmed, it still points east.
+    crowd.update(Float32Array.from(row(25, 1)), 1);
+    expect(crowd.sailors()[7]).toBeCloseTo(0, 5);
+    crowd.update(Float32Array.from(row(25, 0)), 1);
+    expect(crowd.sailors()).toHaveLength(0);
   });
 
   it('finds whoever is nearest, within reach', () => {

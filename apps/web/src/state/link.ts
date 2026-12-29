@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS, type WorldSettings } from '@genesis/protocol';
 export const RANGES = {
   land: { min: 0.15, max: 0.65, step: 0.01 },
   mountains: { min: 0.2, max: 2, step: 0.05 },
+  islands: { min: 0, max: 1, step: 0.05 },
   warmth: { min: -12, max: 12, step: 0.5 },
   rainfall: { min: 0.3, max: 2, step: 0.05 },
   plates: { min: 4, max: 24, step: 1 },
@@ -37,6 +38,20 @@ export function fromLink(hash: string): WorldSettings | null {
     settings[key] = key === 'plates' ? Math.round(bounded) : bounded;
   }
   return settings;
+}
+
+/** Shapes that a world can have, by the settings that make them. */
+export const SHAPES = {
+  Continents: { islands: 0, land: 0.4 },
+  'Broken coasts': { islands: 0.6, land: 0.36 },
+  Islands: { islands: 1, land: 0.32 },
+} as const satisfies Record<string, Partial<WorldSettings>>;
+
+/** A world for somebody who has not asked for one: any seed, and any shape. */
+export function randomWorld(random: () => number = Math.random): WorldSettings {
+  const shapes = Object.values(SHAPES);
+  const shape = shapes[Math.floor(random() * shapes.length)];
+  return { ...DEFAULT_SETTINGS, ...shape, seed: randomSeed(random) };
 }
 
 const FIRST =

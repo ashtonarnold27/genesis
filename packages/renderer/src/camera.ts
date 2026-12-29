@@ -4,6 +4,14 @@ export interface Viewport {
   height: number;
 }
 
+/** How far something covers the view from each side, in CSS pixels. */
+export interface Covered {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 export interface Point {
   x: number;
   y: number;
@@ -15,6 +23,9 @@ const MAX_SCALE = 56;
 const GLIDE = 0.018;
 /** How quickly the zoom approaches its target, per second. */
 const ZOOM_RATE = 13;
+/** Share of the view that has to be free before the map is fitted into it. */
+const ROOM = 0.45;
+const NOTHING: Covered = { left: 0, top: 0, right: 0, bottom: 0 };
 
 /**
  * A map camera with momentum and cursor-anchored zoom.
@@ -29,6 +40,8 @@ export class Camera {
   #anchor: { screen: Point; world: Point } | null = null;
   #velocity: Point = { x: 0, y: 0 };
   #viewport: Viewport = { width: 1, height: 1 };
+  /** The smallest scale that a fit has asked for. */
+  #smallest = Number.POSITIVE_INFINITY;
   /** When true, movement and zoom apply at once instead of gliding. */
   reducedMotion = false;
 
@@ -45,7 +58,7 @@ export class Camera {
   }
 
   get minScale(): number {
-    return this.fitScale * 0.8;
+    return Math.min(this.fitScale * 0.8, this.#smallest);
   }
 
   /** The scale at which the whole map is just visible. */
@@ -61,14 +74,31 @@ export class Camera {
       width: Math.max(1, viewport.width),
       height: Math.max(1, viewport.height),
     };
+    this.#smallest = Number.POSITIVE_INFINITY;
     this.#targetScale = this.#clampScale(this.#targetScale);
     this.scale = this.#clampScale(this.scale);
     this.#clampPosition();
   }
 
-  /** Shows the whole map. */
-  fit(): void {
-    this.moveTo(this.worldWidth / 2, this.worldHeight / 2, this.fitScale * 0.95);
+  /** Shows the whole map, clear of what covers the view if there is room. */
+  fit(covered = NOTHING): void {
+    const { width, height } = this.#viewport;
+    const free = (view: number, before: number, after: number) =>
+      view - before - after >= view * ROOM ? [before, after] : [0, 0];
+    const [left = 0, right = 0] = free(width, covered.left, covered.right);
+    const [top = 0, bottom = 0] = free(height, covered.top, covered.bottom);
+    const scale =
+      0.95 *
+      Math.min(
+        (width - left - right) / this.worldWidth,
+        (height - top - bottom) / this.worldHeight,
+      );
+    this.#smallest = scale;
+    this.moveTo(
+      this.worldWidth / 2 + (right - left) / 2 / scale,
+      this.worldHeight / 2 + (bottom - top) / 2 / scale,
+      scale,
+    );
   }
 
   moveTo(x: number, y: number, scale = this.scale): void {
@@ -79,6 +109,20 @@ export class Camera {
     this.#velocity = { x: 0, y: 0 };
     this.#anchor = null;
     this.#clampPosition();
+  }
+
+  /** Moves just far enough that nothing beyond the map is in the picture. */
+  keepInside(): void {
+    const inside = (value: number, size: number, view: number) => {
+      const margin = Math.min(size, view / this.scale) / 2;
+      return Math.min(size - margin, Math.max(margin, value));
+    };
+    const { width, height } = this.#viewport;
+    this.moveTo(
+      inside(this.x, this.worldWidth, width),
+      inside(this.y, this.worldHeight, height),
+      this.scale,
+    );
   }
 
   toWorld(screen: Point): Point {

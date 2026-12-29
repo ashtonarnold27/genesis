@@ -6,7 +6,9 @@ import {
   CIVICS,
   type Citizen,
   DAYS_PER_YEAR,
+  DEATHS,
   dateFromTick,
+  type EMBLEMS,
   FORMS,
   GOODS,
   IDEAS,
@@ -16,19 +18,26 @@ import {
   POLICIES,
   REASONS,
   type Realm,
+  type Relative,
   type Site,
   type Spot,
   seasonName,
   type Toll,
   type Ware,
 } from '@genesis/protocol';
+import { bannerOf } from '@genesis/renderer';
+import type { Comparison as Timelines } from '../compare/gather';
+import { OUTCOMES, type Outcome } from '../lab/outcomes';
+import type { Question } from '../lab/questions';
+import type { Comparison } from '../lab/statistics';
+import type { Claim, Verdict } from '../state/lab';
 
 /** Turns the engine's numbers about a person into plain sentences. */
 
 const kilometres = (from: Spot, to: Spot) =>
   Math.max(1, Math.round((Math.hypot(to[0] - from[0], to[1] - from[1]) * CELL_KM) / 5) * 5);
 
-/** Names an option, such as "Walk 40 km to a place Neva told them about". */
+/** Names an option, such as "Go 40 km to a place Neva told them about". */
 export function optionName(option: Option, citizen: Citizen, at: Spot): string {
   // Once they have arrived, the distance no longer means anything.
   const arrived = Math.hypot(option.goal[0] - at[0], option.goal[1] - at[1]) < 5;
@@ -73,8 +82,8 @@ export function optionName(option: Option, citizen: Citizen, at: Spot): string {
       if (home && isHome(citizen, option.goal)) {
         return `Go${far} home${home.name ? ` to ${home.name}` : ''}`;
       }
-      if (place?.toldBy) return `Walk${far} to a place ${place.toldBy.name} told them about`;
-      if (place) return `Walk${far} to a place they remember`;
+      if (place?.toldBy) return `Go${far} to a place ${place.toldBy.name} told them about`;
+      if (place) return `Go${far} to a place they remember`;
       return arrived ? 'Join someone here' : `Follow someone${far} away`;
     }
     default:
@@ -87,6 +96,7 @@ const isHome = ({ home }: Citizen, goal: Spot) =>
 
 /** What they are doing right now, for the top of the panel. */
 export function doing(citizen: Citizen): string {
+  if (citizen.aboard > 0) return onTheWater(citizen);
   switch (ACTIVITIES[citizen.activity]) {
     case 'forage':
       return 'Gathering wild plants';
@@ -130,6 +140,28 @@ export function doing(citizen: Citizen): string {
       const last = citizen.options[0];
       return last && isJourney(last.activity) ? 'Resting after a journey' : 'Resting';
     }
+  }
+}
+
+/** The same for somebody in a boat. */
+function onTheWater(citizen: Citizen): string {
+  const place = placeAt(citizen, citizen.goal)?.name;
+  switch (ACTIVITIES[citizen.activity]) {
+    case 'fish':
+      return 'Fishing from a boat';
+    case 'follow':
+      return citizen.carer ? `At sea with ${citizen.carer.name}` : 'Adrift';
+    case 'explore':
+      return 'Sailing to an unknown shore';
+    case 'march':
+      return 'Sailing to war';
+    case 'trade': {
+      const load = citizen.cargo ? cargoText(citizen.cargo) : 'nothing';
+      if (isHome(citizen, citizen.goal)) return `Sailing home with ${load}`;
+      return `Shipping ${load} to ${place ?? 'another settlement'}`;
+    }
+    default:
+      return place ? `Sailing to ${place}` : 'At sea';
   }
 }
 
@@ -192,9 +224,11 @@ export function momentText(
   // Set apart, because the engine leaves room for others between the two.
   const later = {
     22: `Finished ${civicName(idea)} for the town`,
+    23: 'Set foot in a land across the sea',
     24: 'Survived a disaster',
     25: 'Recovered from the plague',
     26: 'Fled for their life',
+    27: 'Was shipwrecked, and reached the shore',
   };
   const text = later[moment as keyof typeof later];
   if (text) return text;
@@ -339,6 +373,25 @@ function placeAt(citizen: Citizen, spot: Spot) {
 export const realmTitle = ({ form, name }: Pick<Realm, 'form' | 'name'>) =>
   `${FORMS[form] ?? 'Realm'} of ${name}`;
 
+const SHOWS: Record<(typeof EMBLEMS)[number], string> = {
+  sea: 'waves, because it began by the sea',
+  fish: 'a fish, for the waters where it began',
+  forest: 'a tree, for the woods where it began',
+  game: 'a stag, for the hunting where it began',
+  fields: 'an ear of grain, for the good soil where it began',
+  ore: 'a pick, for the ore where it began',
+  heights: 'a mountain, for the high land where it began',
+  cold: 'a snowflake, for the cold where it began',
+  heat: 'the sun, for the warmth where it began',
+  river: 'a drop, for the fresh water where it began',
+};
+
+/** What there is to read in a banner. */
+export function bannerText(realm: Pick<Realm, 'id' | 'form' | 'origin'>): string {
+  const { emblem } = bannerOf(realm);
+  return `It shows ${SHOWS[emblem]}. Realms that go back to the ${realm.origin.people} people all divide the cloth this way.`;
+}
+
 /** What a ruler settled on. */
 export function policyText({ policy, about }: Pick<Realm, 'policy' | 'about'>): string {
   const them = about ?? 'a neighbour';
@@ -418,6 +471,11 @@ export function tributeText(tribute: number): string | null {
     : `Sent ${amount} to its capital last month.`;
 }
 
+function ideaBegan(idea: number | null): string {
+  const name = IDEAS[idea ?? 0] ?? 'Something new';
+  return `${name} ${name === 'Boats' || name === 'Sails' ? 'were' : 'was'}`;
+}
+
 /** One line of the annals, as a sentence. */
 export function annalText({ news, who, whom, idea, place }: Annal): string {
   const [one, two] = [who ?? 'A lone village', whom ?? 'a neighbour'];
@@ -443,7 +501,9 @@ export function annalText({ news, who, whom, idea, place }: Annal): string {
     case 'fell':
       return `${one} was no more.`;
     case 'idea':
-      return `${IDEAS[idea ?? 0] ?? 'Something new'} was thought of for the first time${place ? `, in ${place}` : ''}.`;
+      return `${ideaBegan(idea)} thought of for the first time${place ? `, in ${place}` : ''}.`;
+    case 'landfall':
+      return `${place ?? one} was founded by people who came over the sea.`;
     case 'raised':
       return `${place ?? one} finished ${civicName(idea)}, the first in the world.`;
     default:
@@ -480,3 +540,137 @@ export function tollText({ kind }: Act, { dead, homes, touched }: Toll): string 
       return died || ruined ? `${[died, ruined].filter(Boolean).join(', ')}.` : 'Nobody was hurt.';
   }
 }
+
+const yearOf = (day: number) => dateFromTick(Math.max(0, day)).year;
+
+/** When somebody lived, such as "Born in year 41, died of old age at 56". */
+export function lifespan({ born, died, cause }: Relative): string {
+  const birth = born < 0 ? 'Born before the first year' : `Born in year ${yearOf(born)}`;
+  if (died === null) return `${birth}, alive`;
+  const age = Math.floor((died - born) / DAYS_PER_YEAR);
+  const reason = causeText(DEATHS[cause ?? 5] ?? '');
+  return `${birth}, died of ${reason} ${age === 0 ? 'in their first year' : `at ${age}`}`;
+}
+
+/** The same in few letters, such as "41–97". */
+export function lifeYears({ born, died }: Relative): string {
+  const from = born < 0 ? '' : String(yearOf(born));
+  if (died === null) return `${from || 'before 1'}–now`;
+  return `${from || 'before 1'}–${yearOf(died)}`;
+}
+
+/** What somebody led, such as "Ruler of Orrin". */
+export const ledText = ({ form, name }: { form: number; name: string }) =>
+  `${['Led the council of', 'Chief of', 'Ruler of'][form] ?? 'Led'} ${name}`;
+
+/** A part of everybody, such as "12%". */
+export function shareText(part: number, all: number): string {
+  const share = Math.round((100 * part) / Math.max(1, all));
+  return part > 0 && share < 1 ? 'under 1%' : `${share}%`;
+}
+
+/** What a person's speech has in common with that around them. */
+export function speechText({ words, alike }: Citizen['speech']): string {
+  const [, water, fire] = words;
+  const says = `Water is “${water?.text}”, and fire is “${fire?.text}”.`;
+  if (alike === null) return says;
+  if (alike > 0.999) return `${says} Everybody here talks like that.`;
+  if (alike > 0.85) return `${says} People here talk almost the same.`;
+  if (alike >= 0.6) return `${says} People here have another dialect.`;
+  return `${says} People here speak another language.`;
+}
+
+/** How many descendants live, out of everybody. */
+export function kinText(living: number, alive: number): string {
+  if (living === 0) return 'None of them are alive.';
+  const count = `${living.toLocaleString()} ${living === 1 ? 'is' : 'are'} alive`;
+  return `${count}, ${shareText(living, alive)} of everybody.`;
+}
+
+/** What people died of, such as "old age" or "the sea". */
+export function causeText(cause: string): string {
+  const longer: Record<string, string> = {
+    age: 'old age',
+    disaster: 'a disaster',
+    sea: 'shipwreck',
+  };
+  return longer[cause] ?? cause;
+}
+
+/** A difference with its direction, such as "+12" or "−0.3". */
+function signed(value: number): string {
+  const size = Math.abs(value);
+  const text = size.toLocaleString(undefined, { maximumFractionDigits: size < 10 ? 1 : 0 });
+  if (text === '0') return '0';
+  return `${value > 0 ? '+' : '−'}${text}`;
+}
+
+/** How large a difference is, and how large it may be: "+36%, between +12% and +60%". */
+export function shiftText(
+  { a, shift, low, high }: Comparison,
+  { relative }: Pick<Outcome, 'relative'>,
+): string {
+  const share = relative && a > 0;
+  const text = (value: number) =>
+    Number.isFinite(value)
+      ? `${signed(share ? (100 * value) / a : value)}${share ? '%' : ''}`
+      : '?';
+  if (low === 0 && high === 0) return 'No difference';
+  return `${text(shift)}, between ${text(low)} and ${text(high)}`;
+}
+
+/** What happens while a world grows up to the day that a link leads to. */
+export function growingText(changes: number): string {
+  if (changes === 0) return 'The world lives through every day again.';
+  const what = changes === 1 ? 'one change' : `${changes} changes`;
+  return `The world lives through every day again, with ${what} made to it.`;
+}
+
+/** How long something takes, as roughly as it is known. */
+export function waitText(seconds: number): string {
+  if (seconds < 8) return 'a few seconds';
+  if (seconds < 50) return `about ${Math.ceil(seconds / 10) * 10} seconds`;
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  return minutes === 1 ? 'about a minute' : `about ${minutes} minutes`;
+}
+
+/** When two timelines parted, and when they are looked at. */
+export function compareText({ tick, split, sides: [a, b] }: Timelines): string {
+  const years = Math.floor((tick - split) / DAYS_PER_YEAR);
+  const since = years < 1 ? 'less than a year' : years === 1 ? 'one year' : `${years} years`;
+  const day = dayText(tick).toLowerCase();
+  if (tick <= split) return `${a.name} and ${b.name} are still the same in ${day}.`;
+  return `The same land in ${day}, ${since} after the two parted.`;
+}
+
+/** What an experiment found, in a sentence. */
+export function summary(
+  found: readonly ({ comparison: Comparison; verdict: Verdict | null } | null)[],
+  { arms: [, { name }] }: Question,
+): string {
+  const clear = OUTCOMES.flatMap(({ words: [more, fewer] }, i) => {
+    const finding = found[i];
+    if (finding?.verdict !== 'clear') return [];
+    return [finding.comparison.shift > 0 ? more : fewer];
+  });
+  if (clear.length === 0) return 'Nothing here stands out from luck.';
+  return `${name}: ${listed(clear)}.`;
+}
+
+/** Whether what an earlier experiment found was there again. */
+export function retestText(
+  found: readonly ({ verdict: Verdict | null } | null)[],
+  claims: readonly Claim[],
+): string {
+  const told = (verdict: Verdict) =>
+    claims.flatMap(({ outcome, more }) =>
+      found[outcome]?.verdict === verdict ? [OUTCOMES[outcome]?.words[more ? 0 : 1] ?? ''] : [],
+    );
+  const [held, failed] = [told('held'), told('failed')];
+  if (failed.length === 0) return `It held up in fresh worlds: ${listed(held)}.`;
+  if (held.length === 0) return `It did not hold up in fresh worlds: ${listed(failed)}.`;
+  return `Held up in fresh worlds: ${listed(held)}. Did not: ${listed(failed)}.`;
+}
+
+const listed = (parts: readonly string[]) =>
+  parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '');

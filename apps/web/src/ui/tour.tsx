@@ -1,3 +1,4 @@
+import { SITE_FIELDS } from '@genesis/protocol';
 import { ArrowRight, Signpost } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Session } from '../state/session';
@@ -24,7 +25,7 @@ const largestRealm = () => {
 /** Shows the country around the largest realm, or else the whole map. */
 function overlook(session: Session): void {
   const seat = largestRealm()?.capital;
-  if (seat) session.look(seat, 2.6);
+  if (seat) session.overlook(seat);
   else session.fit();
 }
 
@@ -49,8 +50,20 @@ const STEPS: readonly Step[] = [
     title: 'Villages grow where life is good',
     text: 'Fields, homes and stores belong to a place, and good soil keeps people there. Each village values goods by what it has and what it lacks. Traders carry the difference on foot, and wear the paths.',
     about: '[aria-label="Selected place"]',
-    when: () => Boolean(useStore.getState().frame?.sites.some((n, i) => i % 10 === 8 && n > 0)),
+    when: () =>
+      Boolean(useStore.getState().frame?.sites.some((n, i) => i % SITE_FIELDS === 8 && n > 0)),
     enter: (session) => session.visitLargest(),
+  },
+  {
+    title: 'Some take to the sea',
+    text: 'Somebody who lived on fish once thought of a boat. Their children learned it from them, then a weaver made a sail, and now goods and families cross the water. Storms take some of them.',
+    when: () => useStore.getState().harbours.length > 0,
+    enter: (session) => {
+      void session.select(null);
+      session.setSpeed(1);
+      session.setPlaying(true);
+      session.visitHarbour();
+    },
   },
   {
     title: 'Realms rise and fall',
@@ -58,8 +71,20 @@ const STEPS: readonly Step[] = [
     about: '[aria-label="Selected realm"]',
     when: () => largestRealm() !== undefined,
     enter: (session) => {
+      session.setSpeed(0);
       overlook(session);
       session.selectRealm(largestRealm()?.id ?? null);
+    },
+  },
+  {
+    title: 'Every shore has its own words',
+    text: 'Children learn to talk from their parents, and now and then a word or a sound changes. Settlers far apart stop understanding each other, traders pick up words, and towns are named in what is spoken there.',
+    about: '[aria-label="Languages spoken"]',
+    when: () => useStore.getState().languages.length > 1,
+    enter: (session) => {
+      session.selectRealm(null);
+      session.setLayer('tongues');
+      session.fit();
     },
   },
   {
@@ -91,7 +116,8 @@ const STEPS: readonly Step[] = [
 
 export function Tour({ session }: { session: Session }) {
   const tour = useStore((s) => s.tour);
-  const invited = useStore((s) => s.invited);
+  // The banner of a family takes the same place, and matters more.
+  const invited = useStore((s) => s.invited && !s.kinShown);
   if (tour !== null) return <Stop key={tour} session={session} index={tour} />;
   return invited ? <Invitation session={session} /> : null;
 }

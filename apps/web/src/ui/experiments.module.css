@@ -1,0 +1,218 @@
+.questions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+  margin: 14px 0 0;
+  border: 0;
+}
+
+.questions button {
+  min-height: 34px;
+  padding: 0 12px;
+  text-align: left;
+  color: var(--quiet);
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  transition: background var(--quick);
+}
+
+.questions button:hover:not(:disabled) {
+  background: var(--raised);
+}
+
+.questions [aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--raised-strong);
+}
+
+.questions:disabled button:not([aria-pressed="true"]),
+.choice:disabled button:not([aria-pressed="true"]) {
+  opacity: 0.45;
+}
+
+.about {
+  max-width: 70ch;
+  min-height: 40px;
+  margin-top: 12px;
+  color: var(--quiet);
+}
+
+.own {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 6px 24px;
+  align-items: end;
+  min-width: 0;
+  padding: 0;
+  margin: 12px 0 0;
+  border: 0;
+}
+
+.own > label:first-child {
+  display: grid;
+  gap: 6px;
+}
+
+.own select {
+  min-height: 36px;
+  padding: 0 10px;
+  color: var(--ink);
+  background: var(--panel-solid);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.start > button {
+  min-width: 92px;
+  margin-left: auto;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.choice legend {
+  float: left;
+  padding: 0;
+  margin-right: 10px;
+  color: var(--quiet);
+}
+
+.choice button {
+  min-width: 40px;
+  min-height: 32px;
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.choice button:hover:not(:disabled) {
+  background: var(--raised);
+}
+
+.choice [aria-pressed="true"] {
+  font-weight: 600;
+  background: var(--raised-strong);
+}
+
+.state {
+  margin-top: 14px;
+  color: var(--quiet);
+}
+
+.state strong {
+  color: var(--ink);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding-top: 16px;
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.head p {
+  flex: 1 1 300px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.key {
+  display: flex;
+  gap: 14px;
+}
+
+.key span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.key i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.course polygon {
+  opacity: 0.2;
+}
+
+.verdict {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--quiet);
+}
+
+.verdict svg circle {
+  stroke: currentcolor;
+}
+
+.verdict svg {
+  width: 14px;
+  height: 14px;
+}
+
+.verdict[data-verdict="clear"],
+.verdict[data-verdict="held"],
+.verdict[data-verdict="failed"] {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.tie {
+  opacity: 0.8;
+}
+
+.tie[data-seen] {
+  stroke: var(--ink);
+}
+
+.dot {
+  opacity: 0.75;
+}
+
+.dot[data-seen] {
+  opacity: 1;
+  stroke: var(--ink);
+}
+
+svg .median {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+svg .reading {
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+
+.shift {
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.visit {
+  text-decoration: underline;
+  text-decoration-color: var(--quiet);
+  text-underline-offset: 3px;
+}

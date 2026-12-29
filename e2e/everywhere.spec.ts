@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { map, open, pause, year } from './page';
 
@@ -68,4 +69,40 @@ test('a browser that cannot draw the map is told so', async ({ page }) => {
   // It has to stay when the world is ready.
   await page.waitForTimeout(6000);
   await expect(page.getByRole('alert')).toContainText('Genesis needs WebGL 2');
+});
+
+test('nothing on the page shuts anybody out', async ({ page }) => {
+  await open(page, '/#seed=ember-coast');
+  const check = async () => {
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([]);
+  };
+  await check();
+  await page.getByRole('button', { name: 'Not now' }).click();
+  await page.getByRole('button', { name: 'Meet someone' }).click();
+  await expect(page.getByRole('complementary', { name: 'Selected person' })).toBeVisible();
+  await check();
+  await page.getByRole('button', { name: 'Family tree' }).click();
+  await expect(page.getByRole('dialog').getByRole('heading', { level: 3 })).toBeVisible();
+  await check();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.getByRole('radio', { name: 'Languages' }).click();
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await check();
+  await page.keyboard.press('Escape');
+  for (const name of ['New world', 'Analytics', 'Experiments', 'Saved worlds', 'Share', 'Help']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await check();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+  }
+  const timeline = page.getByRole('region', { name: 'Timeline' });
+  if (await timeline.isHidden()) await page.getByRole('button', { name: 'Timeline' }).click();
+  await timeline.getByRole('button', { name: 'Start a new timeline here' }).click();
+  await timeline.getByRole('button', { name: 'Compare this timeline with another' }).click();
+  await expect(page.getByRole('dialog', { name: 'Two timelines' })).toBeVisible();
+  await check();
 });

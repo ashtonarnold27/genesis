@@ -1,14 +1,17 @@
-//! Finding the way on foot.
+//! Finding the way, on foot and by boat.
 
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
 use crate::land::{Land, QUICKEST};
 use crate::roads::Roads;
+use crate::sea::Vessel;
 
 /// Steps are given up after looking at this many regions. It is enough for any
 /// detour worth making, and keeps a hopeless search cheap.
 const PATIENCE: usize = 260;
+/// The same with a boat, which opens up more ways.
+const PATIENCE_AT_SEA: usize = 420;
 
 #[derive(Clone, Copy, PartialEq)]
 struct Lead {
@@ -55,17 +58,22 @@ impl Pathfinder {
         }
     }
 
-    /// The region to walk to next in order to reach `goal`.
+    /// The region to go to next in order to reach `goal`.
     pub fn first_step(
         &mut self,
         land: &Land,
         roads: &Roads,
         from: usize,
         goal: usize,
+        vessel: Vessel,
     ) -> Option<usize> {
         if land.ways(from).any(|(next, _)| next == goal) {
             return Some(goal);
         }
+        if vessel == Vessel::None && !land.is_joined(from, goal) {
+            return None;
+        }
+        let patience = if vessel == Vessel::None { PATIENCE } else { PATIENCE_AT_SEA };
         self.search = self.search.wrapping_add(1);
         if self.search == 0 {
             self.stamp.fill(0);
@@ -75,14 +83,14 @@ impl Pathfinder {
         // Searching backwards from the goal makes the last step found the
         // first step to take.
         self.reach(goal, 0.0, land.distance(goal, from) * QUICKEST);
-        for _ in 0..PATIENCE {
+        for _ in 0..patience {
             let lead = self.heap.pop()?;
             let region = lead.region as usize;
             if region == from {
                 break;
             }
             let so_far = self.days[region];
-            for (next, days) in roads.ways(land, region) {
+            for (next, days) in roads.ways(land, region).chain(roads.lanes(land, region, vessel)) {
                 let total = so_far + days;
                 if self.stamp[next] != self.search || total < self.days[next] {
                     self.reach(next, total, land.distance(next, from) * QUICKEST);
@@ -91,6 +99,7 @@ impl Pathfinder {
         }
         roads
             .ways(land, from)
+            .chain(roads.lanes(land, from, vessel))
             .filter(|&(next, _)| self.stamp[next] == self.search && self.stamp[from] == self.search)
             .min_by(|&(a, days_a), &(b, days_b)| {
                 let (a_total, b_total) = (self.days[a] + days_a, self.days[b] + days_b);

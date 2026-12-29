@@ -6,6 +6,9 @@ import {
   type Deed,
   dateFromTick,
   type Frame,
+  HARBOUR_FIELDS,
+  type Language,
+  PERSON_FIELDS,
   REGION_CELLS,
   SITE_FIELDS,
   type Spot,
@@ -14,20 +17,29 @@ import {
 } from '@genesis/protocol';
 import { type LayerId, WorldView } from '@genesis/renderer';
 import { EngineClient } from '../engine/client';
-import { planFilm } from '../film/plan';
-import { Recorder } from '../film/recorder';
+import { workBy } from '../engine/timeline';
+import { download, fileName, shrink } from '../saves/download';
 import { ENDING, packWorld, readWorld } from '../saves/file';
 import { loadShowcase } from '../saves/showcase';
 import { type Save, SaveStore } from '../saves/store';
+import { coveredByPanels } from '../ui/covered';
 import { positionOf } from '../ui/person';
 import { isJourney, tollText } from '../ui/words';
 import { toLink } from './link';
+import { fromMomentLink, type MomentLink, toMomentLink, toStep } from './moment-link';
 import { type Cell, type Moment, notify, SPEEDS, useStore } from './store';
+import { Studio } from './studio';
 import { endOf, playhead, sharedUntil } from './timeline';
 import { isBrush, toolFor } from './tools';
 
 const set = useStore.setState;
 const get = useStore.getState;
+
+/** Person-days that an ordinary computer gets through each second, travelling. */
+const WORK_PER_SECOND = 600_000;
+const SAME = 'You are there. Everything is as it was, to the last digit.';
+const DRIFTED =
+  'This is the day, but the link was made with other rules, so history went another way.';
 
 /** Time between touches of a brush that is held down. */
 const DAB_MS = 50;
@@ -49,8 +61,13 @@ const BRUSH_COLOURS: Partial<Record<Deed, number>> = {
  * Connects the engine, the map and the store, and carries out what a person
  * asks for. Components call these methods and never touch the parts directly.
  */
+/** What a world can be continued from. */
+export type Moored = Pick<Save, 'snapshot' | 'timeline'> & Partial<Pick<Save, 'camera'>>;
+
 export class Session {
   readonly saves = new SaveStore();
+  /** Makes films, books and comparisons. */
+  readonly studio: Studio;
   #engine: EngineClient;
   #view: WorldView | null = null;
   /** Why there is no map, which no other world can change. */
@@ -65,8 +82,6 @@ export class Session {
   /** The next place to scrub to. At most one request goes out per picture. */
   #scrubFrame: number | null = null;
   #lastSeek = 0;
-  /** Who waits for the day that was asked for last. */
-  #arrived: ((frame: Frame) => void) | null = null;
   /** Numbers the strokes of the brush, and every other act. */
   #stroke = 0;
   #timelineWasOpen = false;
@@ -79,6 +94,14 @@ export class Session {
 
   constructor(options: { still: boolean }) {
     this.#still = options.still;
+    this.studio = new Studio({
+      view: () => this.#view,
+      host: () => this.#host,
+      still: this.#still || this.#reducedMotion,
+      pause: () => this.setPlaying(false),
+      goTo: (moment, grow) => this.goTo(moment, grow),
+      watch: (person) => this.#engine.watch(person),
+    });
     this.#engine = new EngineClient({
       onProgress: (stage, fraction) => {
         const { building } = get();
@@ -92,9 +115,14 @@ export class Session {
           failure: this.#mapless,
           selection: null,
           person: null,
+          kinOf: null,
+          family: null,
+          kinShown: false,
           realm: null,
           realms: frame.roads?.realms ?? [],
+          languages: frame.roads?.speech.languages ?? [],
           annals: frame.roads?.annals ?? [],
+          harbours: frame.roads?.harbours ?? new Float32Array(0),
           following: false,
           history: frame.history,
           branches,
@@ -103,6 +131,7 @@ export class Session {
           painting: false,
         });
         this.#newLand = null;
+        this.#view?.setKin(null);
         this.#actedOn = -1;
         this.#view?.setWorld(world, frame);
         if (this.#pendingCamera) {
@@ -119,12 +148,18 @@ export class Session {
         const previous = get().frame;
         if (frame.seek === this.#lastSeek) set({ bound: null });
         set(frame.history ? { frame, history: frame.history } : { frame });
-        if (frame.roads) set({ realms: frame.roads.realms, annals: frame.roads.annals });
+        if (frame.family && frame.family.id === get().kinOf) {
+          set({ family: frame.family });
+          this.#showKin();
+        }
+        if (frame.roads) {
+          const { realms, annals, harbours, speech } = frame.roads;
+          set({ realms, annals, harbours, languages: speech.languages });
+        }
         if (this.#newLand) this.#showLand(this.#newLand, frame);
         else this.#view?.setFrame(frame);
         if (frame.seek === this.#lastSeek && frame.heading === null) {
-          this.#arrived?.(frame);
-          this.#arrived = null;
+          this.studio.arrived(frame);
         }
         this.#replayActs(frame, previous);
         this.#attend(frame, previous);
@@ -138,6 +173,11 @@ export class Session {
         notify(tollText(act, toll));
       },
       onBranches: (branches) => set({ branches }),
+      onArrival: (exact) => {
+        set({ destination: null });
+        if (exact === null) notify('You are there.');
+        else notify(exact ? SAME : DRIFTED);
+      },
       onFailure: (failure) => set({ failure, building: null }),
     });
   }
@@ -153,6 +193,7 @@ export class Session {
       onPaint: (spot: Cell) => this.#dab(spot),
       onPaintEnd: () => this.#endStroke(),
       onPan: () => this.setFollowing(false),
+      onFit: () => this.fit(),
       onCamera: (camera: { scale: number }) => {
         if (Math.abs(get().scale - camera.scale) > camera.scale * 0.01)
           set({ scale: camera.scale });
@@ -192,16 +233,26 @@ export class Session {
     this.#engine.destroy();
   }
 
-  open(settings: WorldSettings, from: Save | null = null): void {
-    this.#pendingCamera = from?.camera ?? null;
+  open(settings: WorldSettings, from: Moored | null = null, link: MomentLink | null = null): void {
+    const destination = link?.destination ?? null;
+    this.#pendingCamera = from?.camera ?? link?.look ?? null;
     set({
       building: { stage: 'plates', fraction: 0, settings },
       failure: this.#mapless,
       dialog: null,
+      destination: destination && { tick: destination.tick, changes: destination.changes.length },
     });
-    history.replaceState(null, '', `#${toLink(settings)}`);
+    // Somebody who follows a link to a day wants to look around there first.
+    if (destination) set({ playing: false });
+    // The address keeps leading to the same place when the page is reloaded.
+    else history.replaceState(null, '', `#${toLink(settings)}`);
     this.#engine.setSpeed(0);
-    this.#engine.generate(settings, from?.snapshot ?? null, from?.timeline ?? null);
+    this.#engine.generate(
+      settings,
+      from?.snapshot ?? null,
+      from?.timeline ?? null,
+      link?.destination ?? null,
+    );
   }
 
   /** Opens a world that has grown old already. Returns whether that worked. */
@@ -251,13 +302,14 @@ export class Session {
     set({ timelineOpen: !get().timelineOpen });
   }
 
-  /** Travels to a day of a branch. */
-  goTo({ branch, tick }: Moment): void {
+  /** Travels to a day of a branch. With `grow`, it lives on until then if it has to. */
+  goTo({ branch, tick }: Moment, grow = false): void {
     const { branches, frame } = get();
     const line = branches.find(({ id }) => id === branch);
     if (!line) return;
-    set({ bound: { branch, tick: Math.min(tick, endOf(line, frame)) } });
-    this.#lastSeek = this.#engine.seek(branch, tick);
+    const until = grow ? tick : Math.min(tick, endOf(line, frame));
+    set({ destination: null, bound: { branch, tick: until } });
+    this.#lastSeek = this.#engine.seek(branch, tick, grow);
   }
 
   /** Moves the playhead by whole years, from where it is or is heading. */
@@ -371,7 +423,10 @@ export class Session {
     this.#actedOn = frame.tick;
     const act: Act = {
       kind: tool,
-      ...{ x: spot.x, y: spot.y, radius: toolRadius, strength: toolStrength * share },
+      x: toStep('x', spot.x),
+      y: toStep('y', spot.y),
+      radius: toStep('radius', toolRadius),
+      strength: toStep('strength', toolStrength * share),
     };
     this.#engine.act(act, this.#stroke);
   }
@@ -485,6 +540,38 @@ export class Session {
     if (id !== null) this.setLayer('realms');
   }
 
+  /** Shows the map of languages, around where most people speak one. */
+  visitLanguage({ spot }: Language): void {
+    set({ dialog: null });
+    this.setLayer('tongues');
+    this.look(spot, 4);
+  }
+
+  /** Looks into the family of somebody, who may be long dead. */
+  openFamily(id: number): void {
+    if (id !== get().kinOf) {
+      set({ kinOf: id, family: null, kinShown: false });
+      this.#showKin();
+      this.#engine.watchFamily(id);
+    }
+    set({ dialog: 'family' });
+  }
+
+  /** Lets their descendants stand out on the map, or forgets about them. */
+  showKin(shown: boolean): void {
+    if (shown) set({ kinShown: true, dialog: null });
+    else {
+      set({ kinShown: false, kinOf: null, family: null });
+      this.#engine.watchFamily(null);
+    }
+    this.#showKin();
+  }
+
+  #showKin(): void {
+    const { family, kinShown } = get();
+    this.#view?.setKin(kinShown && family ? new Set([family.id, ...family.kin]) : null);
+  }
+
   setFollowing(following: boolean): void {
     set({ following });
     this.#view?.follow(following);
@@ -496,7 +583,7 @@ export class Session {
     if (!people) return;
     const follower = ACTIVITIES.indexOf('follow');
     const grown: number[] = [];
-    for (let i = 0; i < people.length; i += 4) {
+    for (let i = 0; i < people.length; i += PERSON_FIELDS) {
       if (people[i + 3] !== follower) grown.push(people[i] ?? 0);
     }
     const id = grown[Math.floor(Math.random() * grown.length)];
@@ -516,6 +603,24 @@ export class Session {
       }
     }
     if (best) this.visitPlace(best.spot);
+  }
+
+  /** Shows a spot and the country around it. */
+  overlook([x, y]: Spot): void {
+    this.#view?.camera?.moveTo(x, y, 2.6);
+    this.#view?.camera?.keepInside();
+  }
+
+  /** Shows the harbour that most people live by, and the sea before it. */
+  visitHarbour(): void {
+    const { harbours } = get();
+    let best = 0;
+    for (let i = 0; i < harbours.length; i += HARBOUR_FIELDS) {
+      if ((harbours[i + 4] ?? 0) > (harbours[best + 4] ?? 0)) best = i;
+    }
+    const [x, y, seawardX = 0, seawardY = 0] = harbours.subarray(best);
+    if (x === undefined || y === undefined) return;
+    this.look([x + 8 * seawardX, y + 8 * seawardY], 20);
   }
 
   /** Brings a spot into view, near enough to see the towns around it. */
@@ -571,7 +676,7 @@ export class Session {
   }
 
   fit(): void {
-    this.#view?.camera?.fit();
+    this.#view?.camera?.fit(coveredByPanels());
   }
 
   focusMap(): void {
@@ -620,82 +725,67 @@ export class Session {
     }
   }
 
+  /** Works out links to this day and to this world, and offers both. */
   async share(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(location.href);
-      notify('Link copied. It opens the same world at its beginning.');
-    } catch {
-      notify('Copy the address of this page to share this world.');
+    const { world, layer, branches, frame, destination } = get();
+    const line = branches.find(({ id }) => id === frame?.branch);
+    if (!world || !line) return;
+    if (destination) {
+      notify('The world is still on its way. Wait for it, or stop it here.');
+      return;
     }
+    const { settings } = world;
+    try {
+      const moment = await this.#engine.moment();
+      const camera = this.#view?.camera;
+      const look = camera ? { x: camera.x, y: camera.y, scale: camera.scale, layer } : null;
+      const at = (link: string) => `${location.href.split('#')[0]}#${link}`;
+      const link = toMomentLink(settings, moment, look);
+      set({
+        links: {
+          moment: link && at(link),
+          world: at(toLink(settings)),
+          tick: moment.tick,
+          changes: moment.changes.length,
+          wait: workBy(line, moment.tick) / WORK_PER_SECOND,
+        },
+        dialog: 'share',
+      });
+    } catch {
+      notify('The link could not be made.');
+    }
+  }
+
+  async copy(link: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(link);
+      notify('Link copied.');
+    } catch {
+      notify('The browser did not allow it. Select the link and copy it yourself.');
+    }
+  }
+
+  /** Opens whatever a link leads to. Returns whether that is a moment in history. */
+  follow(hash: string): boolean {
+    const link = fromMomentLink(hash);
+    if (!link) return false;
+    const { settings, destination, look, damaged } = link;
+    this.open(settings, null, link);
+    if (look) this.setLayer(look.layer);
+    if (damaged) notify('This link is damaged, so it only leads to the beginning of its world.');
+    return destination !== null;
+  }
+
+  /** Settles for the day that has been reached on the way. */
+  stopGrowing(): void {
+    set({ destination: null });
+    this.goToLatest();
   }
 
   async downloadPicture(): Promise<void> {
     const { world } = get();
     const picture = await this.#view?.capture();
     if (world && picture) download(picture, `${fileName(world.settings.seed)}.png`);
-  }
-
-  /**
-   * Makes a film of this timeline, from its first day to its last.
-   *
-   * The engine lives through it again, and every picture waits for its day. So
-   * the film runs smoothly even where the simulation does not.
-   */
-  async makeFilm(): Promise<void> {
-    const { world, frame, branches, filming } = get();
-    const view = this.#view;
-    const line = branches.find(({ id }) => id === frame?.branch);
-    if (!world || !frame || !view || !line || !this.#host || filming !== null) return;
-    const from: Moment = { branch: line.id, tick: frame.tick };
-    const last = endOf(line, frame);
-    if (last < DAYS_PER_YEAR) {
-      notify('Let a year or more go by first.');
-      return;
-    }
-    this.setPlaying(false);
-    const { ticks, pace } = planFilm(0, last);
-    const box = this.#host.getBoundingClientRect();
-    // Encoders want even numbers, and nobody needs more than this.
-    const share = Math.min(1920, Math.max(1280, box.width)) / box.width;
-    const even = (length: number) => 2 * Math.round((length * share) / 2);
-    const picture = document.createElement('canvas');
-    [picture.width, picture.height] = [even(box.width), even(box.height)];
-    set({ filming: 0, selection: null, person: null, realm: null, following: false });
-    view.setOptions({ still: true });
-    let recorder: Recorder | null = null;
-    try {
-      recorder = await Recorder.open(picture.width, picture.height, pace);
-      for (const [i, tick] of ticks.entries()) {
-        const shown = await this.#arrive({ branch: line.id, tick });
-        if (get().filming === null) return;
-        view.paint(picture);
-        caption(picture, world.settings.seed, shown);
-        await recorder.add(picture);
-        set({ filming: (i + 1) / ticks.length });
-      }
-      const film = await recorder.finish();
-      download(film, `${fileName(world.settings.seed)}.webm`);
-      notify(`Film saved. It lasts ${Math.round(ticks.length / pace)} seconds.`);
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'The film could not be made.');
-    } finally {
-      recorder?.cancel();
-      set({ filming: null });
-      view.setOptions({ still: this.#still || this.#reducedMotion });
-      this.goTo(from);
-    }
-  }
-
-  stopFilm(): void {
-    set({ filming: null });
-  }
-
-  /** Travels to a day, and waits until it is on the map. */
-  #arrive(moment: Moment): Promise<Frame> {
-    return new Promise((resolve) => {
-      this.#arrived = resolve;
-      this.goTo(moment);
-    });
   }
 }
 
@@ -705,46 +795,4 @@ function regionAt(world: WorldData, { x, y }: Cell): number {
     Math.floor(y / REGION_CELLS) * Math.ceil(world.width / REGION_CELLS) +
     Math.floor(x / REGION_CELLS)
   );
-}
-
-async function shrink(picture: Blob, width: number): Promise<Blob> {
-  const bitmap = await createImageBitmap(picture);
-  const height = Math.round((width * bitmap.height) / bitmap.width);
-  const canvas = new OffscreenCanvas(width, height);
-  canvas.getContext('2d')?.drawImage(bitmap, 0, 0, width, height);
-  bitmap.close();
-  return canvas.convertToBlob({ type: 'image/webp', quality: 0.8 });
-}
-
-const fileName = (seed: string) => `genesis-${seed.replace(/[^\p{L}\p{N}]+/gu, '-')}`;
-
-function download(file: Blob, name: string): void {
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(file);
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
-}
-
-/** Writes which world this is, and when, into the corner of a picture. */
-function caption(picture: HTMLCanvasElement, seed: string, frame: Frame): void {
-  const pen = picture.getContext('2d');
-  if (!pen) return;
-  const size = picture.height / 26;
-  const left = size * 1.1;
-  const bottom = picture.height - size * 1.2;
-  const shade = pen.createLinearGradient(0, picture.height - size * 6, 0, picture.height);
-  shade.addColorStop(0, 'rgb(4 7 10 / 0)');
-  shade.addColorStop(1, 'rgb(4 7 10 / 0.72)');
-  pen.fillStyle = shade;
-  pen.fillRect(0, picture.height - size * 6, picture.width, size * 6);
-  pen.textBaseline = 'alphabetic';
-  pen.letterSpacing = '0px';
-  pen.fillStyle = '#eef2f6';
-  pen.font = `600 ${size * 1.25}px "Hanken Grotesk Variable", sans-serif`;
-  pen.fillText(`Year ${Math.floor(frame.tick / DAYS_PER_YEAR) + 1}`, left, bottom - size * 1.05);
-  pen.fillStyle = '#c3ccd7';
-  pen.font = `400 ${size * 0.62}px "Hanken Grotesk Variable", sans-serif`;
-  const people = frame.people.length / 4;
-  pen.fillText(`${people.toLocaleString()} people in ${seed}`, left, bottom);
 }

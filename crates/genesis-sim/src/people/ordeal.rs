@@ -81,7 +81,7 @@ impl People {
                 self.hurt(i, 0.6 * risk * rng.unit(), today);
             }
         }
-        self.lose(&dead)
+        self.take_away(&dead, today)
     }
 
     /// Gives the plague to a few people near a place. Returns how many.
@@ -179,7 +179,7 @@ impl People {
                 Sickness::Brewing | Sickness::Immune => {}
             }
         }
-        self.lose(&dead);
+        self.take_away(&dead, today);
     }
 
     /// Everyone finds firm ground after the land has changed, or drowns.
@@ -202,8 +202,9 @@ impl People {
             let plan = self.plans[i];
             let stranded = lost(plan.here);
             let cut_off = lost(plan.goal)
-                || plan.next != plan.here
-                    && !land.ways(plan.here as usize).any(|(next, _)| next == plan.next as usize);
+                || plan.next != plan.here && !land.can_go(plan.here as usize, plan.next as usize);
+            let afloat =
+                plan.next != plan.here && !land.is_beside(plan.here as usize, plan.next as usize);
             let refuge = if stranded { nearest_shore(land, plan.here as usize) } else { None };
             if stranded && refuge.is_none() {
                 dead.push((i, Cause::Disaster));
@@ -216,12 +217,12 @@ impl People {
             let child = plan.activity == Activity::Follow;
             let activity = if child { Activity::Follow } else { Activity::Rest };
             self.plans[i] = Plan { activity, here, goal: here, next: here, since: today };
-            if stranded {
+            if stranded || afloat {
                 [self.bodies[i].x, self.bodies[i].y] = land.regions[here as usize].camp;
                 self.remember_moment(i, today, Moment::Fled, NOBODY);
             }
         }
-        self.lose(&dead)
+        self.take_away(&dead, today)
     }
 
     fn luck(&self, chance: Stream, i: usize, today: u32) -> Rng {
@@ -234,16 +235,12 @@ impl People {
         self.remember_moment(i, today, Moment::Survived, NOBODY);
     }
 
-    /// Buries the dead, and notes who is where without them.
-    fn lose(&mut self, dead: &[(usize, Cause)]) -> u32 {
+    /// Loses people all at once, and notes who is where without them.
+    fn take_away(&mut self, dead: &[(usize, Cause)], today: u32) -> u32 {
         if dead.is_empty() {
             return 0;
         }
-        for &(i, cause) in dead {
-            self.this_year.deaths[cause as usize] += 1;
-            self.release(i);
-        }
-        self.bury(dead);
+        self.lose(dead, today);
         self.gather();
         dead.len() as u32
     }

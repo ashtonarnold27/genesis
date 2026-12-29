@@ -43,6 +43,28 @@ describe('Camera', () => {
     expect(camera.scale).toBeCloseTo(4 * 1.1 ** 10, 3);
   });
 
+  it('fits the map clear of panels', () => {
+    const covered = { left: 200, top: 80, right: 150, bottom: 160 };
+    camera.fit(covered);
+    camera.update(1 / 60);
+    const [first, last] = [camera.toScreen({ x: 0, y: 0 }), camera.toScreen({ x: 1024, y: 640 })];
+    expect(first.x).toBeGreaterThan(200);
+    expect(last.x).toBeLessThan(1000 - 150);
+    expect(first.y).toBeGreaterThan(80);
+    expect(last.y).toBeLessThan(800 - 160);
+    expect(first.x - 200).toBeCloseTo(1000 - 150 - last.x);
+    // It stays there, although nobody could zoom out this far by hand before.
+    settle();
+    expect(camera.toScreen({ x: 0, y: 0 }).x).toBeCloseTo(first.x);
+  });
+
+  it('ignores panels that leave too little room', () => {
+    camera.fit({ left: 400, top: 0, right: 300, bottom: 0 });
+    const crowded = [camera.x, camera.y, camera.scale];
+    camera.fit();
+    expect([camera.x, camera.y, camera.scale]).toEqual(crowded);
+  });
+
   it('zooms by the same amount at any frame rate', () => {
     const other = new Camera(1024, 640);
     other.resize({ width: 1000, height: 800 });
@@ -68,6 +90,16 @@ describe('Camera', () => {
     expect(camera.scale).toBeCloseTo(8);
     camera.fling(-900, 0);
     expect(camera.update(1 / 60)).toBe(false);
+  });
+
+  it('can keep whatever lies beyond the map out of a picture', () => {
+    camera.moveTo(1000, 630, 4);
+    camera.keepInside();
+    expect(camera.toWorld({ x: 1000, y: 800 })).toEqual({ x: 1024, y: 640 });
+    // A map that is smaller than the picture goes in its middle.
+    camera.moveTo(300, 100, 1);
+    camera.keepInside();
+    expect(camera.y).toBe(320);
   });
 
   it('never loses the map', () => {

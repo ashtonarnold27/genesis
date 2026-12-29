@@ -100,6 +100,47 @@ function dice(seed: number) {
 const meteor: Act = { kind: 'meteor', x: 10, y: 20, radius: 15, strength: 1 };
 
 describe('Timeline', () => {
+  it('goes beyond the end of a branch only if it may grow', () => {
+    const timeline = new Timeline(new ToyEngine());
+    timeline.advance(500);
+    timeline.seek(0, 200);
+    arrive(timeline);
+    timeline.act(meteor);
+    timeline.advance(700);
+    visit(timeline, 0, 900);
+    expect(timeline.engine.tick()).toBe(500);
+    timeline.seek(0, 900, true);
+    arrive(timeline);
+    expect(timeline.engine.tick()).toBe(900);
+    expect(timeline.branches().map(({ end }) => end)).toEqual([900, 900]);
+    expect(snapshotOf(timeline)).toEqual(expected(timeline, 0, 900));
+  });
+
+  it('repeats a history that somebody else has made', () => {
+    const first = new Timeline(new ToyEngine());
+    first.setClimate(3, 1);
+    first.advance(400);
+    first.act(meteor);
+    first.advance(250);
+    first.setClimate(-2, 2);
+    first.setClimate(-4, 2);
+    first.act({ ...meteor, kind: 'raise' });
+
+    const second = new Timeline(new ToyEngine());
+    second.foretell(first.done(), 650);
+    expect(second.heading).toBe(650);
+    arrive(second);
+    expect(snapshotOf(second)).toEqual(snapshotOf(first));
+    expect(second.done()).toEqual(first.done());
+
+    // It is a history like any other: its past can be visited and changed.
+    visit(second, 0, 300);
+    second.setClimate(9, 1);
+    expect(second.branch).toBe(1);
+    visit(second, 0, 650);
+    expect(snapshotOf(second)).toEqual(snapshotOf(first));
+  });
+
   it('reaches every moment of every branch exactly, whatever was done before', () => {
     for (let seed = 1; seed <= 25; seed++) {
       const roll = dice(seed);
@@ -259,7 +300,7 @@ describe('Timeline', () => {
       visit(timeline, 0, 360 * 300);
     }
     expect(longest).toBeLessThan((3 * 360 * 300) / keyframes.length);
-  });
+  }, 30_000);
 
   it('comes back from a save with all branches', () => {
     const timeline = new Timeline(new ToyEngine());

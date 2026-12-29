@@ -20,6 +20,7 @@ pub mod market;
 pub mod people;
 pub mod realms;
 pub mod roads;
+pub mod sea;
 pub mod survey;
 pub mod works;
 
@@ -44,7 +45,7 @@ use roads::Roads;
 use works::Works;
 
 /// Raise this whenever the same inputs would produce different state.
-pub const ENGINE_VERSION: u32 = 7;
+pub const ENGINE_VERSION: u32 = 10;
 
 /// An outside influence on the world. Commands are the only way in.
 ///

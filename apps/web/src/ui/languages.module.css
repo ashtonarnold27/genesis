@@ -1,0 +1,147 @@
+.scroll {
+  margin-top: 14px;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table td,
+.table th {
+  height: var(--row);
+  padding: 0 4px;
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table thead td,
+.table thead th {
+  height: 30px;
+  padding-left: 12px;
+  color: var(--quiet);
+}
+
+.table thead th:first-of-type {
+  padding-left: 8px;
+}
+
+.table tbody td:not(.tree) {
+  padding: 3px 2px;
+  height: calc(var(--row) - 6px);
+}
+
+.table td[data-related],
+.table tbody td:not(.tree) {
+  color: var(--quiet);
+}
+
+.table tbody td:not(.tree)::before {
+  /* A bar rather than a coloured cell, so that every word stays readable. */
+  display: inline-block;
+  width: 3px;
+  height: 20px;
+  margin-right: 7px;
+  vertical-align: middle;
+  content: "";
+  background: var(--family, transparent);
+  border-radius: 2px;
+}
+
+.table td[data-related] {
+  color: var(--ink);
+}
+
+.table .tree {
+  padding: 0;
+  vertical-align: top;
+}
+
+.tree svg {
+  display: block;
+  overflow: visible;
+}
+
+.tree path {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.32);
+  stroke-width: 1.5;
+}
+
+.table button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 3px 10px 3px 8px;
+  text-align: left;
+  border-radius: 8px;
+}
+
+.table button:hover {
+  background: var(--raised-strong);
+}
+
+.table i,
+.legend i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.table button span {
+  display: grid;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.table small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--quiet);
+}
+
+.legend ul {
+  display: grid;
+  gap: 5px;
+  padding: 0;
+  margin: 0 0 6px;
+  list-style: none;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.legend li span {
+  margin-left: auto;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Phones hide the legends, but there is no other way to the table. */
+@media (max-width: 620px) {
+  section.legend.legend {
+    display: block;
+    padding: 0;
+    margin: 0;
+  }
+
+  .legend ul,
+  .legend button span {
+    display: none;
+  }
+
+  .legend button {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    min-height: 40px;
+    padding: 0;
+  }
+}

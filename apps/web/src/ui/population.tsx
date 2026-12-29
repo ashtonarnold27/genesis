@@ -1,12 +1,12 @@
-import type { YearField } from '@genesis/protocol';
+import { PERSON_FIELDS, type YearField } from '@genesis/protocol';
 import { House, ScrollText, UserSearch } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { CAUSES, readYears, type Year } from '../state/analytics';
 import type { Session } from '../state/session';
 import { useStore } from '../state/store';
 import css from './app.module.css';
-import { toCss } from './realm';
-import { annalText } from './words';
+import { RealmBanner } from './realm';
+import { annalText, causeText } from './words';
 
 const WIDTH = 252;
 const HEIGHT = 64;
@@ -15,7 +15,7 @@ const EDGE = 4;
 
 /** How everyone is doing. Shown while no place or person is selected. */
 export function PopulationPanel({ session }: { session: Session }) {
-  const alive = useStore((s) => (s.frame?.people.length ?? 0) / 4);
+  const alive = useStore((s) => (s.frame?.people.length ?? 0) / PERSON_FIELDS);
   const ill = useStore((s) => s.frame?.ill ?? 0);
   const dust = useStore((s) => s.frame?.dust ?? 0);
   const history = useStore((s) => s.history);
@@ -34,7 +34,11 @@ export function PopulationPanel({ session }: { session: Session }) {
   const worst = deaths[0]?.cause;
   const span = recent.length === 1 ? 'last year' : `last ${recent.length} years`;
   return (
-    <aside className={`${css.panel} ${css.right} ${css.population}`} aria-label="Population">
+    <aside
+      data-covers="right"
+      className={`${css.panel} ${css.right} ${css.population}`}
+      aria-label="Population"
+    >
       <h2 className={css.panelTitle}>People</h2>
       <p className={css.headline}>{alive.toLocaleString()}</p>
       {ill > 0 && <p className={css.ill}>{ill.toLocaleString()} ill with the plague</p>}
@@ -81,7 +85,7 @@ export function PopulationPanel({ session }: { session: Session }) {
           {lost > 0 && (
             <div>
               <dt>Most died of</dt>
-              <dd>{worst === 'age' ? 'old age' : worst === 'disaster' ? 'a disaster' : worst}</dd>
+              <dd>{causeText(worst ?? '')}</dd>
             </div>
           )}
         </dl>
@@ -120,7 +124,7 @@ function Politics({ session }: { session: Session }) {
         {largest.map((realm) => (
           <li key={realm.id}>
             <button type="button" onClick={() => session.selectRealm(realm.id)}>
-              <i style={{ background: toCss(realm.id) }} />
+              <RealmBanner realm={realm} />
               {realm.name}
               <span>{realm.people.toLocaleString()}</span>
             </button>

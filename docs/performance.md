@@ -8,16 +8,16 @@ How fast Genesis runs, what makes it so, and where it stops being fast. All figu
 
 | Year | People | Settlements | One year (ms) | Per person and day (ns) | One frame (ms) | Roads and realms (ms) | Save (ms) | Save (KB) |
 | ---: | -----: | ----------: | ------------: | ----------------------: | -------------: | --------------------: | --------: | --------: |
-|   10 |    201 |           0 |           174 |                   2,398 |           0.51 |                  0.22 |       0.9 |       464 |
-|   50 |    391 |           3 |           241 |                   1,709 |           0.47 |                  0.21 |       0.8 |       677 |
-|  100 |    662 |          22 |           307 |                   1,290 |           0.50 |                  0.41 |       1.1 |       982 |
-|  150 |  1,331 |          55 |           483 |                   1,009 |           0.56 |                  0.97 |       1.5 |     1,606 |
-|  200 |  2,717 |         157 |           817 |                     836 |           0.58 |                  1.17 |       2.2 |     2,796 |
-|  250 |  5,445 |         411 |         1,821 |                     929 |           0.54 |                  1.86 |       4.7 |     5,095 |
-|  300 | 10,798 |         639 |         4,163 |                   1,071 |           0.71 |                  2.19 |       9.5 |     9,528 |
+|   10 |    204 |           0 |           189 |                   2,567 |           0.49 |                  0.22 |       0.8 |       467 |
+|   50 |    301 |           7 |           247 |                   2,282 |           0.50 |                  0.28 |       0.8 |       593 |
+|  100 |    570 |          18 |           315 |                   1,536 |           0.56 |                  0.34 |       1.0 |       922 |
+|  150 |    952 |          56 |           451 |                   1,317 |           0.62 |                  0.53 |       1.4 |     1,271 |
+|  200 |  2,005 |         110 |           702 |                     972 |           0.68 |                  0.91 |       1.5 |     2,186 |
+|  250 |  4,382 |         272 |         1,511 |                     958 |           0.62 |                  1.57 |       3.9 |     4,211 |
+|  300 |  8,216 |         386 |         3,098 |                   1,047 |           0.72 |                  1.85 |       7.1 |     7,405 |
 
-- Making the world takes 2.1 seconds.
-- Memory stays at 83 MB up to 5,000 people, and is 99 MB with 10,800.
+- Making the world takes 2.0 seconds.
+- Memory stays at 84 MB throughout.
 - "One frame" is everything the worker collects for the page. Roads and realms change slowly and are collected less often.
 - The timings vary by a few tens of percent from run to run on this machine.
 
@@ -37,7 +37,7 @@ Chrome's own counters, with the 250-year-old world open at 1440 × 900:
 
 A frame at 60 frames a second has 16.7 ms.
 
-What a visitor downloads, compressed: 242 KB of script, 172 KB of engine, 8 KB of styles, and the fonts. The old world for the tour is 3.4 MB, and only comes when asked for.
+What a visitor downloads, compressed: about 310 KB of script, 220 KB of engine, 10 KB of styles, and the fonts. The old world for the tour is 3.5 MB, and only comes when asked for.
 
 ## What made the difference
 

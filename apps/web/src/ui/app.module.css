@@ -158,6 +158,13 @@
     color var(--quick);
 }
 
+/* Twelve layers and two switches should fit without scrolling. */
+@media (max-height: 940px) {
+  .layer {
+    min-height: 30px;
+  }
+}
+
 .layer:hover {
   color: var(--ink);
 }
@@ -571,7 +578,7 @@
   margin-top: 18px;
 }
 
-.filming {
+.making {
   position: absolute;
   left: 50%;
   top: 78px;
@@ -583,16 +590,16 @@
   transform: translateX(-50%);
 }
 
-.filming strong {
+.making strong {
   font-weight: 600;
 }
 
-.filming span {
+.making span {
   color: var(--quiet);
   font-variant-numeric: tabular-nums;
 }
 
-.filming .progress {
+.making .progress {
   width: 100%;
   margin: 12px 0 10px;
 }
@@ -608,6 +615,11 @@
   transform: translateX(-50%);
   padding: 10px 16px;
   max-width: calc(100vw - 32px);
+}
+
+/* Makes room for a banner in the same place. */
+:root:has([aria-label="Guided tour"], [aria-label="Family on the map"]) .notice {
+  top: 136px;
 }
 
 .dialog {
@@ -786,6 +798,11 @@
     gap: 0;
   }
 
+  /* There is no room for everything, and phones take pictures by themselves. */
+  .actions [aria-label="Picture"] {
+    display: none;
+  }
+
   /* A long season would wrap, and make the bar jump four times a year. */
   .date span {
     display: none;
@@ -869,6 +886,10 @@
 
   .notice {
     width: max-content;
+  }
+
+  :root:has([aria-label="Guided tour"], [aria-label="Family on the map"]) .notice {
+    top: 190px;
   }
 }
 
@@ -1195,13 +1216,10 @@
   background: var(--raised);
 }
 
-.allegiance i,
-.politics li i,
-.realmName i {
+.banner {
   flex: none;
-  width: 11px;
-  height: 11px;
-  border-radius: 3px;
+  /* The cloth hangs a little below the line. */
+  margin: -3px 0 -4px;
 }
 
 .placeHead .realmName::before {
@@ -1223,7 +1241,11 @@
 .realmName {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+}
+
+.realmName .banner {
+  margin: 0 0 6px;
 }
 
 .war {

@@ -9,8 +9,11 @@ use genesis_core::seed_from_text;
 use genesis_sim::calendar::DAYS_PER_YEAR;
 use genesis_sim::ideas::Idea;
 use genesis_sim::market::Good;
-use genesis_sim::people::{CAUSES, Cause, place_name};
-use genesis_sim::realms::Realm;
+use genesis_sim::people::record::Moment;
+use genesis_sim::people::record::band_of;
+use genesis_sim::people::tongue::{WORDS, languages};
+use genesis_sim::people::{CAUSES, Cause};
+use genesis_sim::realms::{Entry, News, Realm};
 use genesis_sim::{Act, Command, Deed, Simulation};
 use genesis_worldgen::{Generator, World, WorldParams};
 
@@ -80,12 +83,21 @@ fn usage() -> ExitCode {
     ExitCode::FAILURE
 }
 
-fn generate(seed: &str) -> World {
-    World::generate(WorldParams::new(seed_from_text(seed)))
+/// Makes the world of a seed. `reef:0.8` is that of `reef`, broken up into
+/// islands, with less land.
+fn generate(name: &str) -> World {
+    World::generate(params_of(name))
+}
+
+fn params_of(name: &str) -> WorldParams {
+    let (seed, islands) = name.split_once(':').unwrap_or((name, "0"));
+    let islands: f32 = islands.parse().unwrap_or(0.0);
+    let params = WorldParams::new(seed_from_text(seed));
+    WorldParams { islands, land_fraction: params.land_fraction - 0.08 * islands, ..params }
 }
 
 fn time(seed: &str) {
-    let mut generator = Generator::new(WorldParams::new(seed_from_text(seed)));
+    let mut generator = Generator::new(params_of(seed));
     let start = Instant::now();
     let (mut stage, mut since) = (generator.stage(), start);
     loop {
@@ -136,7 +148,7 @@ fn people(seed: &str, years: u64) {
     println!("{seed}: {} founders", simulation.people().len());
     println!(
         " year  alive  regions  births  hunger thirst cold injury illness age fire  \
-         farmers villages largest homes  road km  trade/y crafters realms ideas  war  ms/year"
+         farmers villages largest homes  road km  trade/y crafters realms ideas  war  sea lanes  ms/year"
     );
     for part in 1..=10 {
         let from = simulation.people().history.len();
@@ -154,10 +166,11 @@ fn people(seed: &str, years: u64) {
             simulation.works().settlements().map(|(region, _)| crowd[region]).max().unwrap_or(0);
         let homes: f32 = simulation.works().sites.iter().map(|site| site.homes).sum();
         let roads = simulation.roads().extent(simulation.land(), 0.3) * 2.0;
-        let [hunger, thirst, cold, injury, illness, age, _, disaster, war] = deaths;
+        let [hunger, thirst, cold, injury, illness, age, _, disaster, war, sea] = deaths;
+        let lanes = simulation.roads().sea_lanes().count();
         println!(
             "{:>5} {:>6} {regions:>8} {births:>7} {hunger:>7} {thirst:>6} {cold:>4} {injury:>6} \
-             {illness:>7} {age:>3} {disaster:>4} {:>8} {:>8} {largest:>7} {homes:>5.0} {roads:>8.0} {:>8} {:>8} {:>6} {:>5} {war:>4} {pace:>8.0}",
+             {illness:>7} {age:>3} {disaster:>4} {:>8} {:>8} {largest:>7} {homes:>5.0} {roads:>8.0} {:>8} {:>8} {:>6} {:>5} {war:>4} {sea:>4} {lanes:>5} {pace:>8.0}",
             years * part / 10,
             simulation.people().len(),
             recent.last().map_or(0, |year| year.farmers),
@@ -172,8 +185,10 @@ fn people(seed: &str, years: u64) {
         simulation.works().settlements().map(|(r, _)| simulation.people().crowd()[r]).collect();
     sizes.sort_unstable_by(|a, b| b.cmp(a));
     println!("largest towns: {:?}", &sizes[..sizes.len().min(12)]);
+    seafaring(&simulation);
     markets(&simulation);
-    annals(&simulation, seed);
+    speech(&simulation);
+    annals(&simulation);
     let mut doing = [0; 18];
     for plan in &simulation.people().plans {
         doing[plan.activity as usize] += 1;
@@ -181,6 +196,52 @@ fn people(seed: &str, years: u64) {
     println!(
         "rest forage hunt fish warm talk travel explore follow farm build timber ore tools cloth trade march fight: {doing:?}\n"
     );
+}
+
+/// Prints who lives by the sea, and on it.
+fn seafaring(simulation: &Simulation) {
+    let (land, people, works) = (simulation.land(), simulation.people(), simulation.works());
+    let count = |test: &dyn Fn(usize) -> bool| (0..people.len()).filter(|&i| test(i)).count();
+    let here = |i: usize| people.plans[i].here as usize;
+    let coasts = (0..land.regions.len()).filter(|&region| land.is_coast(region)).count();
+    let harbours = works.settlements().filter(|&(region, _)| land.is_coast(region));
+    let mut shores: Vec<usize> = Vec::new();
+    for (region, _) in works.settlements() {
+        if !shores.iter().any(|&shore| land.is_joined(shore, region)) {
+            shores.push(region);
+        }
+    }
+    println!(
+        "{} lanes between {coasts} coasts; {} of {} settlements at the coast, on {} shores; \
+         {} people there, {} have crossed the sea, {} know boats, {} know sails, {} at sea",
+        land.lanes.len(),
+        harbours.count(),
+        works.settlements().count(),
+        shores.len(),
+        count(&|i| land.is_coast(here(i))),
+        count(&|i| people.stories[i].iter().any(|event| event.moment == Moment::Crossed)),
+        count(&|i| people.livings[i].seen.has(Idea::Boats)),
+        count(&|i| people.livings[i].seen.has(Idea::Sails)),
+        count(&|i| people.is_afloat(i, land)),
+    );
+    let mut living: Vec<(usize, usize)> = Vec::new();
+    for i in 0..people.len() {
+        match living.iter_mut().find(|(shore, _)| land.is_joined(*shore, here(i))) {
+            Some((_, count)) => *count += 1,
+            None => living.push((here(i), 1)),
+        }
+    }
+    let living: Vec<_> = living.into_iter().map(|(_, count)| count).collect();
+    println!("  people on each shore: {living:?}");
+    let mut lanes: Vec<_> = simulation.roads().sea_lanes().collect();
+    lanes.sort_by(|a, b| b.quality.total_cmp(&a.quality));
+    for lane in lanes.into_iter().take(6) {
+        let far = land.distance(lane.from, lane.to);
+        println!(
+            "  lane of {far:.1} regions, known {:.2}, freight {:.0}",
+            lane.quality, lane.freight
+        );
+    }
 }
 
 /// Prints what the largest settlements hold, and what it is worth there.
@@ -203,12 +264,46 @@ fn markets(simulation: &Simulation) {
     }
 }
 
+/// Prints how much the larger languages have in common, and how they sound.
+fn speech(simulation: &Simulation) {
+    let speech = simulation.people().speech();
+    let spoken = languages(&speech);
+    let years = simulation.people().history.iter().step_by(20).map(|year| year.languages);
+    println!("languages every 20 years: {:?}", years.collect::<Vec<_>>());
+    for language in spoken.iter().take(8) {
+        let town = language.regions[0];
+        let band = band_of(simulation.works().sites[town].founder);
+        let alike = spoken.iter().take(8).map(|other| language.tongue.alike(other.tongue));
+        let alike: Vec<_> = alike.map(|share| format!("{share:.2}")).collect();
+        let words: Vec<_> = (0..WORDS).map(|word| simulation.word(language.tongue, word)).collect();
+        println!(
+            "{:>12} {:>5} in {:>3} places  {}  {}",
+            simulation.place_name(town, band),
+            language.speakers,
+            language.regions.len(),
+            alike.join(" "),
+            words.join(" "),
+        );
+    }
+    // How well people in one town understand each other.
+    let people = simulation.people();
+    let (mut total, mut count) = (0.0, 0);
+    for i in 0..people.len() {
+        let here = people.plans[i].here;
+        if let Ok(k) = speech.binary_search_by_key(&(here as usize), |one| one.0) {
+            total += people.tongues[i].alike(speech[k].1);
+            count += 1;
+        }
+    }
+    println!("people share {:.2} with their neighbours", total / count.max(1) as f32);
+}
+
 /// Prints the realms that stand, and what is told of them.
-fn annals(simulation: &Simulation, seed: &str) {
+fn annals(simulation: &Simulation) {
     let realms = simulation.realms();
     let name = |key: u32| {
         let (region, band) = Realm::named_after(key);
-        place_name(seed_from_text(seed), simulation.land(), region, band)
+        simulation.place_name(region, band)
     };
     for realm in &realms.realms {
         let towns = simulation.works().sites.iter().filter(|site| site.realm == realm.id);
@@ -223,7 +318,10 @@ fn annals(simulation: &Simulation, seed: &str) {
             realm.verdict.policy,
         );
     }
-    for entry in realms.annals.iter().rev().take(70).rev() {
+    let landfall = |entry: &&Entry| entry.news == News::Landfall as u32;
+    let early = realms.annals.len().saturating_sub(70);
+    let first = realms.annals[..early].iter().filter(landfall);
+    for entry in first.chain(&realms.annals[early..]) {
         let year = entry.day.saturating_sub(36000) / 360;
         let whom = if entry.news == 10 {
             format!("{:?}", Idea::ALL[entry.whom as usize])

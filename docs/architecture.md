@@ -23,7 +23,9 @@ flowchart LR
 
 - **The engine** ([`crates`](../crates)) is Rust and knows nothing of browsers. It can make a world, let days pass, accept commands, and describe what it holds.
 - **The worker** ([`apps/web/src/engine`](../apps/web/src/engine)) decides when days pass. `Pacer` turns a speed into a number of days, and `Timeline` keeps the branches and keyframes that time travel needs.
-- **The page** draws and listens. [`WorldView`](../packages/renderer/src/world-view.ts) owns the canvas and its frame loop. React draws panels and never takes part in a frame. [`Session`](../apps/web/src/state/session.ts) stands between them.
+- **The page** draws and listens. [`WorldView`](../packages/renderer/src/world-view.ts) owns the canvas and its frame loop. React draws panels and never takes part in a frame. [`Session`](../apps/web/src/state/session.ts) stands between them, and [`Studio`](../apps/web/src/state/studio.ts) makes what takes a journey through history: films, books and comparisons.
+
+The **laboratory** ([`apps/web/src/lab`](../apps/web/src/lab)) starts workers of its own, one world in each, to [put a question to many worlds](adr/0018-experiments.md). `npm run ask` uses the same files from a terminal.
 
 [`packages/protocol`](../packages/protocol/src/index.ts) holds every message that crosses between page and worker. Neither side knows more about the other than that file.
 
@@ -39,17 +41,17 @@ It takes one to two seconds. The result is called `World`, and never changes unl
 
 `Simulation::advance` in [`genesis-sim`](../crates/genesis-sim/src/lib.rs) runs the systems in a fixed order:
 
-| Step         | What happens                                                                           | Where            |
-| ------------ | -------------------------------------------------------------------------------------- | ---------------- |
-| Settle       | People notice that the land changed: homes under water, new ground                     | `lib.rs`         |
-| Weather      | Warmth, rain, snow and soil water for each region                                      | `environment.rs` |
-| Plants, game | Wild food grows back                                                                   | `ecology.rs`     |
-| Fire         | Burns, spreads downwind, goes out                                                      | `fires.rs`       |
-| Hardship     | Plague spreads and fire hurts those in its way                                         | `ordeal.rs`      |
-| Places       | Crops grow, stores spoil, prices drift                                                 | `works.rs`       |
-| Roads        | Paths that nobody walks grow over                                                      | `roads.rs`       |
-| Realms       | Once a month: allegiance, tribute, pacts, wars and revolts                             | `realms.rs`      |
-| People       | One after another: needs rise, the current task goes on, and now and then a new choice | `people`         |
+| Step         | What happens                                                                                                   | Where            |
+| ------------ | -------------------------------------------------------------------------------------------------------------- | ---------------- |
+| Settle       | People notice that the land changed: homes under water, new ground                                             | `lib.rs`         |
+| Weather      | Warmth, rain, snow and soil water for each region                                                              | `environment.rs` |
+| Plants, game | Wild food grows back                                                                                           | `ecology.rs`     |
+| Fire         | Burns, spreads downwind, goes out                                                                              | `fires.rs`       |
+| Hardship     | Plague spreads and fire hurts those in its way                                                                 | `ordeal.rs`      |
+| Places       | Crops grow, stores spoil, prices drift                                                                         | `works.rs`       |
+| Roads        | Paths that nobody walks grow over                                                                              | `roads.rs`       |
+| Realms       | Once a month: allegiance, tribute, pacts, wars and revolts                                                     | `realms`         |
+| People       | Storms take boats. Then one after another: needs rise, the current task goes on, and now and then a new choice | `people`         |
 
 People come last and one at a time, so each sees what those before them did that morning. The one who takes the last berries leaves none for the next.
 
@@ -62,6 +64,10 @@ People come last and one at a time, so each sees what those before them did that
 3. **Does the best of them.** The top three stay in memory with their real numbers, and that is what the page shows when somebody asks why.
 
 What they know may be wrong. A place is remembered as it was on the last visit, or as someone described it. That one restriction is behind most of what is interesting here: trade routes grow from neighbour to neighbour, bands walk to valleys that have since been emptied, and news of a dear market arrives late.
+
+The dead leave a little behind. [`lineage.rs`](../crates/genesis-sim/src/people/lineage.rs) keeps parents and dates for everyone who was ever born, which gives [family trees](adr/0019-lineage.md) and keeps siblings from marrying.
+
+Speech spreads the same way. In [`tongue.rs`](../crates/genesis-sim/src/people/tongue.rs) a child learns from both parents, talk passes words on, and [languages](adr/0020-languages.md) are what an onlooker makes of it.
 
 ## Rules that everything leans on
 
@@ -81,18 +87,22 @@ About every 80 ms, the worker sends a frame: weather, plants and hazards for eac
 
 ## Where to put something new
 
-| To add                | Start in                                                                                     |
-| --------------------- | -------------------------------------------------------------------------------------------- |
-| Something people do   | `Activity` in `record.rs`, then what speaks for it in `mind.rs` and what it does in `mod.rs` |
-| A good                | `crafts.rs` and `market.rs`                                                                  |
-| An idea               | `ideas.rs`                                                                                   |
-| A disaster or a brush | `Deed` in `acts.rs`, then `deeds.rs`                                                         |
-| A map layer           | `layers.ts` and the shader                                                                   |
-| A chart               | `analytics.ts`                                                                               |
+| To add                | Start in                                                                                      |
+| --------------------- | --------------------------------------------------------------------------------------------- |
+| Something people do   | `Activity` in `record.rs`, then what speaks for it in `mind.rs` and what it does in `work.rs` |
+| A good                | `crafts.rs` and `market.rs`                                                                   |
+| An idea               | `ideas.rs`                                                                                    |
+| A disaster or a brush | `Deed` in `acts.rs`, then `deeds.rs`                                                          |
+| A map layer           | `layers.ts` and the shader                                                                    |
+| A way to travel       | `sea.rs` for the lanes, then `journey.rs`                                                     |
+| A chart               | `analytics.ts`                                                                                |
 
 ## How it is tested
 
 - **Properties over many random worlds**: every river runs downhill to the sea, a restored snapshot has the same future, and damaged saves are refused.
 - **Fingerprints**: a few worlds must end in exactly the state that is on file, natively and in WebAssembly, also after a detour through a snapshot.
+- **Links in the README**: the ones that lead to a day are followed with the real engine, and must end at the fingerprint they carry.
 - **Going back and forth**: a timeline is left and entered again at many days and must agree with itself.
-- **A real browser**: Playwright takes the tour, reshapes land, branches history, makes a film and compares pictures. The essentials also run on an emulated phone, in Firefox and in WebKit.
+- **A real browser**: Playwright takes the tour, reshapes land, branches history, makes a film and compares pictures. The essentials also run on an emulated phone, in Firefox and in WebKit. [axe](https://github.com/dequelabs/axe-core) looks for accessibility problems in every panel and dialog.
+
+The Rust tests reach 97% of the lines in the three engine crates (measured with `cargo llvm-cov` in December 2026). The browser bindings have no Rust tests of their own. The fingerprints in WebAssembly and the browser tests go through them instead.

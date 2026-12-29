@@ -5,8 +5,10 @@ use genesis_core::{Rng, Stream};
 
 use super::mind::Scene;
 use super::record::*;
-use super::{People, YEAR};
+use super::tongue::Tongue;
+use super::{Birth, People, YEAR};
 use crate::market::Prices;
+use crate::sea::Vessel;
 
 const COUPLES: usize = 8;
 /// Bands begin at least this many regions apart where the land allows.
@@ -18,7 +20,7 @@ impl People {
     pub(super) fn found(&mut self, seed: u64, scene: &Scene<'_>) {
         for (band, home) in choose_homes(seed, scene).into_iter().enumerate() {
             let rng = Stream::new(seed, "founders").rng(band as u64);
-            self.settle(rng, scene, band as u32, home);
+            self.settle(rng, seed, scene, band as u32, home);
         }
         self.gather();
     }
@@ -29,13 +31,14 @@ impl People {
         // The five founding bands leave room for three more kinds of names.
         let band = BANDS + self.born_so_far % (8 - BANDS);
         let rng = Stream::new(seed, "newcomers").rng(u64::from(self.born_so_far));
-        self.settle(rng, scene, band, home);
+        self.settle(rng, seed, scene, band, home);
         self.gather();
         (self.len() - before) as u32
     }
 
-    fn settle(&mut self, mut rng: Rng, scene: &Scene<'_>, band: u32, home: usize) {
+    fn settle(&mut self, mut rng: Rng, seed: u64, scene: &Scene<'_>, band: u32, home: usize) {
         let camp = scene.land.regions[home].camp;
+        let tongue = Tongue::of_band(seed, band);
         // Every band leans its own way, so peoples differ from the start.
         let leaning: [f32; 5] = std::array::from_fn(|_| rng.range(0.3, 0.7));
         let first = self.len();
@@ -53,7 +56,7 @@ impl People {
                 last_birth: scene.today - (rng.unit() * 3.0 * YEAR as f32) as u32,
                 ..Family::default()
             };
-            self.arrive(id, camp, home, traits, family, Bonds::default(), scene.today);
+            self.arrive(id, camp, home, traits, tongue, family, Bonds::default(), scene.today);
         }
         for couple in 0..COUPLES {
             let (a, b) = (first + couple * 2, first + couple * 2 + 1);
@@ -79,7 +82,16 @@ impl People {
                 bonds.add(Bond { id: self.ids[parent], warmth: 0.9, tie: Tie::Parent });
                 self.bonds[parent].add(Bond { id, warmth: 0.9, tie: Tie::Child });
             }
-            self.arrive(id, camp, home, Traits::from_array(mix), family, bonds, scene.today);
+            self.arrive(
+                id,
+                camp,
+                home,
+                Traits::from_array(mix),
+                tongue,
+                family,
+                bonds,
+                scene.today,
+            );
 
             let next = (couple + 1) % COUPLES;
             for side in 0..2 {
@@ -95,7 +107,7 @@ impl People {
                 let place = Place {
                     region: region as u32 + 1,
                     seen: scene.today,
-                    bounty: scene.bounty(region, 0.0),
+                    bounty: scene.bounty(region, 0.0, Vessel::None),
                     water: scene.water(region),
                     people: 0.0,
                     told_by: NOBODY,
@@ -113,6 +125,7 @@ impl People {
         camp: [f32; 2],
         home: usize,
         traits: Traits,
+        tongue: Tongue,
         family: Family,
         bonds: Bonds,
         today: u32,
@@ -125,7 +138,12 @@ impl People {
             next: home as u32,
             since: today,
         };
-        self.admit(id, body, traits, family, plan, bonds);
+        let parent = |n: usize| {
+            bonds.iter().filter(|b| b.tie == Tie::Parent).nth(n).map_or(NOBODY, |b| b.id)
+        };
+        self.lineage
+            .add(id, Birth::new(parent(0), parent(1), family.born, band_of(id), tongue.sounds()));
+        self.admit(id, body, traits, tongue, family, plan, bonds);
     }
 }
 

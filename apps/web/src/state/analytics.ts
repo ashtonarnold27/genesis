@@ -1,4 +1,4 @@
-import { type Branch, YEAR_FIELDS, type YearField } from '@genesis/protocol';
+import { type Branch, DEATHS, YEAR_FIELDS, type YearField } from '@genesis/protocol';
 
 export type Year = Record<YearField, number>;
 
@@ -6,17 +6,7 @@ const WIDTH = YEAR_FIELDS.length;
 /** Years that a noisy measure is averaged over. */
 const SMOOTH = 5;
 
-export const CAUSES = [
-  'hunger',
-  'thirst',
-  'cold',
-  'injury',
-  'illness',
-  'age',
-  'plague',
-  'disaster',
-  'war',
-] as const satisfies readonly YearField[];
+export const CAUSES = DEATHS;
 
 export function readYears(numbers: ArrayLike<number>): Year[] {
   return Array.from(
@@ -56,8 +46,10 @@ export const MEASURES: readonly Measure[] = [
     of: (year) => year.traded,
     noisy: true,
   },
+  { title: 'Voyages', unit: 'a year, over five years', of: (year) => year.voyages, noisy: true },
   { title: 'Realms', unit: 'standing', of: (year) => year.realms },
   { title: 'Ideas', unit: 'known', of: (year) => year.ideas },
+  { title: 'Languages', unit: 'with ten speakers or more', of: (year) => year.languages },
 ];
 
 /** One value for each year. */
@@ -97,6 +89,8 @@ export function landmarks(years: Year[]): Landmark[] {
   first('The first idea', 'ideas');
   first('The first realm', 'realms');
   first('The first war dead', 'war');
+  first('The first voyage', 'voyages');
+  first('The first lost at sea', 'sea');
   const shares = years.map((year) => deathsIn(year) / Math.max(1, year.alive + deathsIn(year)));
   const worst = Math.max(...shares);
   if (worst > 0) {

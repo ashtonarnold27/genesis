@@ -14,7 +14,8 @@ export type LayerId =
   | 'fields'
   | 'people'
   | 'trade'
-  | 'realms';
+  | 'realms'
+  | 'tongues';
 
 export type Rgb = readonly [number, number, number];
 
@@ -122,6 +123,7 @@ export const LAYERS: readonly Layer[] = [
     ),
   },
   { id: 'realms', name: 'Realms' },
+  { id: 'tongues', name: 'Languages' },
 ];
 
 /** Colour of a ramp at a value, as the shader computes it. */

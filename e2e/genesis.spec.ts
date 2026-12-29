@@ -61,7 +61,7 @@ test('a person can be met, understood and left again', async ({ page }) => {
 test('people settle down, and a settlement can be visited', async ({ page }) => {
   // Farming is invented early in this world, but it still takes some decades.
   test.setTimeout(180_000);
-  const problems = await open(page, '/#seed=early-23');
+  const problems = await open(page, '/#seed=early-17');
   await page.getByRole('radio', { name: '1 year a second' }).click();
   const visit = page.getByRole('button', { name: 'Visit the largest settlement' });
   await expect(visit).toBeVisible({ timeout: 140_000 });
@@ -85,27 +85,24 @@ test('people settle down, and a settlement can be visited', async ({ page }) => 
 test('a realm can be looked into, and its history retraced', async ({ page }) => {
   test.setTimeout(120_000);
   // People gather early in this world, so their first realm does not take long.
-  const problems = await open(page, '/#seed=early-23');
+  const problems = await open(page, '/#seed=early-12');
   await page.getByRole('radio', { name: '1 year a second' }).click();
-  const read = page.getByRole('button', { name: 'Read the chronicle' });
-  await expect(read).toBeVisible({ timeout: 80_000 });
+  const realms = page.getByRole('region', { name: 'Realms' }).getByRole('listitem');
+  await expect(realms.first()).toBeVisible({ timeout: 80_000 });
   await pause(page);
 
-  await page
-    .getByRole('region', { name: 'Realms' })
-    .getByRole('listitem')
-    .getByRole('button')
-    .click();
+  await realms.first().getByRole('button').click();
   const realm = page.getByRole('complementary', { name: 'Selected realm' });
   await expect(realm.getByRole('heading', { name: /^Council of / })).toBeVisible();
   await expect(realm.getByRole('listitem').filter({ hasText: /Ruler$/ })).toBeVisible();
   await expect(page.getByRole('radio', { name: 'Realms' })).toBeChecked();
+  await expect(realm.getByText(/^It shows .+ all divide the cloth this way\.$/)).toBeVisible();
   await realm.getByRole('button', { name: /^Visit / }).click();
   const place = page.getByRole('complementary', { name: 'Selected place' });
   await expect(place.getByRole('button', { name: /^Council of / })).toBeVisible();
   await page.keyboard.press('Escape');
 
-  await read.click();
+  await page.getByRole('button', { name: 'Read the chronicle' }).click();
   const chronicle = page.getByRole('dialog', { name: 'Chronicle' });
   await chronicle.getByRole('button', { name: 'Wars' }).click();
   await expect(chronicle.getByRole('listitem')).toHaveCount(0);
@@ -225,6 +222,14 @@ test('a new world can be made and its link shared', async ({ page }) => {
   await page.getByRole('button', { name: 'Create world' }).click();
   await expect(page.getByRole('banner').getByText('test & trial')).toBeVisible();
   expect(new URL(page.url()).hash).toBe('#seed=test+%26+trial');
+
+  await page.keyboard.press('n');
+  await page.getByLabel('Seed', { exact: true }).fill('atoll');
+  await page.getByRole('button', { name: 'Islands', exact: true }).click();
+  await expect(page.getByRole('slider', { name: 'Islands' })).toHaveValue('1');
+  await page.getByRole('button', { name: 'Create world' }).click();
+  await expect(page.getByRole('banner').getByText('atoll')).toBeVisible();
+  expect(new URL(page.url()).hash).toBe('#seed=atoll&land=0.32&islands=1');
 });
 
 test('history can be revisited, changed and saved', async ({ page }) => {
@@ -348,8 +353,105 @@ test('a disaster in the past starts a timeline of its own', async ({ page }) => 
   expect(problems).toEqual([]);
 });
 
-test('a film can be made of a timeline', async ({ page }) => {
+test('two timelines can be compared on the same day', async ({ page }) => {
   test.slow();
+  const problems = await open(page, '/#seed=genesis&land=0.3');
+  const compare = page.getByRole('button', { name: 'Compare this timeline with another' });
+  await page.getByRole('radio', { name: '1 year a second' }).click();
+  await expect(year(page)).toHaveText(from(4));
+  await pause(page);
+  // There is nothing to compare with yet.
+  await expect(compare).toBeHidden();
+  await page.keyboard.press('[');
+  await expect(page.getByText('Watching the past')).toBeVisible();
+  await page.getByRole('button', { name: 'Climate' }).click();
+  await page.getByRole('slider', { name: 'Temperature' }).press('ArrowRight');
+  await page.getByRole('radio', { name: '1 year a second' }).click();
+  await expect(year(page)).toHaveText(from(5));
+  await pause(page);
+  const stopped = (await year(page).textContent()) ?? '';
+  await compare.click();
+
+  const dialog = page.getByRole('dialog', { name: 'Two timelines' });
+  await expect(dialog).toBeVisible({ timeout: 120_000 });
+  // Whichever stopped earlier has lived on until this day.
+  await expect(dialog.getByText(`The same land in ${stopped.toLowerCase()},`)).toBeVisible();
+  await expect(dialog.getByRole('columnheader')).toHaveText(['Original', '0.5° warmer']);
+  await expect(dialog.getByRole('row', { name: /^People \d+ \d+$/ })).toBeVisible();
+
+  // The same pictures, more or less of the first.
+  const slider = dialog.getByRole('slider', { name: 'How much of Original is shown' });
+  await expect(slider).toHaveValue('50');
+  await slider.press('Home');
+  await expect(slider).toHaveValue('0');
+  const land = await dialog.getByRole('img', { name: /^Original/ }).getAttribute('src');
+  expect(land).toMatch(/^data:image\/jpeg/);
+  await dialog.getByRole('button', { name: 'Realms' }).click();
+  await expect(dialog.getByRole('img', { name: /^Original/ })).not.toHaveAttribute(
+    'src',
+    land ?? '',
+  );
+
+  // The timeline that was being watched is still there, on the same day.
+  await page.keyboard.press('Escape');
+  await expect(year(page)).toHaveText(stopped);
+  await expect(page.getByRole('button', { name: 'Watch 0.5° warmer' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  expect(problems).toEqual([]);
+});
+
+test('a link leads to the same day of the same history', async ({ page, context }) => {
+  test.slow();
+  const problems = await open(page, '/#seed=genesis&land=0.3');
+  await page.getByRole('radio', { name: '1 year a second' }).click();
+  await expect(year(page)).toHaveText(from(3));
+  await pause(page);
+  await page.getByRole('button', { name: 'Shape the world' }).click();
+  await page.getByRole('button', { name: 'Meteor' }).click();
+  await map(page).click({ position: { x: 640, y: 300 } });
+  await page.getByRole('button', { name: 'Close tools' }).click();
+  await page.getByRole('radio', { name: '1 year a second' }).click();
+  await expect(year(page)).toHaveText(from(5));
+  await pause(page);
+  const stopped = (await year(page).textContent()) ?? '';
+  await page.getByRole('radio', { name: 'Realms' }).click();
+
+  await page.getByRole('button', { name: 'Share' }).click();
+  const link = page.getByRole('dialog', { name: 'Share' }).getByLabel('Link to this day');
+  const address = await link.inputValue();
+  expect(address.length).toBeLessThan(300);
+
+  // Somebody else opens it. The engine compares fingerprints on arrival.
+  const visitor = await context.newPage();
+  const theirs = await open(visitor, address.slice(address.indexOf('/#')));
+  await expect(visitor.getByText('Everything is as it was, to the last digit.')).toBeVisible({
+    timeout: 120_000,
+  });
+  await expect(year(visitor)).toHaveText(stopped);
+  await expect(visitor.getByRole('radio', { name: 'Realms' })).toBeChecked();
+
+  // A day without a fingerprint can be written by hand.
+  await visitor.goto('/#seed=genesis&land=0.3&day=40');
+  await expect(visitor.getByText('You are there.', { exact: true })).toBeVisible({
+    timeout: 60_000,
+  });
+
+  // On the way to a day that is far off, one may stop anywhere.
+  await visitor.goto('/#seed=genesis&land=0.3&day=70000');
+  await expect(visitor.getByRole('progressbar', { name: 'Way to the day' })).toBeVisible({
+    timeout: 60_000,
+  });
+  await visitor.getByRole('button', { name: 'Stop here' }).click();
+  await expect(visitor.getByText('Latest day')).toBeVisible();
+  expect([...problems, ...theirs]).toEqual([]);
+});
+
+test('a film can be made of a timeline', async ({ page }) => {
+  // It shares the machine with a test that keeps every core busy. Below, a film
+  // that gets stuck is noticed long before this.
+  test.setTimeout(600_000);
   const problems = await open(page, '/#seed=genesis&land=0.3');
   await page.getByRole('radio', { name: '1 year a second' }).click();
   await expect(year(page)).toHaveText(from(2));
@@ -390,5 +492,128 @@ test('a film can be made of a timeline', async ({ page }) => {
   expect(played.width).toBe(1280);
   expect(played.duration).toBeGreaterThan(1);
   await expect(year(page)).toHaveText(stopped);
+  expect(problems).toEqual([]);
+});
+
+test('a book can be written about a timeline', async ({ page }) => {
+  test.slow();
+  const problems = await open(page, '/#seed=ember-coast');
+  await page.getByRole('radio', { name: '1 year a second' }).click();
+  await expect(year(page)).toHaveText(from(3));
+  await pause(page);
+  const stopped = (await year(page).textContent()) ?? '';
+  await page.getByRole('button', { name: 'Write a book about this timeline' }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Book' });
+  await expect(dialog).toBeVisible({ timeout: 120_000 });
+  const pages = dialog.frameLocator('iframe');
+  await expect(pages.getByRole('heading', { name: 'A history of ember-coast' })).toBeVisible();
+  await expect(
+    pages.getByText(/^At the end of the first year, \d+ people were alive\./),
+  ).toBeVisible();
+  await expect(pages.getByRole('heading', { name: /^One of them: / })).toBeVisible();
+  // The pictures are in the book itself, and they are pictures.
+  const wide = await pages
+    .locator('header img')
+    .evaluate((image: HTMLImageElement) => image.naturalWidth);
+  expect(wide).toBeGreaterThan(300);
+
+  const file = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Save as a file' }).click();
+  expect((await file).suggestedFilename()).toBe('genesis-ember-coast-history.html');
+  expect(await readFile(await (await file).path(), 'utf8')).not.toMatch(/<script|src="http/);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(year(page)).toHaveText(stopped);
+  // The book holds no scripts, as checked above. When Playwright records a
+  // trace it puts one of its own into every frame, and this frame refuses it.
+  const refused = /^Blocked script execution in 'about:srcdoc'/;
+  expect(problems.filter((problem) => !refused.test(problem))).toEqual([]);
+});
+
+test('a family can be followed through its generations and seen on the map', async ({ page }) => {
+  const problems = await open(page, '/#seed=ember-coast');
+  await page.getByRole('button', { name: 'Meet someone' }).click();
+  const person = page.getByRole('complementary', { name: 'Selected person' });
+  await person.getByRole('button', { name: 'Family tree' }).click();
+  const tree = page.getByRole('dialog', { name: 'Family tree' });
+  const name = tree.getByRole('heading', { level: 3 });
+  await expect(name).toBeVisible();
+
+  // Down to a child, unless this is one, and up again.
+  const parents = tree.getByRole('list', { name: 'Parents' });
+  if (!(await parents.isVisible())) {
+    await tree.getByRole('list', { name: 'Children' }).getByRole('button').first().click();
+  }
+  const parent = parents.getByRole('button').first();
+  const parentName = (await parent.locator('strong').textContent()) ?? '';
+  await parent.click();
+  await expect(name).toHaveText(parentName);
+  await expect(tree.getByText(/descended from them\. \d+ (is|are) alive/)).toBeVisible();
+
+  await tree.getByRole('button', { name: 'Show descendants on the map' }).click();
+  await expect(tree).toBeHidden();
+  const banner = page.getByRole('region', { name: 'Family on the map' });
+  await expect(banner).toContainText(`Descendants of ${parentName}.`);
+  await banner.getByRole('button', { name: 'Tree' }).click();
+  await expect(name).toHaveText(parentName);
+  // The first Escape closes the tree, the second lets everybody look alike.
+  await page.keyboard.press('Escape');
+  await expect(tree).toBeHidden();
+  await expect(banner).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(banner).toBeHidden();
+  expect(problems).toEqual([]);
+});
+
+test('languages can be seen on the map and compared', async ({ page }) => {
+  const problems = await open(page, '/#seed=ember-coast');
+  // The first bands come from far apart, and each brings its own words.
+  await page.getByRole('radio', { name: 'Languages' }).click();
+  const legend = page.getByRole('region', { name: 'Languages spoken' });
+  await expect(legend.getByRole('listitem').first()).toContainText('%');
+  await legend.getByRole('button', { name: 'Compare' }).click();
+
+  const table = page.getByRole('dialog', { name: 'Languages' });
+  await expect(table.getByRole('columnheader', { name: 'water' })).toBeVisible();
+  await expect(table.getByRole('img', { name: 'How the languages may be related' })).toBeVisible();
+  await table.getByRole('rowheader').first().getByRole('button').click();
+  await expect(table).toBeHidden();
+  await expect(page.getByRole('radio', { name: 'Languages' })).toBeChecked();
+
+  await page.getByRole('button', { name: 'Meet someone' }).click();
+  const person = page.getByRole('complementary', { name: 'Selected person' });
+  await expect(person.getByRole('heading', { name: 'Speech' })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('a question can be put to many worlds, and one of them visited', async ({ page }) => {
+  test.setTimeout(240_000);
+  const problems = await open(page, '/#seed=ember-coast');
+  await pause(page);
+  await page.getByRole('button', { name: 'Experiments' }).click();
+  const lab = page.getByRole('dialog', { name: 'Experiments' });
+  await lab.getByRole('button', { name: 'Does a plague leave a mark?' }).click();
+  await expect(lab.getByText(/a plague breaks out where most people live/)).toBeVisible();
+  await lab.getByRole('button', { name: 'Run' }).click();
+  await expect(lab.getByRole('progressbar', { name: 'Experiment' })).toBeVisible();
+
+  // It goes on while nobody looks.
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Experiments' })).toHaveText(/\d+%/);
+  await page.getByRole('button', { name: 'Experiments' }).click();
+  await expect(lab.getByRole('img', { name: /^People over 60 years/ })).toBeVisible({
+    timeout: 200_000,
+  });
+  await lab.getByRole('button', { name: 'Stop' }).click();
+  await expect(lab.getByText(/^Stopped after \d+ of 12 worlds/)).toBeVisible();
+
+  await lab.getByRole('button', { name: 'Show table' }).click();
+  await lab
+    .getByRole('button', { name: /^Go to trial-\d+, Plague$/ })
+    .first()
+    .click();
+  await expect(page.getByRole('banner').getByText(/^trial-\d+$/)).toBeVisible();
+  await expect(year(page)).toHaveText('Year 61');
   expect(problems).toEqual([]);
 });

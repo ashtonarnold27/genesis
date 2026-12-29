@@ -27,55 +27,95 @@ export function realmColour(id: number): Rgb {
   return [base[0] * shade, base[1] * shade, base[2] * shade];
 }
 
-/**
- * Works out whose land is whose, for the terrain shader to draw.
- *
- * Every settlement holds the land around it, further out the more people it
- * has, and the strongest hold wins. The colour is the realm's. Alpha is the
- * lead over the strongest rival, or over nobody, so it falls to zero exactly
- * on a border and the graphics card can draw a smooth line from few texels.
- */
+/** A place that holds the land around it for somebody. */
+export interface Claim {
+  /** In cells, like `reach`. */
+  x: number;
+  y: number;
+  reach: number;
+  /** Above zero. Claims of the same owner have no border between them. */
+  owner: number;
+  colour: Rgb;
+}
+
+/** How far a place holds the land around it, by the people who live there. */
+export const reachOf = (people: number) => 9 + 3.2 * Math.sqrt(Math.min(people, 150));
+
+/** Works out whose land is whose, for the terrain shader to draw. */
 export function drawTerritory(
   sites: Float32Array,
   width: number,
   height: number,
   out: Uint8Array,
 ): void {
-  const owner = new Uint32Array(width * height);
-  const first = new Float32Array(width * height);
-  const second = new Float32Array(width * height);
+  const claims: Claim[] = [];
   for (let i = 0; i < sites.length; i += SITE_FIELDS) {
     const [, x = 0, y = 0, people = 0] = sites.subarray(i, i + 4);
-    const realm = sites[i + 9] ?? 0;
-    if (realm === 0 || people === 0) continue;
-    const reach = (9 + 3.2 * Math.sqrt(Math.min(people, 150))) / TERRITORY_CELLS;
-    const [atX, atY] = [x / TERRITORY_CELLS - 0.5, y / TERRITORY_CELLS - 0.5];
+    const owner = sites[i + 9] ?? 0;
+    if (owner === 0 || people === 0) continue;
+    claims.push({ x, y, reach: reachOf(people), owner, colour: realmColour(owner) });
+  }
+  drawClaims(claims, width, height, out);
+}
+
+/**
+ * Every place holds the land around it, and the strongest hold wins. The colour
+ * is a blend of the owner's places nearby. Alpha is the lead over the strongest
+ * rival, or over nobody, so it falls to zero exactly on a border and the
+ * graphics card can draw a smooth line from few texels.
+ */
+export function drawClaims(
+  claims: readonly Claim[],
+  width: number,
+  height: number,
+  out: Uint8Array,
+): void {
+  const owners = new Uint32Array(width * height);
+  const first = new Float32Array(width * height);
+  const second = new Float32Array(width * height);
+  const visit = (claim: Claim, hold: (texel: number, strength: number) => void) => {
+    const reach = claim.reach / TERRITORY_CELLS;
+    const [atX, atY] = [claim.x / TERRITORY_CELLS - 0.5, claim.y / TERRITORY_CELLS - 0.5];
     const right = Math.min(width - 1, Math.floor(atX + reach));
     const bottom = Math.min(height - 1, Math.floor(atY + reach));
     for (let ty = Math.max(0, Math.ceil(atY - reach)); ty <= bottom; ty++) {
       for (let tx = Math.max(0, Math.ceil(atX - reach)); tx <= right; tx++) {
-        const hold = 1 - Math.hypot(tx - atX, ty - atY) / reach;
-        const t = ty * width + tx;
-        if (hold <= 0) continue;
-        if (owner[t] === realm) {
-          first[t] = Math.max(first[t] ?? 0, hold);
-        } else if (hold > (first[t] ?? 0)) {
-          second[t] = first[t] ?? 0;
-          first[t] = hold;
-          owner[t] = realm;
-        } else {
-          second[t] = Math.max(second[t] ?? 0, hold);
-        }
+        const strength = 1 - Math.hypot(tx - atX, ty - atY) / reach;
+        if (strength > 0) hold(ty * width + tx, strength);
       }
     }
+  };
+  for (const claim of claims) {
+    visit(claim, (t, hold) => {
+      if (owners[t] === claim.owner) {
+        first[t] = Math.max(first[t] ?? 0, hold);
+      } else if (hold > (first[t] ?? 0)) {
+        second[t] = first[t] ?? 0;
+        first[t] = hold;
+        owners[t] = claim.owner;
+      } else {
+        second[t] = Math.max(second[t] ?? 0, hold);
+      }
+    });
   }
-  for (let t = 0; t < owner.length; t++) {
-    const realm = owner[t] ?? 0;
-    if (realm === 0) {
+  const blend = new Float32Array(width * height * 4);
+  for (const claim of claims) {
+    visit(claim, (t, hold) => {
+      if (owners[t] !== claim.owner) return;
+      const weight = hold * hold;
+      for (let k = 0; k < 3; k++) {
+        blend[t * 4 + k] = (blend[t * 4 + k] ?? 0) + weight * (claim.colour[k] ?? 0);
+      }
+      blend[t * 4 + 3] = (blend[t * 4 + 3] ?? 0) + weight;
+    });
+  }
+  for (let t = 0; t < owners.length; t++) {
+    const weight = blend[t * 4 + 3] ?? 0;
+    if (weight === 0) {
       out.fill(0, t * 4, t * 4 + 4);
       continue;
     }
-    out.set(realmColour(realm), t * 4);
+    for (let k = 0; k < 3; k++) out[t * 4 + k] = Math.round((blend[t * 4 + k] ?? 0) / weight);
     out[t * 4 + 3] = Math.min(255, Math.ceil(((first[t] ?? 0) - (second[t] ?? 0)) * 640));
   }
 }

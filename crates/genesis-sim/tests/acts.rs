@@ -72,9 +72,12 @@ proptest! {
         }
         original.advance(tail);
         saved.advance(tail);
-        let replayed = Simulation::replay(&WORLD, original.log(), original.tick());
+        let mut replayed = Simulation::replay(&WORLD, original.log(), original.tick());
         prop_assert_eq!(original.hash(), saved.hash());
         prop_assert_eq!(original.hash(), replayed.hash());
+        // Changed land is worked out when somebody looks or the next day begins.
+        original.refresh();
+        replayed.refresh();
         prop_assert_eq!(original.world().hash(), replayed.world().hash());
         for (plan, body) in original.people().plans.iter().zip(&original.people().bodies) {
             prop_assert!(original.land().regions[plan.here as usize].is_habitable());

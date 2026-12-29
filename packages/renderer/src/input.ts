@@ -4,6 +4,8 @@ export interface InputHandlers {
   onTap(point: Point): void;
   /** The person moved the map by hand. */
   onPan(): void;
+  /** The person asked for the whole map. */
+  onFit(): void;
   /** What is in hand. A brush paints where one finger would move the map. */
   tool(): 'brush' | 'other' | null;
   /** A brush touches the map here. */
@@ -176,7 +178,7 @@ export class CameraInput {
     if (!camera) return;
     if (event.key === '+' || event.key === '=') camera.zoomBy(1.5);
     else if (event.key === '-') camera.zoomBy(1 / 1.5);
-    else if (event.key === '0') camera.fit();
+    else if (event.key === '0') this.handlers.onFit();
     else if (event.key === 'Enter') {
       this.handlers.onTap({ x: camera.viewport.width / 2, y: camera.viewport.height / 2 });
     } else {

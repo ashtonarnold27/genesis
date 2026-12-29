@@ -4,6 +4,7 @@ import {
   type ClimateChange,
   DAYS_PER_YEAR,
   type Frame,
+  PERSON_FIELDS,
   yearEnd,
   yearsBy,
 } from '@genesis/protocol';
@@ -60,6 +61,24 @@ export function sharedUntil(branches: Branch[], a: number, b: number): number {
   return 0;
 }
 
+/**
+ * The day to compare two timelines on: the one being watched, unless they were
+ * still the same then. In that case it is the latest that either has lived.
+ */
+export function dayFor(
+  { branches, frame }: { branches: Branch[]; frame: Frame },
+  a: Branch,
+  b: Branch,
+): number {
+  const apart = frame.tick > sharedUntil(branches, a.id, b.id);
+  return apart ? frame.tick : Math.max(endOf(a, frame), endOf(b, frame));
+}
+
+/** Which timeline to hold against this one: the one it left, or its latest offshoot. */
+export function rivalOf(branches: Branch[], branch: Branch): Branch | undefined {
+  return find(branches, branch.parent) ?? branches.findLast(({ parent }) => parent === branch.id);
+}
+
 /** What a person called a branch, or else what makes it different. */
 export function branchName(branch: Branch, branches: Branch[]): string {
   if (branch.name) return branch.name;
@@ -96,7 +115,8 @@ function climateOn(changes: Change[], tick: number): Pick<ClimateChange, 'warmth
 /** People alive on a branch at about this day, or null if it never got there. */
 export function aliveOn(branch: Branch, tick: number, frame: Frame | null): number | null {
   if (tick > endOf(branch, frame)) return null;
-  if (frame && tick === frame.tick && branch.id === frame.branch) return frame.people.length / 4;
+  if (frame && tick === frame.tick && branch.id === frame.branch)
+    return frame.people.length / PERSON_FIELDS;
   return branch.alive[Math.max(0, yearsBy(tick) - 1)] ?? null;
 }
 

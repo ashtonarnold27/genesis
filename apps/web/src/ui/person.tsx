@@ -1,5 +1,5 @@
-import { type Citizen, NEEDS, type Spot, TIES, type Who } from '@genesis/protocol';
-import { Crosshair, X } from 'lucide-react';
+import { type Citizen, NEEDS, PERSON_FIELDS, type Spot, TIES, type Who } from '@genesis/protocol';
+import { Crosshair, Network, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Session } from '../state/session';
 import { useStore } from '../state/store';
@@ -15,6 +15,7 @@ import {
   momentText,
   optionName,
   scoreOf,
+  speechText,
 } from './words';
 
 /** Everything about the selected person, led by why they do what they do. */
@@ -30,7 +31,11 @@ export function PersonPanel({ session }: { session: Session }) {
   const at = positionOf(people, person) ?? citizen.goal;
   const link = (who: Who) => <PersonLink session={session} who={who} />;
   return (
-    <aside className={`${css.panel} ${css.right} ${css.person}`} aria-label="Selected person">
+    <aside
+      data-covers="right"
+      className={`${css.panel} ${css.right} ${css.person}`}
+      aria-label="Selected person"
+    >
       <div className={css.placeHead}>
         <h2>{citizen.who.name}</h2>
         <button
@@ -84,6 +89,9 @@ export function PersonPanel({ session }: { session: Session }) {
             </ul>
           </Section>
         )}
+        <Section title="Speech">
+          <p className={css.note}>{speechText(citizen.speech)}</p>
+        </Section>
         {citizen.places.length > 0 && (
           <Section title="Places they remember">
             <ul className={css.rows}>
@@ -99,6 +107,14 @@ export function PersonPanel({ session }: { session: Session }) {
             </ul>
           </Section>
         )}
+        <button
+          type="button"
+          className={css.meet}
+          onClick={() => session.openFamily(citizen.who.id)}
+        >
+          <Network aria-hidden />
+          Family tree
+        </button>
         <Section title="Life so far">
           <ol className={css.story}>
             {citizen.events.toReversed().map(({ day, moment, other, idea }) => (
@@ -187,9 +203,13 @@ function Meter({ name, level }: { name: string; level: number }) {
 
 export function PersonLink({ session, who }: { session: Session; who: Who }) {
   const alive = useStore((s) => positionOf(s.frame?.people, who.id) !== null);
-  if (!alive) return <span className={css.strong}>{who.name}</span>;
   return (
-    <button type="button" className={css.link} onClick={() => session.selectPerson(who.id, true)}>
+    <button
+      type="button"
+      className={css.link}
+      title={alive ? undefined : 'No longer alive. Opens their family tree.'}
+      onClick={() => (alive ? session.selectPerson(who.id, true) : session.openFamily(who.id))}
+    >
       {who.name}
     </button>
   );
@@ -213,11 +233,12 @@ function supply(bounty: number): string {
 export function positionOf(people: Float32Array | undefined, id: number): Spot | null {
   if (!people) return null;
   let low = 0;
-  let high = people.length / 4 - 1;
+  let high = people.length / PERSON_FIELDS - 1;
   while (low <= high) {
     const middle = (low + high) >> 1;
-    const found = people[middle * 4] ?? 0;
-    if (found === id) return [people[middle * 4 + 1] ?? 0, people[middle * 4 + 2] ?? 0];
+    const found = people[middle * PERSON_FIELDS] ?? 0;
+    if (found === id)
+      return [people[middle * PERSON_FIELDS + 1] ?? 0, people[middle * PERSON_FIELDS + 2] ?? 0];
     if (found < id) low = middle + 1;
     else high = middle - 1;
   }

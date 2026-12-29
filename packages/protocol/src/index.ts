@@ -17,6 +17,8 @@ export interface WorldSettings {
   rainfall: number;
   /** Multiplier on mountain building. */
   mountains: number;
+  /** How far the land is broken up, from 0 (continents) to 1 (islands). */
+  islands: number;
 }
 
 /** Matches `WorldParams::new` in crates/genesis-worldgen/src/params.rs. */
@@ -28,6 +30,7 @@ export const DEFAULT_SETTINGS: Omit<WorldSettings, 'seed'> = {
   warmth: 0,
   rainfall: 1,
   mountains: 1,
+  islands: 0,
 };
 
 /** Length of one cell, matching `CELL_KM` in the engine. */
@@ -154,7 +157,7 @@ export interface Frame {
   weather: Uint8Array<ArrayBuffer>;
   /** Bytes per region: wild food, people, fields, trade. */
   life: Uint8Array<ArrayBuffer>;
-  /** Bytes per region: fire, burnt ground, people ill with the plague. */
+  /** Bytes per region: fire, burnt ground, people ill with the plague, gales. */
   hazards: Uint8Array<ArrayBuffer>;
   /** `x, y, radius, days left, warmth, rain` for each spell of weather, in cells. */
   spells: Float32Array<ArrayBuffer>;
@@ -164,7 +167,10 @@ export interface Frame {
   ill: number;
   /** Whether the last thing done today can still be undone. */
   undo: boolean;
-  /** `id, x, y, activity` for everyone alive, ordered by id. */
+  /**
+   * `id, x, y, activity, aboard` for everyone alive, ordered by id. The last is
+   * 0 on land, 1 in a boat, 2 in a ship and 3 for a child on board.
+   */
   people: Float32Array<ArrayBuffer>;
   /**
    * `region, x, y, people, homes, fields, sown, growth, named, realm` for each place
@@ -179,6 +185,14 @@ export interface Frame {
   history: Uint32Array<ArrayBuffer> | null;
   /** The person being watched, or null if there is none or they have died. */
   citizen: Citizen | null;
+  /** The family being looked at. Null if there is nothing new to say about it. */
+  family: {
+    id: number;
+    /** Null before they were born. */
+    tree: Family | null;
+    /** Ids of their living descendants, in order. */
+    kin: Uint32Array<ArrayBuffer>;
+  } | null;
   /** Present climate, as changed by commands. */
   warmth: number;
   rainfall: number;
@@ -226,8 +240,70 @@ export interface SavedTimeline {
   keyframes: { branch: number; tick: number; bytes: Uint8Array<ArrayBuffer> }[];
 }
 
+/** A day to grow to, with everything that is done to the world on the way. */
+export interface Destination {
+  tick: number;
+  changes: Change[];
+  /** Fingerprint of everything as it is then, or nothing if nobody knows. */
+  hash: string;
+}
+
+/** Numbers for each person in `Frame.people`. */
+export const PERSON_FIELDS = 5;
+/** Numbers for each lane in `RoadMap.lanes`. */
+export const LANE_FIELDS = 6;
+/** Numbers for each harbour in `RoadMap.harbours`. */
+export const HARBOUR_FIELDS = 6;
 /** Numbers for each place in `Frame.sites`. */
 export const SITE_FIELDS = 11;
+/** Numbers for each place in `Speech.places`. */
+export const SPEECH_FIELDS = 7;
+
+/** The words that are compared between languages, in the order of the engine. */
+export const CONCEPTS = [
+  'people',
+  'water',
+  'fire',
+  'sun',
+  'stone',
+  'fish',
+  'bread',
+  'mother',
+  'hand',
+  'home',
+] as const;
+
+/** One word as it is said somewhere. Words with the same root are cognates. */
+export interface Word {
+  root: number;
+  text: string;
+}
+
+/** What is spoken where, as crates/genesis-wasm/src/speech.rs writes it. */
+export interface Speech {
+  /**
+   * `region, x, y, people, language` and two numbers for a colour, for each
+   * place with people. Languages count from one, in the order below.
+   */
+  places: Float32Array<ArrayBuffer>;
+  /** The twelve largest languages, largest first. */
+  languages: Language[];
+}
+
+export interface Language {
+  /** Its own word for people. */
+  name: string;
+  speakers: number;
+  places: number;
+  /** Where most people speak it, and the name of that town if it has one. */
+  spot: Spot;
+  town: string | null;
+  tint: [number, number];
+  /** One for each of `CONCEPTS`. */
+  words: Word[];
+  /** What share of words and sounds it has in common with each language here. */
+  alike: number[];
+}
 
 /** The slow-moving parts of the map, which are not sent with every frame. */
 export interface RoadMap {
@@ -237,11 +313,16 @@ export interface RoadMap {
   lengths: Uint32Array<ArrayBuffer>;
   /** Worth of the goods carried along each road lately, in days of food. */
   freight: Float32Array<ArrayBuffer>;
+  /** `x, y, x, y, quality, freight` for each lane over water, shore to shore. */
+  lanes: Float32Array<ArrayBuffer>;
+  /** `x, y, towards x, towards y, people, ships` for each harbour. */
+  harbours: Float32Array<ArrayBuffer>;
   /** Names of settlements by region. */
   names: ReadonlyMap<number, string>;
   realms: Realm[];
   /** What is told of them, oldest first. */
   annals: Annal[];
+  speech: Speech;
 }
 
 /** What people have made of one region, as crates/genesis-wasm/src/settlement.rs writes it. */
@@ -249,6 +330,8 @@ export interface Site {
   region: number;
   /** Null for a camp that has not become a settlement. */
   name: string | null;
+  /** What it was called at first, if it sounds different now. */
+  firstName: string | null;
   /** Day it was founded. */
   founded: number | null;
   founder: Who | null;
@@ -300,6 +383,8 @@ export const IDEAS = [
   'Writing',
   'Medicine',
   'Coinage',
+  'Boats',
+  'Sails',
 ] as const;
 
 /** Order matches `Form` in the engine. */
@@ -318,6 +403,20 @@ export const MOTIVES = [
   'Need',
   'Risk',
   'Weariness',
+] as const;
+
+/** What a banner can show. Order matches `traits` in crates/genesis-wasm/src/banner.rs. */
+export const EMBLEMS = [
+  'sea',
+  'fish',
+  'forest',
+  'game',
+  'fields',
+  'ore',
+  'heights',
+  'cold',
+  'heat',
+  'river',
 ] as const;
 
 /** A realm, as crates/genesis-wasm/src/politics.rs writes it. */
@@ -357,6 +456,14 @@ export interface Realm {
   about: string | null;
   /** One weight for each of `MOTIVES`. */
   weights: number[];
+  /** Where it began. This never changes. */
+  origin: {
+    /** The founding people it goes back to, from 0. */
+    band: number;
+    people: string;
+    /** For each of `EMBLEMS`, the share of the land that has less of it. */
+    marks: number[];
+  };
 }
 
 /** Order matches `News` in the engine. */
@@ -373,6 +480,7 @@ export const NEWS = [
   'fell',
   'idea',
   'raised',
+  'landfall',
 ] as const;
 
 /** One line of the annals. Realms are named, because they may be gone. */
@@ -414,6 +522,7 @@ export const YEAR_FIELDS = [
   'plague',
   'disaster',
   'war',
+  'sea',
   'regions',
   'settlements',
   'farmers',
@@ -421,7 +530,22 @@ export const YEAR_FIELDS = [
   'crafters',
   'realms',
   'ideas',
+  'voyages',
+  'languages',
 ] as const;
+/** Causes of death in the order of `Cause` in the engine. All are in `YEAR_FIELDS`. */
+export const DEATHS = [
+  'hunger',
+  'thirst',
+  'cold',
+  'injury',
+  'illness',
+  'age',
+  'plague',
+  'disaster',
+  'war',
+  'sea',
+] as const satisfies readonly YearField[];
 export type YearField = (typeof YEAR_FIELDS)[number];
 
 /** Order matches `Activity` in the engine. */
@@ -484,6 +608,34 @@ export interface Option {
   weights: number[];
 }
 
+/** Somebody in a family, alive or long dead. Days may be negative for founders. */
+export interface Relative extends Who {
+  born: number;
+  /** Null while they live, like `cause`. */
+  died: number | null;
+  /** Index into `DEATHS`. */
+  cause: number | null;
+  /** The realm they led, with its form as in `FORMS`. */
+  led: { form: number; name: string } | null;
+  /** How many descend from them, ever and now. */
+  descendants: number;
+  living: number;
+}
+
+export interface Family {
+  who: Relative;
+  /** Mother and father, then her parents, his parents, and so on. */
+  ancestors: (Relative | null)[];
+  /** Those they had children with. */
+  partners: Relative[];
+  /** Oldest first. */
+  children: Relative[];
+  /** The first mother of their line, who came from beyond the map. */
+  foremother: Relative;
+  /** Everybody alive in the world. */
+  alive: number;
+}
+
 /** One person, as `describe` in crates/genesis-wasm/src/citizen.rs writes them. */
 export interface Citizen {
   who: Who;
@@ -491,6 +643,8 @@ export interface Citizen {
   band: string;
   age: number;
   activity: number;
+  /** What they are in, as in `Frame.people`. */
+  aboard: number;
   goal: Spot;
   since: number;
   /** One level for each of `NEEDS`, from 0 (fine) to 1 (desperate). */
@@ -531,6 +685,8 @@ export interface Citizen {
   bonds: { who: Who; tie: number; warmth: number }[];
   /** Turning points in their life, oldest first. See `Moment` in the engine. */
   events: { day: number; moment: number; other: Who | null; idea: number | null; spot: Spot }[];
+  /** How they say each of `CONCEPTS`, and what they share with those around. */
+  speech: { words: Word[]; alike: number | null };
 }
 
 export type ToWorker =
@@ -539,11 +695,14 @@ export type ToWorker =
       settings: WorldSettings;
       snapshot: Uint8Array<ArrayBuffer> | null;
       timeline: SavedTimeline | null;
+      /** Where a world without a snapshot should go at once. */
+      destination: Destination | null;
     }
   | { type: 'speed'; daysPerSecond: number }
   /** Asks for details of one person in every frame. Null stops that. */
   | { type: 'watch'; id: number | null }
   /** The same for one region of the map. */
+  | { type: 'watch-family'; id: number | null }
   | { type: 'watch-place'; region: number | null }
   /** In the past this starts a new branch, because history is never rewritten. */
   | { type: 'climate'; warmth: number; rainfall: number }
@@ -552,13 +711,18 @@ export type ToWorker =
   /** The brush was lifted: work out where the water goes now. */
   | { type: 'settle' }
   | { type: 'undo' }
-  /** Travels to a day of a branch. A later request overtakes an earlier one. */
-  | { type: 'seek'; request: number; branch: number; tick: number }
+  /**
+   * Travels to a day of a branch. A later request overtakes an earlier one.
+   * With `grow`, that may be a day which the branch has not lived yet.
+   */
+  | { type: 'seek'; request: number; branch: number; tick: number; grow: boolean }
   /** Starts a new branch at the present moment and moves to it. */
   | { type: 'fork' }
   | { type: 'rename'; branch: number; name: string | null }
   | { type: 'remove'; branch: number }
   | { type: 'downstream'; request: number; cell: number }
+  /** Asks for what a link to this moment needs. */
+  | { type: 'moment'; request: number }
   | { type: 'snapshot'; request: number };
 
 export type FromWorker =
@@ -580,6 +744,9 @@ export type FromWorker =
   | { type: 'branches'; branches: Branch[] }
   /** `x, y` for each point of the way to the sea. */
   | { type: 'downstream'; request: number; route: Float32Array<ArrayBuffer> }
+  | { type: 'moment'; request: number; moment: Destination }
+  /** The destination was reached. Says if everything is as it was, if that is known. */
+  | { type: 'arrived'; exact: boolean | null }
   | {
       type: 'snapshot';
       request: number;

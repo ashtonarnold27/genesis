@@ -19,9 +19,11 @@ pub enum Idea {
     Writing = 7,
     Medicine = 8,
     Coinage = 9,
+    Boats = 10,
+    Sails = 11,
 }
 
-pub const IDEAS: usize = 10;
+pub const IDEAS: usize = 12;
 
 impl Idea {
     pub const ALL: [Self; IDEAS] = [
@@ -35,16 +37,19 @@ impl Idea {
         Self::Writing,
         Self::Medicine,
         Self::Coinage,
+        Self::Boats,
+        Self::Sails,
     ];
 
     /// Ideas that have to be known first.
     const fn builds_on(self) -> Ideas {
         Ideas(match self {
-            Self::Pottery | Self::Irrigation | Self::Smelting | Self::Loom => 0,
+            Self::Pottery | Self::Irrigation | Self::Smelting | Self::Loom | Self::Boats => 0,
             Self::Plough | Self::Wheel => 1 << Self::Smelting as u32,
             Self::Masonry | Self::Writing => 1 << Self::Pottery as u32,
             Self::Medicine => 1 << Self::Writing as u32,
             Self::Coinage => 1 << Self::Writing as u32 | 1 << Self::Smelting as u32,
+            Self::Sails => 1 << Self::Boats as u32 | 1 << Self::Loom as u32,
         })
     }
 
@@ -61,6 +66,8 @@ impl Idea {
             Self::Writing => (Activity::Trade, 12.0e-6),
             Self::Medicine => (Activity::Talk, 30.0e-6),
             Self::Coinage => (Activity::Trade, 15.0e-6),
+            Self::Boats => (Activity::Fish, 2.0e-5),
+            Self::Sails => (Activity::MakeCloth, 12.0e-5),
         }
     }
 }
@@ -70,6 +77,10 @@ impl Idea {
 pub struct Ideas(pub u32);
 
 impl Ideas {
+    /// What people carry in their heads wherever they go. A boat can be built
+    /// again on any beach, but a kiln belongs to a town.
+    pub const OF_THE_SEA: Self = Self(1 << Idea::Boats as u32 | 1 << Idea::Sails as u32);
+
     pub const fn has(self, idea: Idea) -> bool {
         self.0 & 1 << idea as u32 != 0
     }
@@ -114,6 +125,14 @@ impl Ideas {
     /// The first idea that a visitor knows and these people could take up.
     pub fn learn_from(self, visitor: Self) -> Option<Idea> {
         visitor.iter().find(|&idea| self.is_ready_for(idea))
+    }
+
+    /// Everything here that visitors know and these people could take up, and
+    /// whatever that leads on to.
+    pub fn learn_all(&mut self, told: Self) {
+        while let Some(idea) = self.learn_from(told) {
+            self.add(idea);
+        }
     }
 
     pub(crate) fn is_sound(self) -> bool {

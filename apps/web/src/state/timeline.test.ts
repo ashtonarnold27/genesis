@@ -1,6 +1,6 @@
 import type { Branch, Change, Frame } from '@genesis/protocol';
 import { describe, expect, it } from 'vitest';
-import { axisYears, branchName, curveOf, playhead, sharedUntil } from './timeline';
+import { axisYears, branchName, curveOf, dayFor, playhead, rivalOf, sharedUntil } from './timeline';
 
 const branch = (id: number, parent: number | null, fork: number, more?: Partial<Branch>) => ({
   id,
@@ -99,5 +99,32 @@ describe('axisYears', () => {
     expect(years(6, 10)).toEqual([2, 3, 4, 5, 6, 7]);
     expect(years(100, 6)).toEqual([20, 40, 60, 80, 100]);
     expect(axisYears(3600, 2)[0]).toEqual({ year: 5, tick: 1380 });
+  });
+});
+
+describe('comparing two timelines', () => {
+  const original = branch(0, null, 0, { end: 1000 });
+  const colder = branch(1, 0, 400, { end: 900 });
+  const wetter = branch(2, 0, 700, { end: 1200 });
+  const branches = [original, colder, wetter];
+  const watching = (line: Branch, tick: number) => ({
+    branches,
+    frame: { branch: line.id, tick } as Frame,
+  });
+
+  it('keeps the day being watched, even if one of them is not there yet', () => {
+    expect(dayFor(watching(colder, 650), colder, original)).toBe(650);
+    expect(dayFor(watching(wetter, 1100), wetter, colder)).toBe(1100);
+  });
+
+  it('does not take a day from before they parted', () => {
+    expect(dayFor(watching(colder, 300), colder, original)).toBe(1000);
+    expect(dayFor(watching(wetter, 400), wetter, colder)).toBe(1200);
+  });
+
+  it('starts with the timeline it came from, or its latest offshoot', () => {
+    expect(rivalOf(branches, colder)).toBe(original);
+    expect(rivalOf(branches, original)).toBe(wetter);
+    expect(rivalOf([original], original)).toBeUndefined();
   });
 });
