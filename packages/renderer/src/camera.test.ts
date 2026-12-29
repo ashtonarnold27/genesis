@@ -33,6 +33,16 @@ describe('Camera', () => {
     expect(camera.scale).toBeCloseTo(12);
   });
 
+  it('follows two fingers without falling behind', () => {
+    const middle = { x: 400, y: 300 };
+    const held = camera.toWorld(middle);
+    for (let i = 0; i < 10; i++) camera.pinch(0, 0, middle, 1.1);
+    expect(camera.scale).toBeCloseTo(4 * 1.1 ** 10, 3);
+    expect(camera.toWorld(middle).x).toBeCloseTo(held.x, 3);
+    settle();
+    expect(camera.scale).toBeCloseTo(4 * 1.1 ** 10, 3);
+  });
+
   it('zooms by the same amount at any frame rate', () => {
     const other = new Camera(1024, 640);
     other.resize({ width: 1000, height: 800 });

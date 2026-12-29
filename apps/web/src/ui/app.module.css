@@ -738,7 +738,17 @@
   }
 
   .brand h1 {
-    letter-spacing: 0.12em;
+    font-size: 13px;
+    letter-spacing: 0.06em;
+  }
+
+  .actions {
+    gap: 0;
+  }
+
+  /* A long season would wrap, and make the bar jump four times a year. */
+  .date span {
+    display: none;
   }
 
   .seed {
@@ -768,16 +778,13 @@
     grid-row: 3;
     grid-column: 1 / -1;
     width: 100%;
+    /* Half of the map at least stays in sight. */
+    max-height: 42dvh;
   }
 
   /* The map has to stay in sight while somebody shapes it. */
   .interface[data-tools] .right {
     display: none;
-  }
-
-  .facts {
-    columns: 2;
-    column-gap: 24px;
   }
 
   .bottom {
@@ -799,10 +806,6 @@
     flex: 1;
     text-align: right;
     font-size: 13px;
-  }
-
-  .date span {
-    display: block;
   }
 
   .corner {
@@ -1118,7 +1121,12 @@
 
 @media (max-width: 620px) {
   .person {
-    max-height: 46dvh;
+    max-height: 42dvh;
+  }
+
+  /* Realms are a layer away, and their list would hide the map. */
+  .population .politics > :not(.meet) {
+    display: none;
   }
 }
 

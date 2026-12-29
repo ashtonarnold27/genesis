@@ -81,8 +81,13 @@
 
 @media (max-width: 620px) {
   .invitation {
-    top: auto;
-    bottom: 150px;
-    width: calc(100vw - 28px);
+    /* Between the layers and the edge, clear of everything else. */
+    left: 68px;
+    right: 10px;
+    top: 74px;
+    justify-content: flex-end;
+    max-width: none;
+    padding: 12px 10px 8px 14px;
+    transform: none;
   }
 }
