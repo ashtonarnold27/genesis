@@ -46,9 +46,18 @@ Neither history is stored anywhere. Each link holds a seed, a day and a list of 
 
 ![A bay between two shores, with ships on dotted lanes and jetties below a dozen towns, one of them walled](docs/images/sea.jpg)
 
-![A generated continent in early spring, with thousands of people glowing amber along its rivers and forests](docs/images/people.jpg)
-
 ![A walled city of 307 people among a dozen towns, roads and fields, beside its panel: what stands there, who leads it and what it sent its capital](docs/images/city.jpg)
+
+![One world in year 270, twice. Left of a movable line it went on as it was, right of it the climate turned colder 60 years ago. Lists name the realms that exist in both or in one](docs/images/compare.jpg)
+
+![Eight measures compared between continents and islands over a dozen worlds, each world a dot, with a verdict on every row](docs/images/experiments.jpg)
+
+![Two pages of a history book: a map above the title and contents, and a chapter called The first war with its map, its numbers and its events](docs/images/book.jpg)
+
+<details>
+<summary>More pictures: people, a city by night, a family tree, languages, realms, disasters and maps</summary>
+
+![A generated continent in early spring, with thousands of people glowing amber along its rivers and forests](docs/images/people.jpg)
 
 ![The same cities by night: lit windows, torches on a town wall, and roads in the moonlight](docs/images/night.jpg)
 
@@ -56,15 +65,9 @@ Neither history is stored anywhere. Each link holds a seed, a day and a list of 
 
 ![The same ten words in six languages, with a guessed family tree. Four have relatives, and one mixes the words of two others](docs/images/languages.jpg)
 
-![Two pages of a history book: a map above the title and contents, and a chapter called The first war with its map, its numbers and its events](docs/images/book.jpg)
-
 ![Nine realms in their own colours on a dark map. Over each name hangs its banner: a pick, an ear of grain, the sun, a stag and a fish](docs/images/realms.jpg)
 
-![One world in year 270, twice. Left of a movable line it went on as it was, right of it the climate turned colder 60 years ago. Lists name the realms that exist in both or in one](docs/images/compare.jpg)
-
 ![Nine charts that compare a world with the same world after the rain failed, above its turning points and causes of death](docs/images/analytics.jpg)
-
-![Eight measures compared between continents and islands over a dozen worlds, each world a dot, with a verdict on every row](docs/images/experiments.jpg)
 
 ![Three timelines of one world: the original, one with less rain and one that is warmer, each with its own population curve](docs/images/timelines.jpg)
 
@@ -80,6 +83,8 @@ Neither history is stored anywhere. Each link holds a seed, a day and a list of 
 | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | ![A person's panel: who they are, the options they weighed and what spoke for each](docs/images/why.jpg) | ![The farmland layer, with villages glowing gold on a dark map](docs/images/farmland.jpg)    |
 | ![Snowy mountains with a highlighted route from a peak to the sea](docs/images/valley.jpg)               | ![The rainfall layer, with wet mountain slopes and a dry interior](docs/images/rainfall.jpg) |
+
+</details>
 
 ## How it works
 
@@ -134,7 +139,7 @@ Then open <http://localhost:5173>.
 | `npm run ask -- islands 24 100`                    | Puts a question to many worlds, as Experiments does in the page                 |
 | `npm run ask -- islands 24 100 24`                 | The same in 24 worlds that had no part in the first answer                      |
 | `npm run showcase`                                 | Grows the old world that the tour opens (about three minutes)                   |
-| `npm run test:parity`                              | Checks WebAssembly against native, bit for bit                                  |
+| `npm run test:parity`                              | Checks WebAssembly against native, bit for bit, and the links above             |
 | `npm run test:browser`                             | Tests the built app in a real browser (`npx playwright install chromium` first) |
 | `cargo run --release -- time ember-coast`          | Times each stage of generation                                                  |
 | `cargo run --release -- people 100 ember-coast`    | Follows a population through time                                               |
