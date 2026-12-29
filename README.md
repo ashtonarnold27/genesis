@@ -26,12 +26,13 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **Families you can follow for centuries.** Everyone who was ever born is on record. Walk from a queen back to the first people, or light up all living descendants of somebody long dead.
 - **An economy without a price list.** Each village values goods by what it has and lacks. News of a market travels by word of mouth, and traders walk after it.
 - **Ships, once somebody thinks of them.** A person who fishes invents the boat, and a weaver the sail. Trade finds the sea lanes, families settle islands nobody could walk to, and storms take some of them.
+- **Languages that nobody designed.** Children learn from their parents and get a little wrong. Peoples who lose touch stop understanding each other, neighbours borrow words, and towns are named in what is spoken there.
 - **Realms that rise and fall.** Leaders weigh trust, need and ambition before they make a pact or go to war. Twelve ideas, from pottery to coinage, are thought of at work and spread with travellers.
 - **Worlds with causes.** Plates raise mountains, rivers carve them down, and deserts lie where the air arrives dry.
 - **Time travel and branches.** Go to any day that has passed and see it exactly as it was. Change something, and compare the two histories.
 - **Questions put to many worlds.** One history proves nothing, so ask what islands, warmth or a plague do in up to 48 worlds. An exact test says whether the difference is more than luck.
 - **God mode.** Raise mountains, flood valleys, or send drought, plague, fire and volcanoes. Rivers find new beds, and people cope or move away.
-- **Ways to look closer.** Eleven map layers, a night view, charts over all of history, a chronicle that every world writes, and a film of any timeline.
+- **Ways to look closer.** Twelve map layers, a night view, charts over all of history, a chronicle that every world writes, and a film of any timeline.
 - **Yours to keep.** Links recreate a world, saves stay in your browser, and a world file carries a whole history to somebody else.
 
 ![A bay between two shores, with ships on dotted lanes and jetties below a dozen towns, one of them walled](docs/images/sea.jpg)
@@ -43,6 +44,8 @@ There is no server, no account and no paid service. The engine is written in Rus
 ![The same cities by night: lit windows, torches on a town wall, and roads in the moonlight](docs/images/night.jpg)
 
 ![The family tree of a living ruler: three generations of ancestors, some of them rulers too, above the ruler's own children](docs/images/family.jpg)
+
+![The same ten words in six languages, with a guessed family tree. Four have relatives, and one mixes the words of two others](docs/images/languages.jpg)
 
 ![A map of realms in their own colours, beside a kingdom's panel: its ruler and heir, its neighbours, and the reasons behind its latest pact](docs/images/realms.jpg)
 

@@ -67,6 +67,8 @@ What they know may be wrong. A place is remembered as it was on the last visit, 
 
 The dead leave a little behind. [`lineage.rs`](../crates/genesis-sim/src/people/lineage.rs) keeps parents and dates for everyone who was ever born, which gives [family trees](adr/0019-lineage.md) and keeps siblings from marrying.
 
+Speech spreads the same way. In [`tongue.rs`](../crates/genesis-sim/src/people/tongue.rs) a child learns from both parents, talk passes words on, and [languages](adr/0020-languages.md) are what an onlooker makes of it.
+
 ## Rules that everything leans on
 
 1. **A world is its seed, its settings and its log of commands.** Given those, every machine must produce the same state, bit for bit. So the simulation uses no clock, no unordered collection, and no function whose result depends on the platform. Clippy refuses functions like that.

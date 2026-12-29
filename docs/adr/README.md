@@ -21,3 +21,4 @@ One page per decision that would be expensive to reverse: what was chosen, why, 
 17. [Boats have to be thought of, and the sea is a graph too](0017-sea.md)
 18. [One world proves nothing, so ask many](0018-experiments.md)
 19. [Remember everyone who was ever born](0019-lineage.md)
+20. [Let languages drift instead of designing them](0020-languages.md)
