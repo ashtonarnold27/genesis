@@ -19,3 +19,4 @@ One page per decision that would be expensive to reverse: what was chosen, why, 
 15. [Cities live on what the country can spare](0015-cities.md)
 16. [Films are made by living it again](0016-films.md)
 17. [Boats have to be thought of, and the sea is a graph too](0017-sea.md)
+18. [One world proves nothing, so ask many](0018-experiments.md)
