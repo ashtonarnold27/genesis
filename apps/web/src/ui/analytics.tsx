@@ -1,4 +1,4 @@
-import { ACTIVITIES, type Branch, type Frame, yearEnd } from '@genesis/protocol';
+import { ACTIVITIES, type Branch, type Frame, PERSON_FIELDS, yearEnd } from '@genesis/protocol';
 import { ArrowRight, Download } from 'lucide-react';
 import { type PointerEvent, useMemo, useState } from 'react';
 import {
@@ -20,6 +20,7 @@ import { axisYears, branchName } from '../state/timeline';
 import css from './analytics.module.css';
 import shared from './app.module.css';
 import { close, Dialog } from './dialogs';
+import { causeText } from './words';
 
 const WIDTH = 330;
 const HEIGHT = 112;
@@ -177,7 +178,7 @@ export function AnalyticsDialog({ session }: { session: Session }) {
           aside="all years"
           colour={main.colour}
           rows={causesOf(main.years).map(({ cause, count }) => [
-            cause === 'age' ? 'Old age' : cause.charAt(0).toUpperCase() + cause.slice(1),
+            causeText(cause).replace(/^./, (first) => first.toUpperCase()),
             count,
           ])}
         />
@@ -378,7 +379,7 @@ const ROVING = ['travel', 'explore'];
 /** How many people are at each kind of work. */
 function activities({ people }: Frame): [string, number][] {
   const counts = new Map<string, number>();
-  for (let i = 3; i < people.length; i += 4) {
+  for (let i = 3; i < people.length; i += PERSON_FIELDS) {
     const activity = ACTIVITIES[people[i] ?? 0] ?? 'rest';
     const name =
       DOING[activity] ??

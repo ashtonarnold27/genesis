@@ -4,6 +4,7 @@ import {
   agoText,
   annalText,
   cargoText,
+  causeText,
   character,
   civicsText,
   commerceText,
@@ -37,6 +38,7 @@ const option = (
 });
 
 const citizen = {
+  aboard: 0,
   crafts: [0, 0, 0, 0],
   cargo: null,
   home: null,
@@ -87,8 +89,8 @@ describe('words about towns', () => {
 describe('words about people', () => {
   it('says where a journey leads and how they know of the place', () => {
     const name = (goal: [number, number]) => optionName(option('travel', goal), citizen, [0, 0]);
-    expect(name([20, 0])).toBe('Walk 40 km to a place Neva told them about');
-    expect(name([0, 10])).toBe('Walk 20 km to a place they remember');
+    expect(name([20, 0])).toBe('Go 40 km to a place Neva told them about');
+    expect(name([0, 10])).toBe('Go 20 km to a place they remember');
     expect(name([3, 0])).toBe('Join someone here');
     expect(name([30, 40])).toBe('Follow someone 100 km away');
   });
@@ -106,6 +108,18 @@ describe('words about people', () => {
       'Lives in Kemwick. A skilled farmer, taught by Neva.',
     );
     expect(life(null, 0.4, null)).toBe('Knows how to farm, self-taught.');
+  });
+
+  it('knows a sailor from a walker', () => {
+    const at = (name: string, goal: [number, number], more: Partial<Citizen> = {}) =>
+      doing({ ...citizen, aboard: 2, activity: ACTIVITIES.indexOf(name as never), goal, ...more });
+    expect(at('fish', [3, 3])).toBe('Fishing from a boat');
+    expect(at('travel', [0, 10])).toBe('Sailing to Orrin');
+    expect(at('trade', [0, 10], { cargo: { good: 3, units: 6 } })).toBe(
+      'Shipping 6 tools to Orrin',
+    );
+    expect(at('explore', [9, 9])).toBe('Sailing to an unknown shore');
+    expect(causeText('sea')).toBe('shipwreck');
   });
 
   it('follows goods out and home again', () => {

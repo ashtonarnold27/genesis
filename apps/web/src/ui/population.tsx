@@ -1,4 +1,4 @@
-import type { YearField } from '@genesis/protocol';
+import { PERSON_FIELDS, type YearField } from '@genesis/protocol';
 import { House, ScrollText, UserSearch } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { CAUSES, readYears, type Year } from '../state/analytics';
@@ -6,7 +6,7 @@ import type { Session } from '../state/session';
 import { useStore } from '../state/store';
 import css from './app.module.css';
 import { toCss } from './realm';
-import { annalText } from './words';
+import { annalText, causeText } from './words';
 
 const WIDTH = 252;
 const HEIGHT = 64;
@@ -15,7 +15,7 @@ const EDGE = 4;
 
 /** How everyone is doing. Shown while no place or person is selected. */
 export function PopulationPanel({ session }: { session: Session }) {
-  const alive = useStore((s) => (s.frame?.people.length ?? 0) / 4);
+  const alive = useStore((s) => (s.frame?.people.length ?? 0) / PERSON_FIELDS);
   const ill = useStore((s) => s.frame?.ill ?? 0);
   const dust = useStore((s) => s.frame?.dust ?? 0);
   const history = useStore((s) => s.history);
@@ -81,7 +81,7 @@ export function PopulationPanel({ session }: { session: Session }) {
           {lost > 0 && (
             <div>
               <dt>Most died of</dt>
-              <dd>{worst === 'age' ? 'old age' : worst === 'disaster' ? 'a disaster' : worst}</dd>
+              <dd>{causeText(worst ?? '')}</dd>
             </div>
           )}
         </dl>

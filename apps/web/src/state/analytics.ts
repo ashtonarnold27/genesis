@@ -16,6 +16,7 @@ export const CAUSES = [
   'plague',
   'disaster',
   'war',
+  'sea',
 ] as const satisfies readonly YearField[];
 
 export function readYears(numbers: ArrayLike<number>): Year[] {
@@ -56,6 +57,7 @@ export const MEASURES: readonly Measure[] = [
     of: (year) => year.traded,
     noisy: true,
   },
+  { title: 'Voyages', unit: 'a year, over five years', of: (year) => year.voyages, noisy: true },
   { title: 'Realms', unit: 'standing', of: (year) => year.realms },
   { title: 'Ideas', unit: 'known', of: (year) => year.ideas },
 ];
@@ -97,6 +99,8 @@ export function landmarks(years: Year[]): Landmark[] {
   first('The first idea', 'ideas');
   first('The first realm', 'realms');
   first('The first war dead', 'war');
+  first('The first voyage', 'voyages');
+  first('The first lost at sea', 'sea');
   const shares = years.map((year) => deathsIn(year) / Math.max(1, year.alive + deathsIn(year)));
   const worst = Math.max(...shares);
   if (worst > 0) {

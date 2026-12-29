@@ -28,7 +28,7 @@ import {
 const kilometres = (from: Spot, to: Spot) =>
   Math.max(1, Math.round((Math.hypot(to[0] - from[0], to[1] - from[1]) * CELL_KM) / 5) * 5);
 
-/** Names an option, such as "Walk 40 km to a place Neva told them about". */
+/** Names an option, such as "Go 40 km to a place Neva told them about". */
 export function optionName(option: Option, citizen: Citizen, at: Spot): string {
   // Once they have arrived, the distance no longer means anything.
   const arrived = Math.hypot(option.goal[0] - at[0], option.goal[1] - at[1]) < 5;
@@ -73,8 +73,8 @@ export function optionName(option: Option, citizen: Citizen, at: Spot): string {
       if (home && isHome(citizen, option.goal)) {
         return `Go${far} home${home.name ? ` to ${home.name}` : ''}`;
       }
-      if (place?.toldBy) return `Walk${far} to a place ${place.toldBy.name} told them about`;
-      if (place) return `Walk${far} to a place they remember`;
+      if (place?.toldBy) return `Go${far} to a place ${place.toldBy.name} told them about`;
+      if (place) return `Go${far} to a place they remember`;
       return arrived ? 'Join someone here' : `Follow someone${far} away`;
     }
     default:
@@ -87,6 +87,7 @@ const isHome = ({ home }: Citizen, goal: Spot) =>
 
 /** What they are doing right now, for the top of the panel. */
 export function doing(citizen: Citizen): string {
+  if (citizen.aboard > 0) return onTheWater(citizen);
   switch (ACTIVITIES[citizen.activity]) {
     case 'forage':
       return 'Gathering wild plants';
@@ -130,6 +131,28 @@ export function doing(citizen: Citizen): string {
       const last = citizen.options[0];
       return last && isJourney(last.activity) ? 'Resting after a journey' : 'Resting';
     }
+  }
+}
+
+/** The same for somebody in a boat. */
+function onTheWater(citizen: Citizen): string {
+  const place = placeAt(citizen, citizen.goal)?.name;
+  switch (ACTIVITIES[citizen.activity]) {
+    case 'fish':
+      return 'Fishing from a boat';
+    case 'follow':
+      return citizen.carer ? `At sea with ${citizen.carer.name}` : 'Adrift';
+    case 'explore':
+      return 'Sailing to an unknown shore';
+    case 'march':
+      return 'Sailing to war';
+    case 'trade': {
+      const load = citizen.cargo ? cargoText(citizen.cargo) : 'nothing';
+      if (isHome(citizen, citizen.goal)) return `Sailing home with ${load}`;
+      return `Shipping ${load} to ${place ?? 'another settlement'}`;
+    }
+    default:
+      return place ? `Sailing to ${place}` : 'At sea';
   }
 }
 
@@ -192,9 +215,11 @@ export function momentText(
   // Set apart, because the engine leaves room for others between the two.
   const later = {
     22: `Finished ${civicName(idea)} for the town`,
+    23: 'Set foot in a land across the sea',
     24: 'Survived a disaster',
     25: 'Recovered from the plague',
     26: 'Fled for their life',
+    27: 'Was shipwrecked, and reached the shore',
   };
   const text = later[moment as keyof typeof later];
   if (text) return text;
@@ -444,6 +469,8 @@ export function annalText({ news, who, whom, idea, place }: Annal): string {
       return `${one} was no more.`;
     case 'idea':
       return `${IDEAS[idea ?? 0] ?? 'Something new'} was thought of for the first time${place ? `, in ${place}` : ''}.`;
+    case 'landfall':
+      return `${place ?? one} was founded by people who came over the sea.`;
     case 'raised':
       return `${place ?? one} finished ${civicName(idea)}, the first in the world.`;
     default:
@@ -479,4 +506,14 @@ export function tollText({ kind }: Act, { dead, homes, touched }: Toll): string 
     default:
       return died || ruined ? `${[died, ruined].filter(Boolean).join(', ')}.` : 'Nobody was hurt.';
   }
+}
+
+/** What people died of, such as "old age" or "the sea". */
+export function causeText(cause: string): string {
+  const longer: Record<string, string> = {
+    age: 'old age',
+    disaster: 'a disaster',
+    sea: 'shipwreck',
+  };
+  return longer[cause] ?? cause;
 }

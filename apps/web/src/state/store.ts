@@ -52,6 +52,8 @@ interface State {
   /** The slow-moving parts of the latest frames that had them. */
   realms: Realm[];
   annals: Annal[];
+  /** See `RoadMap.harbours`. */
+  harbours: Float32Array;
   /** Whether the map keeps that person in view. */
   following: boolean;
   /** Every completed year. See `YEAR_FIELDS`. */
@@ -104,6 +106,7 @@ export const useStore = create<State>()(() => ({
   realm: null,
   realms: [],
   annals: [],
+  harbours: new Float32Array(0),
   following: false,
   history: null,
   playing: true,

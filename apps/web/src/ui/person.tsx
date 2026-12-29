@@ -1,4 +1,4 @@
-import { type Citizen, NEEDS, type Spot, TIES, type Who } from '@genesis/protocol';
+import { type Citizen, NEEDS, PERSON_FIELDS, type Spot, TIES, type Who } from '@genesis/protocol';
 import { Crosshair, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Session } from '../state/session';
@@ -213,11 +213,12 @@ function supply(bounty: number): string {
 export function positionOf(people: Float32Array | undefined, id: number): Spot | null {
   if (!people) return null;
   let low = 0;
-  let high = people.length / 4 - 1;
+  let high = people.length / PERSON_FIELDS - 1;
   while (low <= high) {
     const middle = (low + high) >> 1;
-    const found = people[middle * 4] ?? 0;
-    if (found === id) return [people[middle * 4 + 1] ?? 0, people[middle * 4 + 2] ?? 0];
+    const found = people[middle * PERSON_FIELDS] ?? 0;
+    if (found === id)
+      return [people[middle * PERSON_FIELDS + 1] ?? 0, people[middle * PERSON_FIELDS + 2] ?? 0];
     if (found < id) low = middle + 1;
     else high = middle - 1;
   }

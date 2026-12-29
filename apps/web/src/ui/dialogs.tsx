@@ -3,7 +3,7 @@ import { LAYERS } from '@genesis/renderer';
 import { Dices, Download, FolderOpen, Landmark, Signpost, Trash2, X } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Save } from '../saves/store';
-import { MAX_SEED_LENGTH, RANGES, randomSeed, type Tunable } from '../state/link';
+import { MAX_SEED_LENGTH, RANGES, randomSeed, SHAPES, type Tunable } from '../state/link';
 import type { Session } from '../state/session';
 import { notify, useStore } from '../state/store';
 import { startTour } from '../state/tour';
@@ -55,6 +55,7 @@ export function Dialog({
 
 const TUNING: { key: Tunable; label: string; text: (value: number) => string }[] = [
   { key: 'land', label: 'Land', text: percent },
+  { key: 'islands', label: 'Islands', text: percent },
   { key: 'plates', label: 'Tectonic plates', text: String },
   { key: 'mountains', label: 'Mountain building', text: percent },
   { key: 'warmth', label: 'Temperature', text: signedDegrees },
@@ -97,6 +98,19 @@ export function NewWorldDialog({ session }: { session: Session }) {
             </button>
           </div>
         </label>
+        <fieldset className={css.chapters} aria-label="Shape of the land">
+          {Object.entries(SHAPES).map(([name, shape]) => (
+            <button
+              key={name}
+              type="button"
+              className={css.button}
+              aria-pressed={settings.islands === shape.islands && settings.land === shape.land}
+              onClick={() => setSettings({ ...settings, ...shape })}
+            >
+              {name}
+            </button>
+          ))}
+        </fieldset>
         {TUNING.map(({ key, label, text }) => (
           <Slider
             key={key}
@@ -125,7 +139,8 @@ const CHAPTERS = {
   Everything: null,
   Realms: [1, 3, 7, 8, 9],
   Wars: [4, 5, 6],
-  Ideas: [10],
+  Ideas: [10, 11],
+  Sea: [12],
 };
 
 /** The history of this timeline, latest first. Each line leads to its day. */

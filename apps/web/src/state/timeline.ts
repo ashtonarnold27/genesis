@@ -4,6 +4,7 @@ import {
   type ClimateChange,
   DAYS_PER_YEAR,
   type Frame,
+  PERSON_FIELDS,
   yearEnd,
   yearsBy,
 } from '@genesis/protocol';
@@ -96,7 +97,8 @@ function climateOn(changes: Change[], tick: number): Pick<ClimateChange, 'warmth
 /** People alive on a branch at about this day, or null if it never got there. */
 export function aliveOn(branch: Branch, tick: number, frame: Frame | null): number | null {
   if (tick > endOf(branch, frame)) return null;
-  if (frame && tick === frame.tick && branch.id === frame.branch) return frame.people.length / 4;
+  if (frame && tick === frame.tick && branch.id === frame.branch)
+    return frame.people.length / PERSON_FIELDS;
   return branch.alive[Math.max(0, yearsBy(tick) - 1)] ?? null;
 }
 

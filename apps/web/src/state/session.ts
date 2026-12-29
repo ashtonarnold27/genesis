@@ -6,6 +6,8 @@ import {
   type Deed,
   dateFromTick,
   type Frame,
+  HARBOUR_FIELDS,
+  PERSON_FIELDS,
   REGION_CELLS,
   SITE_FIELDS,
   type Spot,
@@ -95,6 +97,7 @@ export class Session {
           realm: null,
           realms: frame.roads?.realms ?? [],
           annals: frame.roads?.annals ?? [],
+          harbours: frame.roads?.harbours ?? new Float32Array(0),
           following: false,
           history: frame.history,
           branches,
@@ -119,7 +122,10 @@ export class Session {
         const previous = get().frame;
         if (frame.seek === this.#lastSeek) set({ bound: null });
         set(frame.history ? { frame, history: frame.history } : { frame });
-        if (frame.roads) set({ realms: frame.roads.realms, annals: frame.roads.annals });
+        if (frame.roads) {
+          const { realms, annals, harbours } = frame.roads;
+          set({ realms, annals, harbours });
+        }
         if (this.#newLand) this.#showLand(this.#newLand, frame);
         else this.#view?.setFrame(frame);
         if (frame.seek === this.#lastSeek && frame.heading === null) {
@@ -496,7 +502,7 @@ export class Session {
     if (!people) return;
     const follower = ACTIVITIES.indexOf('follow');
     const grown: number[] = [];
-    for (let i = 0; i < people.length; i += 4) {
+    for (let i = 0; i < people.length; i += PERSON_FIELDS) {
       if (people[i + 3] !== follower) grown.push(people[i] ?? 0);
     }
     const id = grown[Math.floor(Math.random() * grown.length)];
@@ -516,6 +522,18 @@ export class Session {
       }
     }
     if (best) this.visitPlace(best.spot);
+  }
+
+  /** Shows the harbour that most people live by, and the sea before it. */
+  visitHarbour(): void {
+    const { harbours } = get();
+    let best = 0;
+    for (let i = 0; i < harbours.length; i += HARBOUR_FIELDS) {
+      if ((harbours[i + 4] ?? 0) > (harbours[best + 4] ?? 0)) best = i;
+    }
+    const [x, y, seawardX = 0, seawardY = 0] = harbours.subarray(best);
+    if (x === undefined || y === undefined) return;
+    this.look([x + 8 * seawardX, y + 8 * seawardY], 20);
   }
 
   /** Brings a spot into view, near enough to see the towns around it. */
@@ -745,6 +763,6 @@ function caption(picture: HTMLCanvasElement, seed: string, frame: Frame): void {
   pen.fillText(`Year ${Math.floor(frame.tick / DAYS_PER_YEAR) + 1}`, left, bottom - size * 1.05);
   pen.fillStyle = '#c3ccd7';
   pen.font = `400 ${size * 0.62}px "Hanken Grotesk Variable", sans-serif`;
-  const people = frame.people.length / 4;
+  const people = frame.people.length / PERSON_FIELDS;
   pen.fillText(`${people.toLocaleString()} people in ${seed}`, left, bottom);
 }
