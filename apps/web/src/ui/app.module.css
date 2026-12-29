@@ -580,6 +580,10 @@
   border-radius: 16px;
 }
 
+.wide {
+  width: min(1120px, calc(100vw - 24px));
+}
+
 .dialog::backdrop {
   background: rgb(4 7 10 / 0.6);
 }

@@ -215,6 +215,8 @@ export interface Branch {
   changes: Change[];
   /** People alive at the end of each completed year. See `yearEnd`. */
   alive: number[];
+  /** Those years in full, one after another. See `YEAR_FIELDS`. */
+  years: number[];
 }
 
 /** What a save holds besides the present: all branches, and some moments. */

@@ -10,6 +10,7 @@ const branch = (id: number, parent: number | null, fork: number, more?: Partial<
   name: null,
   changes: [],
   alive: [],
+  years: [],
   ...more,
 });
 

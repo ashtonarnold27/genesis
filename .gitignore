@@ -7,3 +7,5 @@ playwright-report/
 *.tsbuildinfo
 .DS_Store
 /out/
+# Grown by `npm run showcase`.
+/apps/web/public/worlds/

@@ -15,3 +15,4 @@ One page per decision that would be expensive to reverse: what was chosen, why, 
 11. [Prices are local, and news of them walks](0011-trade.md)
 12. [Acts are commands, and their consequences are not](0012-god-mode.md)
 13. [A realm lasts as long as its towns put up with it](0013-realms.md)
+14. [The page brings a world that is already old](0014-old-world.md)
