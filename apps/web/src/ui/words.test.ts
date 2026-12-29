@@ -1,7 +1,8 @@
-import { ACTIVITIES, type Citizen, type Option, REASONS } from '@genesis/protocol';
+import { ACTIVITIES, type Citizen, MOTIVES, NEWS, type Option, REASONS } from '@genesis/protocol';
 import { describe, expect, it } from 'vitest';
 import {
   agoText,
+  annalText,
   cargoText,
   character,
   commerceText,
@@ -9,12 +10,18 @@ import {
   cropText,
   dayText,
   doing,
+  ideasText,
   livelihood,
   momentText,
+  motives,
   optionName,
+  policyText,
   priceLevel,
   priceText,
+  realmTitle,
   storeText,
+  trustText,
+  unrestText,
 } from './words';
 
 const option = (
@@ -104,6 +111,42 @@ describe('words about people', () => {
     expect(storeText({ store: 0, people: 12 })).toBe('Empty');
     expect(storeText({ store: 900, people: 10 })).toBe('4 months');
     expect(storeText({ store: 50, people: 0 })).toBe('Left behind');
+  });
+
+  it('tells the news of the realms', () => {
+    const news = (name: (typeof NEWS)[number], place: string | null = null, idea = 0) =>
+      annalText({
+        day: 0,
+        news: NEWS.indexOf(name),
+        who: 'Anwick',
+        whom: 'Belham',
+        idea,
+        place,
+        spot: [0, 0],
+      });
+    expect(news('war', 'Corford')).toBe('Anwick went to war with Belham over Corford.');
+    expect(news('captured', 'Corford')).toBe('Anwick took Corford from Belham.');
+    expect(news('captured', 'Belham')).toBe('Anwick conquered Belham.');
+    expect(news('idea', 'Corford', 3)).toBe(
+      'The loom was thought of for the first time, in Corford.',
+    );
+    // Every kind of news has words of its own.
+    expect(new Set(NEWS.slice(1).map((name) => news(name))).size).toBe(NEWS.length - 1);
+  });
+
+  it('describes a realm and what its ruler wants', () => {
+    expect(realmTitle({ form: 2, name: 'Anwick' })).toBe('Kingdom of Anwick');
+    expect(policyText({ policy: 1, about: 'Belham' })).toBe('Make a pact with Belham');
+    const weights = MOTIVES.map((name) => ({ Trust: 0.2, Risk: -0.6 })[name as string] ?? 0);
+    expect(motives({ weights }).map(({ name }) => name)).toEqual(['Risk', 'Trust']);
+    expect([trustText(0.9), trustText(0), trustText(-0.9)]).toEqual([
+      'close friends',
+      'wary',
+      'bitter',
+    ]);
+    expect(unrestText(0.1)).toBeNull();
+    expect(unrestText(0.9)).toBe('Close to breaking away');
+    expect(ideasText([0, 3, 7])).toBe('Pottery, the loom and writing');
   });
 
   it('lists considerations by strength and leaves out empty ones', () => {

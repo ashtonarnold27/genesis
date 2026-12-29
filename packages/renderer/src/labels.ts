@@ -1,4 +1,4 @@
-import { SITE_FIELDS } from '@genesis/protocol';
+import { type Realm, SITE_FIELDS } from '@genesis/protocol';
 import type { Camera } from './camera';
 
 const MOST = 26;
@@ -10,6 +10,7 @@ const SHADE = 'rgb(8 12 17 / 0.85)';
 
 interface Town {
   region: number;
+  realm: number;
   name: string;
   x: number;
   y: number;
@@ -26,7 +27,19 @@ export interface Box {
 interface Label extends Box {
   name: string;
   size: number;
+  /** Names of realms are spaced out, and lie across their land. */
+  isRealm: boolean;
 }
+
+interface RealmName {
+  name: string;
+  x: number;
+  y: number;
+  people: number;
+}
+
+/** Space between the letters of a realm's name, for each pixel of font size. */
+const SPREAD = 0.22;
 
 /**
  * Names of settlements. Larger places win where two names would touch.
@@ -37,6 +50,7 @@ interface Label extends Box {
 export class Labels {
   #layer = document.createElement('div');
   #towns: Town[] = [];
+  #realms: RealmName[] = [];
   #shown: Label[] = [];
   #pool: HTMLElement[] = [];
   #widths = new Map<string, number>();
@@ -49,23 +63,36 @@ export class Labels {
     host.append(this.#layer);
   }
 
-  update(sites: Float32Array, names: ReadonlyMap<number, string>): void {
+  update(sites: Float32Array, names: ReadonlyMap<number, string>, realms: Realm[]): void {
     this.#towns = [];
     for (let i = 0; i < sites.length; i += SITE_FIELDS) {
       const [region = 0, x = 0, y = 0, people = 0] = sites.subarray(i, i + 4);
       const name = names.get(region);
-      if (name) this.#towns.push({ region, name, x, y, people });
+      if (name) this.#towns.push({ region, realm: sites[i + 9] ?? 0, name, x, y, people });
     }
     this.#towns.sort((a, b) => b.people - a.people || a.region - b.region);
+    this.#realms = realms.flatMap(({ id, name }) => {
+      let [x, y, people] = [0, 0, 0];
+      for (const town of this.#towns) {
+        if (town.realm !== id) continue;
+        x += town.x * town.people;
+        y += town.y * town.people;
+        people += town.people;
+      }
+      return people > 0 ? [{ name, x: x / people, y: y / people, people }] : [];
+    });
+    this.#realms.sort((a, b) => b.people - a.people);
   }
 
   /** Puts names where they belong for this view. */
-  place(camera: Camera): void {
-    this.#shown = this.#choose(camera);
-    this.#shown.forEach(({ name, size, left, top }, i) => {
+  place(camera: Camera, withRealms: boolean): void {
+    this.#shown = this.#choose(camera, withRealms);
+    this.#shown.forEach(({ name, size, left, top, isRealm }, i) => {
       const element = this.#elementAt(i);
       if (element.textContent !== name) element.textContent = name;
       element.style.fontSize = `${size}px`;
+      element.style.letterSpacing = isRealm ? `${SPREAD}em` : '0';
+      element.style.opacity = isRealm ? '0.92' : '1';
       element.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
       element.hidden = false;
     });
@@ -79,7 +106,8 @@ export class Labels {
     pen.scale(scale, scale);
     pen.textBaseline = 'top';
     pen.lineJoin = 'round';
-    for (const { name, size, left, top } of this.#shown) {
+    for (const { name, size, left, top, isRealm } of this.#shown) {
+      pen.letterSpacing = isRealm ? `${SPREAD * size}px` : '0px';
       pen.font = `600 ${size}px ${FONT}`;
       pen.strokeStyle = SHADE;
       pen.lineWidth = 3;
@@ -93,9 +121,20 @@ export class Labels {
     this.#layer.remove();
   }
 
-  #choose(camera: Camera): Label[] {
+  #choose(camera: Camera, withRealms: boolean): Label[] {
     const { width, height } = camera.viewport;
     const labels: Label[] = [];
+    for (const realm of withRealms ? this.#realms : []) {
+      const name = realm.name.toUpperCase();
+      const at = camera.toScreen(realm);
+      const size = Math.min(26, 11 + Math.sqrt(realm.people) * 0.55);
+      const wide = (this.#measure(name) + name.length * SPREAD) * size;
+      const [left, top] = [at.x - wide / 2, at.y - size * 0.6];
+      const label = { name, size, left, top, right: left + wide, bottom: top + size * 1.2 };
+      if (label.right < 0 || left > width || label.bottom < 0 || top > height) continue;
+      if (labels.some((other) => touches(label, other))) continue;
+      labels.push({ ...label, isRealm: true });
+    }
     // From afar only towns are named, and hamlets appear on the way in.
     const { scale } = camera;
     const least = scale > 9 ? 1 : scale > 4 ? 14 : scale > 2.2 ? 30 : 45;
@@ -108,7 +147,7 @@ export class Labels {
       const left = at.x - (this.#measure(name) * size) / 2;
       const top = at.y - lift - size * 1.2;
       const right = left + this.#measure(name) * size;
-      const label = { name, size, left, top, right, bottom: at.y - lift };
+      const label = { name, size, left, top, right, bottom: at.y - lift, isRealm: false };
       if (!labels.some((other) => touches(label, other))) labels.push(label);
     }
     return labels;

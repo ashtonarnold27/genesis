@@ -12,8 +12,10 @@ use super::People;
 use super::record::*;
 use crate::ecology::Ecology;
 use crate::environment::Environment;
+use crate::ideas::Idea;
 use crate::land::Land;
 use crate::market::best_deal;
+use crate::realms::Realms;
 use crate::works::{FieldWork, Works, growing};
 
 /// A day's food that counts as doing well.
@@ -34,6 +36,7 @@ pub struct Scene<'a> {
     pub ecology: &'a Ecology,
     pub environment: &'a Environment,
     pub works: &'a Works,
+    pub realms: &'a Realms,
     pub today: u32,
 }
 
@@ -261,6 +264,16 @@ impl People {
                 .because(Reason::Effort, -0.06 - 0.004 * days - 0.5 * tired - 0.04 * dependents)
                 .because(Reason::Danger, -(0.02 + 0.3 * bitter) * caution)
         };
+        if living.duty > 0 {
+            let goal = living.duty as usize - 1;
+            let activity = if goal == here { Activity::Fight } else { Activity::March };
+            weigh(
+                start(activity, goal)
+                    .because(Reason::Duty, 0.75 + 0.35 * traits.bold)
+                    .because(Reason::Effort, -0.10 - 0.4 * tired)
+                    .because(Reason::Danger, -(0.15 + 0.25 * bitter) * caution),
+            );
+        }
         if living.cargo.load().is_some() {
             // Somebody on the road with goods has to take them somewhere.
             let bound = if plan.activity == Activity::Trade {
@@ -274,15 +287,23 @@ impl People {
             }
         } else if living.home() == Some(here) && site.is_settlement() {
             let (prices, spare) = (site.market.worths(), site.spare(people));
+            let ease = site.ideas.times(Idea::Coinage, 1.25);
             for place in memory.places.iter().filter(|place| place.prices.is_known()) {
                 let Some(goal) = place.at().filter(|&goal| goal != here) else { continue };
                 let regions = scene.land.distance(here, goal);
                 if regions > TRADE_REACH {
                     continue;
                 }
-                let Some(deal) = best_deal(prices, place.prices.unpack(), spare) else { continue };
+                let Some(deal) = best_deal(prices, place.prices.unpack(), spare, site.carts())
+                else {
+                    continue;
+                };
+                let welcome = scene.realms.welcome(site.realm, scene.works.sites[goal].realm);
+                if welcome == 0.0 {
+                    continue;
+                }
                 let days = regions * 3.4 + 2.0;
-                let worth = deal.gain * place.trust(scene.today) / days / GOOD_DAY;
+                let worth = ease * welcome * deal.gain * place.trust(scene.today) / days / GOOD_DAY;
                 weigh(haul(goal, worth, days));
             }
         }

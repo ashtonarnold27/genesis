@@ -9,7 +9,7 @@ use genesis_core::{Grid, Noise};
 use crate::params::WorldParams;
 
 /// Cooling with height, in degrees Celsius per metre.
-const LAPSE_RATE: f32 = 0.0062;
+pub(crate) const LAPSE_RATE: f32 = 0.0062;
 /// Average rainfall over land before the rainfall setting, in millimetres.
 pub const MEAN_LAND_RAIN: f32 = 960.0;
 
@@ -41,12 +41,30 @@ fn uplift_belt(latitude: f32) -> f32 {
     0.4 + tropics + temperate
 }
 
-/// Rainfall in millimetres per year on the grid of `elevation`.
+/// Rainfall in millimetres per year on the grid of `elevation`, scaled so that
+/// the land gets its usual amount.
+pub fn rainfall(params: &WorldParams, elevation: &Grid<f32>) -> Grid<f32> {
+    let rain = relative_rain(params, elevation);
+    let (mut sum, mut count) = (0.0_f32, 0.0_f32);
+    for i in 0..rain.len() {
+        if elevation[i] > 0.0 {
+            sum += rain[i];
+            count += 1.0;
+        }
+    }
+    let mean = (sum / count.max(1.0)).max(1e-6);
+    let to_mm = MEAN_LAND_RAIN * params.rainfall / mean;
+    let mut rain = rain;
+    rain.data_mut().iter_mut().for_each(|fallen| *fallen = (*fallen * to_mm).clamp(8.0, 4500.0));
+    rain
+}
+
+/// Where rain falls and how much, in units that only compare places.
 ///
 /// Parcels of air are carried by the wind for long enough to cross the map.
 /// They pick up water over the sea and lose it where they rise. Rain shadows
 /// are not coded anywhere: they appear because air arrives already dry.
-pub fn rainfall(params: &WorldParams, elevation: &Grid<f32>) -> Grid<f32> {
+pub fn relative_rain(params: &WorldParams, elevation: &Grid<f32>) -> Grid<f32> {
     let (width, height) = (elevation.width(), elevation.height());
     let scale = height as f32 / 160.0;
     let terrain = elevation.blurred((1.5 * scale) as usize);
@@ -114,17 +132,7 @@ pub fn rainfall(params: &WorldParams, elevation: &Grid<f32>) -> Grid<f32> {
         std::mem::swap(&mut moisture, &mut arriving);
     }
 
-    let rain = rain.blurred((2.0 * scale) as usize);
-    let (mut sum, mut count) = (0.0_f32, 0.0_f32);
-    for i in 0..rain.len() {
-        if !air[i].sea {
-            sum += rain[i];
-            count += 1.0;
-        }
-    }
-    let mean = (sum / count.max(1.0)).max(1e-6);
-    let to_mm = MEAN_LAND_RAIN * params.rainfall / mean;
-    Grid::from_fn(width, height, |x, y| (rain[y * width + x] * to_mm).clamp(8.0, 4500.0))
+    rain.blurred((2.0 * scale) as usize)
 }
 
 pub struct Temperature {
@@ -143,11 +151,16 @@ pub fn temperature(params: &WorldParams, elevation: &Grid<f32>, coast: &Grid<f32
         sea_level_temperature(latitude(v)) + params.warmth - LAPSE_RATE * ground
             + 1.8 * local.fbm(u * 4.0, v * 4.0, 3)
     });
-    let swing = Grid::from_fn(elevation.width(), elevation.height(), |x, y| {
+    Temperature { mean, swing: swing(coast) }
+}
+
+/// Half the difference between midsummer and midwinter. The sea evens out the
+/// seasons.
+pub fn swing(coast: &Grid<f32>) -> Grid<f32> {
+    let height = coast.height() as f32;
+    Grid::from_fn(coast.width(), coast.height(), |x, y| {
         let latitude = latitude((y as f32 + 0.5) / height);
-        // The sea evens out the seasons.
         let inland = unlerp(-20.0, 110.0, coast[y * coast.width() + x]);
         (1.0 + 0.26 * latitude.abs()) * lerp(0.55, 1.2, inland)
-    });
-    Temperature { mean, swing }
+    })
 }

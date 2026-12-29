@@ -1,4 +1,4 @@
-import { type Citizen, NEEDS, type Option, type Spot, TIES, type Who } from '@genesis/protocol';
+import { type Citizen, NEEDS, type Spot, TIES, type Who } from '@genesis/protocol';
 import { Crosshair, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Session } from '../state/session';
@@ -6,6 +6,7 @@ import { useStore } from '../state/store';
 import css from './app.module.css';
 import {
   agoText,
+  type Consideration,
   character,
   considerations,
   dayText,
@@ -68,7 +69,7 @@ export function PersonPanel({ session }: { session: Session }) {
           <p className={css.note}>
             Carries {citizen.stock.toFixed(1)} days of food
             {citizen.children > 0 && `, and looks after ${count(citizen.children, 'child')}`}.{' '}
-            {health(citizen.health)}
+            {citizen.sick ? 'Ill with the plague.' : health(citizen.health)}
           </p>
         </Section>
         {citizen.bonds.length > 0 && (
@@ -100,9 +101,9 @@ export function PersonPanel({ session }: { session: Session }) {
         )}
         <Section title="Life so far">
           <ol className={css.story}>
-            {citizen.events.toReversed().map(({ day, moment, other }) => (
+            {citizen.events.toReversed().map(({ day, moment, other, idea }) => (
               <li key={`${day}-${moment}-${other?.id ?? 0}`}>
-                <span className={css.strong}>{momentText(moment, other?.name ?? null)}</span>
+                <span className={css.strong}>{momentText(moment, other?.name ?? null, idea)}</span>
                 <span>{dayText(day)}</span>
               </li>
             ))}
@@ -118,43 +119,49 @@ export function PersonPanel({ session }: { session: Session }) {
 function Why({ citizen, at, tick }: { citizen: Citizen; at: Spot; tick: number }) {
   const [chosen, ...others] = citizen.options;
   if (!chosen) return null;
-  const reasons = considerations(chosen);
-  const most = Math.max(...reasons.map(({ weight }) => Math.abs(weight)), 0.01);
   return (
     <Section title="Why" aside={`decided ${agoText(tick - citizen.decided)}`}>
       <p className={css.choice}>
         <span>{optionName(chosen, citizen, at)}</span>
-        <Score option={chosen} />
+        <Score weights={chosen.weights} />
       </p>
-      <ul className={css.reasons}>
-        {reasons.map(({ name, weight }) => (
-          <li key={name} className={weight < 0 ? css.against : undefined}>
-            <span>{name}</span>
-            <i>
-              <b style={{ width: `${(Math.abs(weight) / most) * 50}%` }} />
-            </i>
-            <output>{signed(weight)}</output>
-          </li>
-        ))}
-      </ul>
+      <Weights reasons={considerations(chosen)} />
       {others.length > 0 && <h4 className={css.also}>Also considered</h4>}
       {others.map((option) => (
         <p key={`${option.activity}-${option.goal.join()}`} className={css.other}>
           <span>{optionName(option, citizen, at)}</span>
-          <Score option={option} />
+          <Score weights={option.weights} />
         </p>
       ))}
     </Section>
   );
 }
 
-const signed = (value: number) => `${value < 0 ? '−' : '+'}${Math.abs(value).toFixed(2)}`;
-
-function Score({ option }: { option: Option }) {
-  return <output>{scoreOf(option).toFixed(2).replace('-', '−')}</output>;
+/** What spoke for a decision, to the right, and against it, to the left. */
+export function Weights({ reasons }: { reasons: Consideration[] }) {
+  const most = Math.max(...reasons.map(({ weight }) => Math.abs(weight)), 0.01);
+  return (
+    <ul className={css.reasons}>
+      {reasons.map(({ name, weight }) => (
+        <li key={name} className={weight < 0 ? css.against : undefined}>
+          <span>{name}</span>
+          <i>
+            <b style={{ width: `${(Math.abs(weight) / most) * 50}%` }} />
+          </i>
+          <output>{signed(weight)}</output>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
-function Section(props: { title: string; aside?: string; children: ReactNode }) {
+const signed = (value: number) => `${value < 0 ? '−' : '+'}${Math.abs(value).toFixed(2)}`;
+
+export function Score({ weights }: { weights: number[] }) {
+  return <output>{scoreOf(weights).toFixed(2).replace('-', '−')}</output>;
+}
+
+export function Section(props: { title: string; aside?: string; children: ReactNode }) {
   return (
     <section className={css.section}>
       <h3>
@@ -178,7 +185,7 @@ function Meter({ name, level }: { name: string; level: number }) {
   );
 }
 
-function PersonLink({ session, who }: { session: Session; who: Who }) {
+export function PersonLink({ session, who }: { session: Session; who: Who }) {
   const alive = useStore((s) => positionOf(s.frame?.people, who.id) !== null);
   if (!alive) return <span className={css.strong}>{who.name}</span>;
   return (

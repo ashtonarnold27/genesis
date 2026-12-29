@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use genesis_sim::calendar::DAYS_PER_YEAR;
 use genesis_sim::market::Good;
 use genesis_sim::people::record::{Activity, NOBODY};
-use genesis_sim::{Command, Simulation, SnapshotError};
+use genesis_sim::{Act, Command, Deed, Simulation, SnapshotError};
 use genesis_worldgen::{World, WorldParams};
 use proptest::prelude::*;
 
@@ -303,5 +303,73 @@ fn damaged_villages_are_refused_or_harmless() {
         if let Ok(mut simulation) = Simulation::restore(&WORLD, &altered) {
             simulation.advance(3);
         }
+    }
+}
+
+/// Checks that realms, towns and rulers all agree with each other.
+fn check_realms(simulation: &Simulation) {
+    let (realms, works) = (simulation.realms(), simulation.works());
+    let people = simulation.people();
+    for relation in &realms.relations {
+        assert!(realms.find(relation.a).is_some() && realms.find(relation.b).is_some());
+        if relation.is_war() {
+            assert!(relation.other(relation.attacker).is_some());
+        }
+    }
+    for realm in &realms.realms {
+        assert!((0.0..10.0).contains(&realm.weary));
+        assert!(realm.verdict.weights.iter().all(|weight| weight.is_finite()));
+    }
+    for site in &works.sites {
+        assert!(site.ideas.0 & !realms.ideas == 0, "a town knows what nobody has thought of");
+        assert!((0.0..=1.0).contains(&site.siege));
+    }
+    for living in people.livings.iter().filter(|living| living.duty > 0) {
+        assert!((living.duty as usize) <= works.sites.len());
+    }
+}
+
+#[test]
+fn realms_rise_and_stay_sound() {
+    assert!(!TRADING.realms().realms.is_empty(), "nobody has founded a realm");
+    let mut simulation = TRADING.clone();
+    for _ in 0..24 {
+        check_realms(&simulation);
+        simulation.advance(30);
+    }
+    let realms = simulation.realms();
+    for realm in &realms.realms {
+        let mut towns = simulation.works().sites.iter().filter(|site| site.realm == realm.id);
+        assert!(towns.next().is_some(), "a realm without a town");
+    }
+    assert!(realms.annals.is_sorted_by_key(|entry| entry.day));
+}
+
+#[test]
+fn ideas_spread_from_where_they_were_had() {
+    let ideas = TRADING.realms().ideas;
+    assert!(ideas != 0, "nobody has had an idea");
+    let known =
+        |bit: u32| TRADING.works().settlements().filter(move |s| s.1.ideas.0 >> bit & 1 > 0);
+    assert!((0..10).any(|bit| known(bit).count() > 1), "no idea has left its town");
+}
+
+#[test]
+fn a_realm_outlives_the_loss_of_its_capital_or_falls() {
+    let mut simulation = TRADING.clone();
+    let largest = |s: &Simulation| {
+        let towns = |id: u32| s.works().sites.iter().filter(|site| site.realm == id).count();
+        s.realms().realms.iter().max_by_key(|realm| towns(realm.id)).copied().unwrap()
+    };
+    let realm = largest(&simulation);
+    let [x, y] = simulation.land().regions[realm.capital as usize].camp;
+    let sink = Act { deed: Deed::Lower, x, y, radius: 14.0, strength: 1.0 };
+    for _ in 0..40 {
+        simulation.apply(Command::Act(sink));
+    }
+    simulation.advance(400);
+    check_realms(&simulation);
+    if let Some(now) = simulation.realms().find(realm.id) {
+        assert_ne!(now.capital, realm.capital, "it is ruled from the bottom of the sea");
     }
 }

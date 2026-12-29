@@ -128,6 +128,7 @@ uniform vec2 uWorld;
 uniform float uPixel;
 uniform float uTime;
 uniform float uHighlight;
+uniform float uDust;
 uniform float uNatural; // 1 on the terrain layer, 0 on data layers
 
 ${NOISE}
@@ -154,6 +155,7 @@ void main() {
   colour *= mix(0.72, 1.06, climate.b);
   colour = mix(colour, vec3(0.74, 0.81, 0.86), smoothstep(-3.0, -9.0, now) * 0.75);
   colour = mix(vec3(0.17, 0.28, 0.36), colour, uNatural);
+  colour = mix(colour, dot(colour, vec3(0.3, 0.6, 0.1)) * vec3(0.84, 0.74, 0.65), uDust * 0.6);
   float alpha = edge * vAlpha * mix(0.45, 0.94, uNatural);
   outColour = vec4(colour * alpha, alpha);
 }`;

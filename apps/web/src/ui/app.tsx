@@ -4,14 +4,16 @@ import { useEffect, useRef } from 'react';
 import type { Session } from '../state/session';
 import { useStore } from '../state/store';
 import css from './app.module.css';
-import { HelpDialog, NewWorldDialog, SavesDialog } from './dialogs';
+import { ChronicleDialog, HelpDialog, NewWorldDialog, SavesDialog } from './dialogs';
 import { Inspector } from './inspector';
 import { LayerPanel } from './layer-panel';
 import { MapCorner } from './map-corner';
 import { PersonPanel } from './person';
 import { PopulationPanel } from './population';
+import { RealmPanel } from './realm';
 import { TimeBar } from './time-bar';
 import { TimelinePanel } from './timeline';
+import { ToolsPanel } from './tools';
 import { TopBar } from './top-bar';
 
 const STAGE_TEXT: Record<Stage, string> = {
@@ -29,6 +31,7 @@ export function App({ session }: { session: Session }) {
   const building = useStore((s) => s.building !== null);
   const failure = useStore((s) => s.failure);
   const dialog = useStore((s) => s.dialog);
+  const toolsOpen = useStore((s) => s.toolsOpen);
   const notice = useStore((s) => s.notice);
 
   useEffect(() => (host.current ? session.attach(host.current) : undefined), [session]);
@@ -46,16 +49,18 @@ export function App({ session }: { session: Session }) {
         tabIndex={0}
       />
       {hasWorld && !building && !failure && (
-        <div className={css.interface}>
+        <div className={css.interface} data-tools={toolsOpen || undefined}>
           <TopBar session={session} />
           <LayerPanel session={session} />
           <Inspector session={session} />
           <PersonPanel session={session} />
+          <RealmPanel session={session} />
           <PopulationPanel session={session} />
           <div className={css.bottom}>
             <TimeBar session={session} />
             <MapCorner session={session} />
           </div>
+          <ToolsPanel session={session} />
           <TimelinePanel session={session} />
         </div>
       )}
@@ -77,6 +82,7 @@ export function App({ session }: { session: Session }) {
       )}
       {dialog === 'new' && <NewWorldDialog session={session} />}
       {dialog === 'saves' && <SavesDialog session={session} />}
+      {dialog === 'chronicle' && <ChronicleDialog session={session} />}
       {dialog === 'help' && <HelpDialog />}
       <div role="status">
         {notice && (
@@ -114,12 +120,18 @@ function Building() {
 function useShortcuts(session: Session): void {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target as HTMLElement;
-      const { dialog, playing, world } = useStore.getState();
-      if (dialog || !world || target.closest('input, textarea')) return;
+      const { dialog, playing, world, tool } = useStore.getState();
+      if (dialog || !world || target.closest('input:not([type="range"]), textarea')) return;
+      if ((event.ctrlKey || event.metaKey) && event.key === 'z' && !event.shiftKey) {
+        event.preventDefault();
+        session.undo();
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
       const layer = LAYERS[Number(event.key) - 1];
       if (event.key === ' ' && !target.closest('button')) session.setPlaying(!playing);
+      else if (event.key === 'Escape' && tool) session.pickTool(null);
+      else if (event.key === 'g') session.toggleTools();
       else if (event.key === 'Escape') void session.select(null);
       else if (event.key === 'm') session.meetSomeone();
       else if (event.key === 't') session.toggleTimeline();

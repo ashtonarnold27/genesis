@@ -36,6 +36,9 @@ uniform sampler2D uPlates;  // plate layer colour
 uniform sampler2D uWeather; // snow, greenness, soil water, temperature departure
 
 uniform sampler2D uLife;    // wild food, people, fields, trade
+uniform sampler2D uHazard;  // fire, burnt ground, people ill with the plague
+
+uniform sampler2D uRealms;  // colour of the realm, lead over its rivals
 
 uniform vec2 uWorld;
 uniform vec2 uCentre;
@@ -44,9 +47,15 @@ uniform float uPixel;
 uniform float uTime;
 uniform float uClouds;
 uniform float uNatural; // 1 on the terrain layer, 0 on data layers
+uniform float uRealmsShown; // 1 on the realms layer, 0 elsewhere
 uniform float uLayerFrom;
 uniform float uLayerTo;
 uniform float uLayerMix;
+uniform float uDust;         // how much of the sky is dust
+uniform vec4 uSpellAt[6];    // centre, radius, days left
+uniform vec2 uSpellKind[6];  // warmth, rain
+uniform vec4 uStrikeAt[4];   // centre, radius, seconds since, or less than none
+uniform vec4 uStrikeKind[4]; // colour of a pulse, and which of the kinds below
 
 ${NOISE}
 ${ramps}
@@ -111,6 +120,82 @@ vec3 waterColour(vec2 cell, float depth, float shore, float bed, vec3 light, flo
   return mix(colour, vec3(0.70, 0.78, 0.83), ice * 0.8);
 }
 
+const float METEOR = 1.0;
+const float QUAKE = 2.0;
+const float ERUPTION = 3.0;
+
+float grey(vec3 colour) { return dot(colour, vec3(0.3, 0.6, 0.1)); }
+
+float billows(vec2 p) {
+  return noised(p).x * 0.55 + noised(TURN * p * 2.1).x * 0.3 + noised(TURN * TURN * p * 4.4).x * 0.15;
+}
+
+// Weather that somebody asked for.
+vec3 underSpells(vec3 display, vec2 cell) {
+  for (int i = 0; i < 6; i++) {
+    vec4 at = uSpellAt[i];
+    if (at.w <= 0.0) continue;
+    float apart = length(cell - at.xy) / at.z;
+    if (apart > 1.3) continue;
+    float roll = billows(cell * 0.05 + vec2(-uTime * 0.05, 0.0));
+    float within = smoothstep(1.1, 0.7, apart + 0.2 * roll) * min(at.w / 20.0, 1.0);
+    vec2 kind = uSpellKind[i];
+    if (kind.x < -4.0) {
+      display = mix(display, vec3(0.74, 0.83, 0.92), within * (0.20 + 0.14 * roll));
+    } else if (kind.y > 1.0) {
+      display *= 1.0 - 0.25 * within;
+      display = mix(display, vec3(0.56, 0.61, 0.67), within * smoothstep(-0.35, 0.5, roll) * 0.7);
+    } else {
+      display = mix(display, grey(display) * vec3(1.30, 1.04, 0.70), within * 0.45);
+    }
+  }
+  return display;
+}
+
+// The first seconds after somebody did something. What comes of it is drawn
+// from the state of the world, like everything else.
+vec3 underStrikes(vec3 display, vec2 cell) {
+  for (int i = 0; i < 4; i++) {
+    vec4 at = uStrikeAt[i];
+    float t = at.w;
+    if (t < 0.0) continue;
+    float r = at.z;
+    float kind = uStrikeKind[i].w;
+    float d = length(cell - at.xy);
+    if (d > r * 5.0) continue;
+    float rough = billows((cell - at.xy) * 2.6 / r + t * 0.12);
+    float q = d + r * 0.22 * rough;
+    float fire = 0.7 + 0.6 * noised(cell * 0.9 + vec2(0.0, t * 1.5)).x;
+    if (kind == METEOR) {
+      float front = r * (0.3 + 3.0 * (1.0 - exp(-1.3 * t)));
+      float cloud = smoothstep(front, front * 0.35, q) * exp(-0.6 * t) * (0.65 + 0.5 * rough);
+      display = mix(display, vec3(0.44, 0.37, 0.31), clamp(cloud, 0.0, 1.0) * 0.75);
+      display += vec3(1.0, 0.30, 0.07) * smoothstep(r * 0.6, 0.0, q) * exp(-0.4 * t) * fire;
+      float ring = (q - front) / (r * 0.08 + uPixel);
+      display += vec3(1.0, 0.78, 0.55) * exp(-ring * ring) * exp(-1.7 * t) * 0.8;
+      display += vec3(1.0, 0.92, 0.76) * exp(-3.2 * t) * exp(-d * d / (r * r * 3.0)) * 1.7;
+    } else if (kind == QUAKE) {
+      float behind = (d - t * r * 0.75) / (r * 0.45);
+      float wave = sin((d - t * r * 0.9) * 6.2832 / (r * 0.24)) * exp(-behind * behind);
+      display *= 1.0 + 0.5 * wave * exp(-0.8 * t);
+    } else if (kind == ERUPTION) {
+      display += vec3(1.0, 0.26, 0.05) * smoothstep(r * 0.4, 0.0, q) * exp(-0.3 * t) * fire;
+      vec2 centre = at.xy + vec2(0.34, -0.10) * t * r;
+      float size = r * (0.35 + 0.26 * t);
+      float puff = billows((cell - centre) * 3.4 / size + 4.0);
+      float body = smoothstep(size, size * 0.35, length(cell - centre) + size * 0.5 * puff);
+      float seen = smoothstep(0.0, 0.5, t) * smoothstep(9.0, 4.0, t);
+      display = mix(display, vec3(0.30, 0.27, 0.26) * (1.0 + 0.7 * puff), body * seen * 0.92);
+    } else {
+      float front = r * (1.0 - exp(-3.0 * t));
+      float ring = (d - front) / (r * 0.05 + 1.5 * uPixel);
+      float glow = exp(-ring * ring) + 0.3 * smoothstep(front, front * 0.5, d);
+      display += uStrikeKind[i].rgb * glow * exp(-1.8 * t) * 0.8;
+    }
+  }
+  return display;
+}
+
 vec3 layerColour(int layer, vec2 cell, vec3 natural, float elevation, vec4 climate, float light, bool water) {
   if (layer == 0) return natural;
   vec2 uv = cell / uWorld;
@@ -125,7 +210,8 @@ vec3 layerColour(int layer, vec2 cell, vec3 natural, float elevation, vec4 clima
   // Five steps of a byte are one person, in a region of 256 km².
   else if (layer == 8) flatColour = peopleRamp(texture(uLife, uv).g * 51.0 / 2.56);
   // One step of a byte is twenty days of food.
-  else flatColour = tradeRamp(texture(uLife, uv).a * 5100.0);
+  else if (layer == 9) flatColour = tradeRamp(texture(uLife, uv).a * 5100.0);
+  else flatColour = natural * 0.30 + vec3(0.020, 0.026, 0.034);
   if (!water) return flatColour * mix(0.62, 1.06, light);
   if (layer == 5) return mix(natural, flatColour, 0.42) * 0.8;
   // Under other layers the sea steps back so that the land reads first.
@@ -214,6 +300,11 @@ void main() {
     colour = mix(colour * 1.10, leaf, cover * crowns);
   }
 
+  // Burnt ground stays dark until plants have covered it again.
+  vec4 hazard = texture(uHazard, loose / uWorld);
+  float burnt = smoothstep(0.08, 0.75, hazard.g * (1.0 + 0.5 * patches) + 0.10 * texture0 * hazard.g);
+  colour = mix(colour, vec3(0.020, 0.018, 0.017) + 0.12 * colour, burnt * 0.86);
+
   // Snow lies where it is cold now, and clings less to steep ground.
   float now = climate.r * 80.0 - 40.0 + (weather.a - 0.5) * 80.0;
   float patchy = 1.6 * wander.x * visible(0.55) + 1.4 * patches + 1.5 * texture0;
@@ -251,6 +342,47 @@ void main() {
     display = mix(from, to, uLayerMix);
   }
 
+  // Whose land it is: a line along each border, and a tint within it.
+  float ruled = max(uRealmsShown, 0.55 * uNatural);
+  if (ruled > 0.01 && !water) {
+    vec4 realm = texture(uRealms, (cell + vec2(wander.x, wander2.x) * 0.9 + vec2(broad.x, broad2.x) * 0.8) / uWorld);
+    // Drawn about two pixels wide, whatever the zoom.
+    float width = clamp(uPixel * 0.09, 0.025, 0.16);
+    float inside = smoothstep(0.0, 0.02, realm.a);
+    float line = inside * smoothstep(0.03 + width * 2.0, 0.03 + width, realm.a);
+    float tint = inside * mix(0.05 * smoothstep(0.05, 0.3, uPixel), mix(0.24, 0.48, smoothstep(0.04, 0.3, uPixel)), uRealmsShown);
+    vec3 tone = realm.rgb * mix(1.0, 0.6 + 0.7 * shade, 0.7);
+    display = mix(display, tone, tint);
+    display = mix(display, min(realm.rgb * 1.25, 1.0), line * ruled * mix(0.75, 0.95, uRealmsShown));
+  }
+
+  float natural = 0.35 + 0.65 * uNatural;
+  float ill = smoothstep(0.0, 0.45, hazard.b) * land;
+  if (ill > 0.0) {
+    float pulse = 0.8 + 0.2 * sin(uTime * 2.2 + broad.x * 3.0);
+    display = mix(display, display * 0.55 + vec3(0.30, 0.13, 0.36), ill * pulse * 0.6);
+  }
+
+  // Fire burns in tongues along the ground, under smoke that the wind takes.
+  float smoke = 0.0;
+  for (int i = 1; i <= 4; i++) {
+    float away = float(i) * 4.5;
+    smoke += texture(uHazard, (cell - vec2(away, -away * 0.3)) / uWorld).r * (1.0 - float(i) * 0.2);
+  }
+  if (hazard.r + smoke > 0.004) {
+    vec2 heat = TURN * cell * 0.36 + vec2(uTime * 0.18, uTime * 0.3);
+    float tongue = billows(heat + 0.5 * wander.xy);
+    float lick = billows(TURN * TURN * cell * 0.75 - vec2(0.0, uTime * 0.8) + tongue) * visible(1.5);
+    float burning = smoothstep(0.04, 0.80, hazard.r * 1.25 + (0.42 * tongue + 0.22 * lick) * min(hazard.r * 6.0, 1.0));
+    vec3 flame = vec3(0.98, 0.33, 0.09) + vec3(0.02, 0.44, 0.24) * smoothstep(0.15, 1.0, lick * 0.9 + 0.6 * tongue + 0.35 * burning);
+    display = mix(display, flame, land * natural * burning * 0.88);
+    float drift = 0.6 + 0.6 * billows(cell * 0.11 + vec2(-uTime * 0.16, uTime * 0.05));
+    display = mix(display, vec3(0.40, 0.37, 0.36), clamp(smoke * drift, 0.0, 1.0) * 0.42 * natural);
+  }
+
+  display = underSpells(display, cell);
+  display = mix(display, grey(display) * vec3(0.84, 0.74, 0.65), uDust * 0.6);
+
   // High cloud drifts over the widest views and clears as you come closer.
   float high = uClouds * uNatural * smoothstep(0.10, 0.42, uPixel);
   if (high > 0.01) {
@@ -273,6 +405,8 @@ void main() {
     display *= 1.0 - 0.22 * shadow * high;
     display = mix(display, vec3(0.86, 0.89, 0.92), cloud * 0.36 * high);
   }
+
+  display = underStrikes(display, cell);
 
   // The map dissolves into the dark at its edge.
   vec2 corner = abs(cell - 0.5 * uWorld) - 0.5 * uWorld + 90.0;

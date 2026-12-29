@@ -7,6 +7,7 @@
 use genesis_core::Stream;
 use genesis_core::math::{length, smoothstep};
 
+use crate::ideas::Idea;
 use crate::land::{CELLS_PER_DAY, Land, Region};
 use crate::market::{GOODS, Good};
 use crate::works::Site;
@@ -134,7 +135,12 @@ impl Site {
             }
             Good::Cloth => smoothstep(200.0, 2200.0, region.game),
         };
-        PACE[good as usize] * conditions
+        let method = match good {
+            Good::Tools => self.ideas.times(Idea::Smelting, 1.6),
+            Good::Cloth => self.ideas.times(Idea::Loom, 1.6),
+            _ => 1.0,
+        };
+        PACE[good as usize] * conditions * method
     }
 
     /// What a day of making something adds here, in days of food.
@@ -164,10 +170,26 @@ impl Site {
         self.put(good, units);
     }
 
+    /// How well one of these people fights, against somebody with bare hands.
+    pub fn arms(&self) -> f32 {
+        let equipped = (self.stock(Good::Tools) / 10.0).min(1.0);
+        1.0 + 0.4 * equipped * self.ideas.times(Idea::Smelting, 1.5)
+    }
+
+    /// How much harder this place is to take than open ground.
+    pub fn walls(&self) -> f32 {
+        1.15 * self.ideas.times(Idea::Masonry, 1.5)
+    }
+
+    /// How much more than on their backs traders from here can carry.
+    pub fn carts(&self) -> f32 {
+        self.ideas.times(Idea::Wheel, 1.7)
+    }
+
     /// Wears the tools for a day, and returns how much faster work goes.
     pub fn use_tools(&mut self, people: f32) -> f32 {
         let equipped = (self.stock(Good::Tools) / (TOOLS_EACH * people.max(1.0))).min(1.0);
-        self.take(Good::Tools, TOOL_WEAR * equipped);
+        self.take(Good::Tools, TOOL_WEAR * self.ideas.times(Idea::Smelting, 0.6) * equipped);
         1.0 + TOOLS_HELP * equipped
     }
 

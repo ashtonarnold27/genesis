@@ -1,23 +1,37 @@
 import { YEAR_FIELDS, type YearField } from '@genesis/protocol';
-import { House, UserSearch } from 'lucide-react';
+import { House, ScrollText, UserSearch } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Session } from '../state/session';
 import { useStore } from '../state/store';
 import css from './app.module.css';
+import { toCss } from './realm';
+import { annalText } from './words';
 
 const WIDTH = 252;
 const HEIGHT = 64;
 /** Room for the line's end marker and half its width. */
 const EDGE = 4;
-const CAUSES = ['hunger', 'thirst', 'cold', 'injury', 'illness', 'age'] as const;
+const CAUSES = [
+  'hunger',
+  'thirst',
+  'cold',
+  'injury',
+  'illness',
+  'age',
+  'plague',
+  'disaster',
+  'war',
+] as const;
 
 type Year = Record<YearField, number>;
 
 /** How everyone is doing. Shown while no place or person is selected. */
 export function PopulationPanel({ session }: { session: Session }) {
   const alive = useStore((s) => (s.frame?.people.length ?? 0) / 4);
+  const ill = useStore((s) => s.frame?.ill ?? 0);
+  const dust = useStore((s) => s.frame?.dust ?? 0);
   const history = useStore((s) => s.history);
-  const busy = useStore((s) => s.selection !== null || s.person !== null);
+  const busy = useStore((s) => s.selection !== null || s.person !== null || s.realm !== null);
   const years = useMemo(() => readYears(history), [history]);
   if (busy) return null;
 
@@ -29,11 +43,18 @@ export function PopulationPanel({ session }: { session: Session }) {
   );
   const lost = deaths.reduce((sum, { count }) => sum + count, 0);
   const latest = years.at(-1);
+  const worst = deaths[0]?.cause;
   const span = recent.length === 1 ? 'last year' : `last ${recent.length} years`;
   return (
     <aside className={`${css.panel} ${css.right} ${css.population}`} aria-label="Population">
       <h2 className={css.panelTitle}>People</h2>
       <p className={css.headline}>{alive.toLocaleString()}</p>
+      {ill > 0 && <p className={css.ill}>{ill.toLocaleString()} ill with the plague</p>}
+      {dust > 0.03 && (
+        <p className={css.note}>
+          {dust > 0.3 ? 'Ash and dust darken the sky.' : 'A veil of dust dims the sun.'}
+        </p>
+      )}
       {years.length > 1 && <Chart years={years} />}
       {recent.length > 0 && (
         <dl className={css.facts}>
@@ -72,11 +93,12 @@ export function PopulationPanel({ session }: { session: Session }) {
           {lost > 0 && (
             <div>
               <dt>Most died of</dt>
-              <dd>{deaths[0]?.cause === 'age' ? 'old age' : deaths[0]?.cause}</dd>
+              <dd>{worst === 'age' ? 'old age' : worst === 'disaster' ? 'a disaster' : worst}</dd>
             </div>
           )}
         </dl>
       )}
+      <Politics session={session} />
       {latest && latest.settlements > 0 && (
         <button type="button" className={css.meet} onClick={() => session.visitLargest()}>
           <House aria-hidden />
@@ -92,6 +114,41 @@ export function PopulationPanel({ session }: { session: Session }) {
         <p className={css.today}>Nobody is left. The land goes on without them.</p>
       )}
     </aside>
+  );
+}
+
+/** The largest realms, and the latest news of them. */
+function Politics({ session }: { session: Session }) {
+  const realms = useStore((s) => s.realms);
+  const latest = useStore((s) => s.annals.at(-1));
+  if (!latest) return null;
+  const largest = realms.toSorted((a, b) => b.people - a.people).slice(0, 3);
+  return (
+    <section className={css.politics} aria-label="Realms">
+      <h3>
+        Realms<small>{realms.length}</small>
+      </h3>
+      <ul>
+        {largest.map((realm) => (
+          <li key={realm.id}>
+            <button type="button" onClick={() => session.selectRealm(realm.id)}>
+              <i style={{ background: toCss(realm.id) }} />
+              {realm.name}
+              <span>{realm.people.toLocaleString()}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className={css.note}>{annalText(latest)}</p>
+      <button
+        type="button"
+        className={css.meet}
+        onClick={() => useStore.setState({ dialog: 'chronicle' })}
+      >
+        <ScrollText aria-hidden />
+        Read the chronicle
+      </button>
+    </section>
   );
 }
 

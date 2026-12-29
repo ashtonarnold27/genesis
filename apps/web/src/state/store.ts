@@ -1,4 +1,13 @@
-import type { Branch, Frame, Stage, WorldData, WorldSettings } from '@genesis/protocol';
+import type {
+  Annal,
+  Branch,
+  Deed,
+  Frame,
+  Realm,
+  Stage,
+  WorldData,
+  WorldSettings,
+} from '@genesis/protocol';
 import type { LayerId } from '@genesis/renderer';
 import { create } from 'zustand';
 
@@ -18,7 +27,7 @@ export interface Moment {
   tick: number;
 }
 
-export type Dialog = 'new' | 'saves' | 'help' | null;
+export type Dialog = 'new' | 'saves' | 'help' | 'chronicle' | null;
 
 export const SPEEDS = [
   { days: 6, label: '1×', name: '6 days a second' },
@@ -37,6 +46,11 @@ interface State {
   selection: Selection | null;
   /** Id of the person being looked at. */
   person: number | null;
+  /** Id of the realm being looked at. */
+  realm: number | null;
+  /** The slow-moving parts of the latest frames that had them. */
+  realms: Realm[];
+  annals: Annal[];
   /** Whether the map keeps that person in view. */
   following: boolean;
   /** Every completed year. See `YEAR_FIELDS`. */
@@ -49,6 +63,15 @@ interface State {
   scrub: Moment | null;
   /** Where the worker was asked to go, until a frame shows that it knows. */
   bound: Moment | null;
+  toolsOpen: boolean;
+  /** What the next touch of the map does. Null looks at things instead. */
+  tool: Deed | null;
+  /** Cells. */
+  toolRadius: number;
+  /** From 0 to 1. */
+  toolStrength: number;
+  /** Whether the brush is on the land. Time stands still meanwhile. */
+  painting: boolean;
   dialog: Dialog;
   notice: { id: number; text: string } | null;
   /** Pixels per cell, for the scale bar. */
@@ -68,6 +91,9 @@ export const useStore = create<State>()(() => ({
   clouds: true,
   selection: null,
   person: null,
+  realm: null,
+  realms: [],
+  annals: [],
   following: false,
   history: null,
   playing: true,
@@ -77,6 +103,11 @@ export const useStore = create<State>()(() => ({
   timelineOpen: matchMedia('(min-width: 861px) and (min-height: 700px)').matches,
   scrub: null,
   bound: null,
+  toolsOpen: false,
+  tool: null,
+  toolRadius: 14,
+  toolStrength: 0.5,
+  painting: false,
   dialog: null,
   notice: null,
   scale: 1,

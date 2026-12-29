@@ -92,6 +92,19 @@ impl Roads {
         }
     }
 
+    /// Forgets ways that can no longer be walked.
+    pub(crate) fn fit(&mut self, land: &Land) {
+        for ways in [&mut self.wear, &mut self.freight] {
+            for (region, ways) in ways.iter_mut().enumerate() {
+                for (amount, &days) in ways.iter_mut().zip(&land.regions[region].walk) {
+                    if days <= 0.0 {
+                        *amount = 0.0;
+                    }
+                }
+            }
+        }
+    }
+
     /// Every way that shows on the ground.
     pub fn stretches<'a>(&'a self, land: &'a Land) -> impl Iterator<Item = Stretch> + 'a {
         self.wear.iter().enumerate().flat_map(move |(from, ways)| {

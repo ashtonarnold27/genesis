@@ -1,5 +1,6 @@
 import {
   type Branch,
+  type Change,
   type ClimateChange,
   DAYS_PER_YEAR,
   type Frame,
@@ -7,6 +8,7 @@ import {
   yearsBy,
 } from '@genesis/protocol';
 import type { Moment } from './store';
+import { toolFor } from './tools';
 
 /** Changes this soon after a split still count as what the branch is about. */
 const SETTLING_DAYS = 90;
@@ -76,11 +78,19 @@ export function branchName(branch: Branch, branches: Branch[]): string {
       if (change !== 0) parts.push(`${Math.abs(change)}% ${change > 0 ? 'more' : 'less'} rain`);
     }
   }
+  const acts = branch.changes.filter(
+    ({ kind, tick }) =>
+      kind !== 'climate' && tick >= branch.fork && tick <= branch.fork + SETTLING_DAYS,
+  );
+  const marks = [...new Set(acts.map(({ kind }) => toolFor(kind)?.mark ?? kind))];
+  parts.push(...marks.slice(0, 2));
+  if (marks.length > 2) parts.push('and more');
   return parts.join(', ') || `Timeline ${branch.id + 1}`;
 }
 
-function climateOn(changes: ClimateChange[], tick: number): Omit<ClimateChange, 'tick'> {
-  return changes.findLast((change) => change.tick <= tick) ?? { warmth: 0, rainfall: 1 };
+function climateOn(changes: Change[], tick: number): Pick<ClimateChange, 'warmth' | 'rainfall'> {
+  const climates = changes.filter((change) => change.kind === 'climate');
+  return climates.findLast((change) => change.tick <= tick) ?? { warmth: 0, rainfall: 1 };
 }
 
 /** People alive on a branch at about this day, or null if it never got there. */

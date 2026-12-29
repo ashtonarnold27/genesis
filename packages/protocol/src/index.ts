@@ -60,7 +60,68 @@ export const BIOMES = [
   'Wetland',
 ] as const;
 
-/** The parts of a world that never change while it runs. */
+/**
+ * Everything that can be done to a world from outside. The order matches `Deed`
+ * in the engine, where zero stands for a change of climate.
+ */
+export const DEEDS = [
+  'climate',
+  'raise',
+  'lower',
+  'smooth',
+  'moisten',
+  'parch',
+  'rains',
+  'drought',
+  'frost',
+  'fire',
+  'plague',
+  'quake',
+  'eruption',
+  'meteor',
+  'bounty',
+  'arrival',
+] as const;
+export type Deed = Exclude<(typeof DEEDS)[number], 'climate'>;
+
+/** Deeds that paint on the land while a pointer is held down. */
+export const BRUSHES: ReadonlySet<string> = new Set<Deed>([
+  'raise',
+  'lower',
+  'smooth',
+  'moisten',
+  'parch',
+]);
+
+/** Something done at a place. Lengths are in cells. */
+export interface Act {
+  kind: Deed;
+  x: number;
+  y: number;
+  radius: number;
+  /** From 0 to 1. */
+  strength: number;
+}
+
+/** What an act did at once. */
+export interface Toll {
+  dead: number;
+  homes: number;
+  /** People it reached: the first to fall ill, or those who arrived. */
+  touched: number;
+}
+
+/** Part of the terrain while somebody is still shaping it. */
+export interface LandPatch {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  /** The same layout as `WorldData.terrain`. */
+  terrain: Uint16Array<ArrayBuffer>;
+}
+
+/** Geography, which changes only when somebody changes it. */
 export interface WorldData {
   settings: WorldSettings;
   width: number;
@@ -93,10 +154,20 @@ export interface Frame {
   weather: Uint8Array<ArrayBuffer>;
   /** Bytes per region: wild food, people, fields, trade. */
   life: Uint8Array<ArrayBuffer>;
+  /** Bytes per region: fire, burnt ground, people ill with the plague. */
+  hazards: Uint8Array<ArrayBuffer>;
+  /** `x, y, radius, days left, warmth, rain` for each spell of weather, in cells. */
+  spells: Float32Array<ArrayBuffer>;
+  /** Dust that keeps out the sun, from 0 to 1. */
+  dust: number;
+  /** Everyone who is ill with the plague. */
+  ill: number;
+  /** Whether the last thing done today can still be undone. */
+  undo: boolean;
   /** `id, x, y, activity` for everyone alive, ordered by id. */
   people: Float32Array<ArrayBuffer>;
   /**
-   * `region, x, y, people, homes, fields, sown, growth, named` for each place
+   * `region, x, y, people, homes, fields, sown, growth, named, realm` for each place
    * that people have worked on, ordered by region.
    */
   sites: Float32Array<ArrayBuffer>;
@@ -122,9 +193,13 @@ export interface Frame {
 /** A change of climate, as the command log records it. */
 export interface ClimateChange {
   tick: number;
+  kind: 'climate';
   warmth: number;
   rainfall: number;
 }
+
+/** One entry of the command log. */
+export type Change = ClimateChange | (Act & { tick: number });
 
 /** One line of history. Before `fork` it is the same as its parent. */
 export interface Branch {
@@ -137,7 +212,7 @@ export interface Branch {
   /** Given by a person. Null until then. */
   name: string | null;
   /** Everything done to this world since day 0, oldest first. */
-  changes: ClimateChange[];
+  changes: Change[];
   /** People alive at the end of each completed year. See `yearEnd`. */
   alive: number[];
 }
@@ -150,7 +225,7 @@ export interface SavedTimeline {
 }
 
 /** Numbers for each place in `Frame.sites`. */
-export const SITE_FIELDS = 9;
+export const SITE_FIELDS = 10;
 
 /** The slow-moving parts of the map, which are not sent with every frame. */
 export interface RoadMap {
@@ -162,6 +237,9 @@ export interface RoadMap {
   freight: Float32Array<ArrayBuffer>;
   /** Names of settlements by region. */
   names: ReadonlyMap<number, string>;
+  realms: Realm[];
+  /** What is told of them, oldest first. */
+  annals: Annal[];
 }
 
 /** What people have made of one region, as crates/genesis-wasm/src/settlement.rs writes it. */
@@ -192,6 +270,112 @@ export interface Site {
   market: Ware[];
   /** Those it trades with most, best first. */
   partners: { spot: Spot; name: string | null; worth: number }[];
+  /** Id of the realm it belongs to, or 0. */
+  realm: number;
+  leader: Who | null;
+  /** How close it is to leaving its realm, from 0 to 1. */
+  unrest: number;
+  /** What its people have found out, as indices into `IDEAS`. */
+  ideas: number[];
+}
+
+/** Order matches `Idea` in the engine. */
+export const IDEAS = [
+  'Pottery',
+  'Irrigation',
+  'Smelting',
+  'The loom',
+  'The plough',
+  'The wheel',
+  'Masonry',
+  'Writing',
+  'Medicine',
+  'Coinage',
+] as const;
+
+/** Order matches `Form` in the engine. */
+export const FORMS = ['Council', 'Chiefdom', 'Kingdom'] as const;
+/** Order matches `Stance` in the engine. */
+export const STANCES = ['Peace', 'Pact', 'War'] as const;
+/** Order matches `Policy` in the engine. */
+export const POLICIES = ['wait', 'pact', 'join', 'war'] as const;
+/** Order matches `Motive` in the engine. */
+export const MOTIVES = [
+  'Trust',
+  'Trade',
+  'Kinship',
+  'Safety',
+  'Ambition',
+  'Need',
+  'Risk',
+  'Weariness',
+] as const;
+
+/** A realm, as crates/genesis-wasm/src/politics.rs writes it. */
+export interface Realm {
+  id: number;
+  name: string;
+  /** Index into `FORMS`. */
+  form: number;
+  founded: number;
+  /** Where its capital is, and the name of the capital. */
+  capital: Spot;
+  seat: string | null;
+  ruler: Who | null;
+  heir: Who | null;
+  /** Rulers in a row who were children of the one before. */
+  line: number;
+  towns: number;
+  people: number;
+  /** How tired of war it is, from 0. */
+  weary: number;
+  /** What is known in its capital, as indices into `IDEAS`. */
+  ideas: number[];
+  relations: {
+    id: number;
+    name: string;
+    /** From -1 to 1. */
+    trust: number;
+    /** Index into `STANCES`. */
+    stance: number;
+    since: number | null;
+    /** Whether this realm began the war, if there is one. */
+    attacking: boolean;
+  }[];
+  /** The ruler's latest decision: when, what, about whom, and why. */
+  decided: number | null;
+  policy: number;
+  about: string | null;
+  /** One weight for each of `MOTIVES`. */
+  weights: number[];
+}
+
+/** Order matches `News` in the engine. */
+export const NEWS = [
+  '',
+  'founded',
+  'pact',
+  'joined',
+  'war',
+  'captured',
+  'repelled',
+  'broke away',
+  'crowned',
+  'fell',
+  'idea',
+] as const;
+
+/** One line of the annals. Realms are named, because they may be gone. */
+export interface Annal {
+  day: number;
+  /** Index into `NEWS`. */
+  news: number;
+  who: string | null;
+  whom: string | null;
+  /** Index into `IDEAS`. */
+  idea: number | null;
+  spot: Spot;
+  place: string | null;
 }
 
 /** What a settlement holds of one good. Worth is in days of food. */
@@ -217,11 +401,16 @@ export const YEAR_FIELDS = [
   'injury',
   'illness',
   'age',
+  'plague',
+  'disaster',
+  'war',
   'regions',
   'settlements',
   'farmers',
   'traded',
   'crafters',
+  'realms',
+  'ideas',
 ] as const;
 export type YearField = (typeof YEAR_FIELDS)[number];
 
@@ -243,6 +432,8 @@ export const ACTIVITIES = [
   'make tools',
   'make cloth',
   'trade',
+  'march',
+  'fight',
 ] as const;
 
 /** Order matches `Reason` in the engine. */
@@ -259,6 +450,7 @@ export const REASONS = [
   'Home',
   'Future',
   'Worth',
+  'Duty',
 ] as const;
 
 /** Order matches `needs` in crates/genesis-wasm/src/citizen.rs. */
@@ -296,6 +488,8 @@ export interface Citizen {
   /** Food carried, in days. */
   stock: number;
   health: number;
+  /** Whether they have the plague. */
+  sick: boolean;
   /** Curious, sociable, bold, generous, diligent: each from 0 to 1. */
   traits: number[];
   /** Children in their care. */
@@ -326,7 +520,7 @@ export interface Citizen {
   }[];
   bonds: { who: Who; tie: number; warmth: number }[];
   /** Turning points in their life, oldest first. See `Moment` in the engine. */
-  events: { day: number; moment: number; other: Who | null; spot: Spot }[];
+  events: { day: number; moment: number; other: Who | null; idea: number | null; spot: Spot }[];
 }
 
 export type ToWorker =
@@ -343,6 +537,11 @@ export type ToWorker =
   | { type: 'watch-place'; region: number | null }
   /** In the past this starts a new branch, because history is never rewritten. */
   | { type: 'climate'; warmth: number; rainfall: number }
+  /** Acts of one stroke are undone together. In the past, like `climate`. */
+  | { type: 'act'; act: Act; stroke: number }
+  /** The brush was lifted: work out where the water goes now. */
+  | { type: 'settle' }
+  | { type: 'undo' }
   /** Travels to a day of a branch. A later request overtakes an earlier one. */
   | { type: 'seek'; request: number; branch: number; tick: number }
   /** Starts a new branch at the present moment and moves to it. */
@@ -362,6 +561,11 @@ export type FromWorker =
       snapshotRejected: string | null;
     }
   | { type: 'frame'; frame: Frame }
+  /** Sent while the land is being shaped. */
+  | { type: 'patch'; patch: LandPatch }
+  /** Sent when the land has changed, before the frame. */
+  | { type: 'land'; world: WorldData }
+  | { type: 'toll'; act: Act; toll: Toll }
   /** Sent when a branch changes shape, completes a year or is left, before the frame. */
   | { type: 'branches'; branches: Branch[] }
   /** `x, y` for each point of the way to the sea. */

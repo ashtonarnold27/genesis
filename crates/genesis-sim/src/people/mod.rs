@@ -2,8 +2,9 @@
 
 mod founding;
 mod journey;
-mod mind;
+pub(crate) mod mind;
 mod names;
+mod ordeal;
 pub mod record;
 
 use genesis_core::math::{exp, smoothstep};
@@ -12,13 +13,16 @@ use genesis_core::{Rng, Stream};
 use crate::codec::{Fields, Reader, SnapshotError};
 use crate::ecology::Ecology;
 use crate::environment::Environment;
+use crate::ideas::{Idea, Ideas};
 use crate::land::{CELLS_PER_DAY, Land, Region};
 use crate::market::{Prices, best_deal, swap};
+use crate::realms::Realms;
 use crate::roads::Roads;
 use crate::works::{Works, growing};
 use journey::Pathfinder;
 use mind::{Scene, store_goal};
 pub use names::{band_name, name, place_name};
+pub use ordeal::Sickness;
 use record::*;
 
 const YEAR: u32 = 360;
@@ -35,12 +39,13 @@ pub(crate) struct Surroundings<'a> {
     pub ecology: &'a mut Ecology,
     pub works: &'a mut Works,
     pub roads: &'a mut Roads,
+    pub realms: &'a mut Realms,
 }
 
 impl Surroundings<'_> {
     fn scene(&self, today: u32) -> Scene<'_> {
-        let Self { land, environment, ecology, works, .. } = self;
-        Scene { land, environment, ecology, works, today }
+        let Self { land, environment, ecology, works, realms, .. } = self;
+        Scene { land, environment, ecology, works, realms, today }
     }
 }
 
@@ -53,9 +58,12 @@ pub enum Cause {
     Injury = 3,
     Illness = 4,
     Age = 5,
+    Plague = 6,
+    Disaster = 7,
+    War = 8,
 }
 
-pub const CAUSES: usize = 6;
+pub const CAUSES: usize = 9;
 
 /// One year of the whole population.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -73,6 +81,9 @@ pub struct Census {
     pub traded: u32,
     /// Grown people who are known for a craft.
     pub crafters: u32,
+    pub realms: u32,
+    /// Ideas that somebody in the world has had.
+    pub ideas: u32,
 }
 
 impl Census {
@@ -85,6 +96,8 @@ impl Census {
         f.number(&mut self.farmers);
         f.number(&mut self.traded);
         f.number(&mut self.crafters);
+        f.number(&mut self.realms);
+        f.number(&mut self.ideas);
     }
 }
 
@@ -131,7 +144,10 @@ impl People {
         works: &Works,
     ) -> Self {
         let mut people = Self::empty(seed, land);
-        people.found(seed, &Scene { land, ecology, environment, works, today: EPOCH });
+        people.found(
+            seed,
+            &Scene { land, ecology, environment, works, realms: &Realms::default(), today: EPOCH },
+        );
         people
     }
 
@@ -192,6 +208,36 @@ impl People {
         today.saturating_sub(self.families[i].born)
     }
 
+    pub(crate) fn is_grown(&self, i: usize, today: u32) -> bool {
+        !self.is_child(i, today)
+    }
+
+    /// Everyone who was in a region this morning.
+    pub(crate) fn at(&self, region: usize) -> impl Iterator<Item = usize> + '_ {
+        let (from, to) = (self.roster_start[region], self.roster_start[region + 1]);
+        self.roster[from as usize..to as usize].iter().map(|&i| i as usize)
+    }
+
+    /// How well these people fight on average, with what they have at home.
+    pub(crate) fn arms_of(&self, group: &[usize], works: &Works) -> f32 {
+        let arms = group.iter().filter_map(|&i| self.livings[i].home());
+        let total: f32 = arms.map(|home| works.sites[home].arms()).sum();
+        total / group.len().max(1) as f32
+    }
+
+    /// People whose home belongs to a realm.
+    pub fn living_in(&self, works: &Works, realm: u32) -> usize {
+        let homes = self.livings.iter().filter_map(Living::home);
+        homes.filter(|&home| works.sites[home].realm == realm).count()
+    }
+
+    /// Notes a turning point in the life of somebody, if they are alive.
+    pub(crate) fn mark(&mut self, id: Id, today: u32, moment: Moment) {
+        if let Some(i) = self.find(id) {
+            self.remember_moment(i, today, moment, NOBODY);
+        }
+    }
+
     fn is_child(&self, i: usize, today: u32) -> bool {
         self.age_in_days(i, today) < GROWN
     }
@@ -212,7 +258,7 @@ impl People {
                 self.meet(i, today, &mut rng);
             }
             self.feel(i, around, today);
-            if let Some(cause) = self.may_die(i, around.land, today, &mut rng) {
+            if let Some(cause) = self.may_die(i, around, today, &mut rng) {
                 leaving.push((i, cause));
             } else if let Some(father) = self.may_bear(i, around.works, today, &mut rng) {
                 arriving.push((i, father));
@@ -238,6 +284,8 @@ impl People {
             self.this_year.crafters = (0..self.len())
                 .filter(|&i| self.livings[i].trade().is_some_and(|(_, skill)| skill >= MASTERY))
                 .count() as u32;
+            self.this_year.realms = around.realms.realms.len() as u32;
+            self.this_year.ideas = around.realms.ideas.count_ones();
             self.history.push(std::mem::take(&mut self.this_year));
         }
     }
@@ -453,7 +501,9 @@ impl People {
         let Some(place) = self.memories[i].of(goal) else { return };
         let site = &mut around.works.sites[here];
         let spare = site.spare(f32::from(self.crowd[here]));
-        if let Some(deal) = best_deal(site.market.worths(), place.prices.unpack(), spare) {
+        if let Some(deal) =
+            best_deal(site.market.worths(), place.prices.unpack(), spare, site.carts())
+        {
             let units = site.take(deal.bring, deal.load);
             self.livings[i].cargo = Cargo::new(deal.bring, units);
         }
@@ -473,14 +523,17 @@ impl People {
             }
             return false;
         }
-        let prices = around.works.sites[home].market.worths();
+        let (prices, carts) = {
+            let own = &around.works.sites[home];
+            (own.market.worths(), own.carts())
+        };
         let host = &mut around.works.sites[here];
         if !host.is_settlement() {
             return true;
         }
         let people = f32::from(self.crowd[here]);
         let Some((fetched, back, taken)) =
-            swap(&host.market, host.spare(people), prices, (good, units))
+            swap(&host.market, host.spare(people), prices, (good, units), carts)
         else {
             return true;
         };
@@ -513,7 +566,7 @@ impl People {
         let plan = self.plans[i];
         let here = plan.here as usize;
         if plan.activity.is_journey() {
-            self.walk(i, around, today);
+            self.walk(i, around, today, rng);
             return;
         }
         let able = self.ability(i, today);
@@ -591,8 +644,15 @@ impl People {
                 tiring = 0.07;
                 self.belong(i, here, today);
             }
-            Activity::Travel | Activity::Explore | Activity::Trade | Activity::Follow => {}
+            Activity::Travel
+            | Activity::Explore
+            | Activity::Trade
+            | Activity::March
+            | Activity::Follow => {}
+            Activity::Fight => tiring = 0.09,
         }
+        let luck = rng.unit();
+        self.may_devise(i, around, plan.activity, luck, today);
         let body = &mut self.bodies[i];
         body.stock += gained;
         body.fatigue += tiring;
@@ -616,6 +676,59 @@ impl People {
         if !self.livings[i].is_farmer() && rng.unit() < chance {
             self.livings[i].farming = 0.5;
             self.remember_moment(i, today, Moment::Invented, NOBODY);
+        }
+    }
+
+    /// Now and then someone at work in a settlement has an idea.
+    fn may_devise(
+        &mut self,
+        i: usize,
+        around: &mut Surroundings<'_>,
+        activity: Activity,
+        luck: f32,
+        today: u32,
+    ) {
+        let here = self.plans[i].here as usize;
+        let site = &mut around.works.sites[here];
+        if !site.is_settlement() {
+            return;
+        }
+        if let Some(idea) = site.ideas.strike(activity, self.traits[i].curious, luck) {
+            site.ideas.add(idea);
+            around.realms.credit(idea, site.realm, here, today);
+            self.remember_moment(i, today, Moment::Devised, idea as Id);
+        }
+    }
+
+    /// A traveller tells of what they have seen, and sees what is done here.
+    fn exchange_ideas(
+        &mut self,
+        i: usize,
+        around: &mut Surroundings<'_>,
+        today: u32,
+        rng: &mut Rng,
+    ) {
+        /// Chance that an idea takes hold when somebody brings it.
+        const CATCHES_ON: f32 = 0.06;
+        /// Days on the road that one arrival stands for.
+        const DAYS: f32 = 15.0;
+        let here = self.plans[i].here as usize;
+        let known =
+            self.livings[i].home().map_or(Ideas::default(), |h| around.works.sites[h].ideas);
+        let site = &mut around.works.sites[here];
+        if !site.is_settlement() {
+            return;
+        }
+        let told = Ideas(self.livings[i].seen.0 | known.0);
+        if let Some(idea) = site.ideas.learn_from(told)
+            && rng.unit() < CATCHES_ON
+        {
+            site.ideas.add(idea);
+        }
+        self.livings[i].seen = site.ideas;
+        if self.livings[i].cargo.load().is_some() {
+            let luck = rng.unit() / DAYS;
+            self.may_devise(i, around, Activity::Trade, luck, today);
         }
     }
 
@@ -651,7 +764,7 @@ impl People {
             * (1.0 - 0.35 * body.fatigue)
     }
 
-    fn walk(&mut self, i: usize, around: &mut Surroundings<'_>, today: u32) {
+    fn walk(&mut self, i: usize, around: &mut Surroundings<'_>, today: u32, rng: &mut Rng) {
         let Surroundings { land, environment, .. } = *around;
         let plan = self.plans[i];
         let next = plan.next as usize;
@@ -701,6 +814,7 @@ impl People {
         }
         let here = self.plans[i].here as usize;
         let is_home = self.livings[i].home() == Some(here);
+        self.exchange_ideas(i, around, today, rng);
         if (trading || is_home)
             && self.unload(i, around, today)
             && let Some(home) = self.livings[i].home()
@@ -930,9 +1044,20 @@ impl People {
         }
     }
 
-    fn may_die(&self, i: usize, land: &Land, today: u32, rng: &mut Rng) -> Option<Cause> {
+    fn may_die(
+        &self,
+        i: usize,
+        around: &Surroundings<'_>,
+        today: u32,
+        rng: &mut Rng,
+    ) -> Option<Cause> {
         let body = &self.bodies[i];
+        let here = self.plans[i].here as usize;
         if body.health <= 0.0 {
+            // Only a battle strikes anybody down this fast.
+            if body.health < -0.5 && around.realms.is_embattled(here) {
+                return Some(Cause::War);
+            }
             let mut worst = (0.5, Cause::Injury);
             for (level, cause) in [
                 (body.hunger, Cause::Hunger),
@@ -948,10 +1073,10 @@ impl People {
         let years = (self.age_in_days(i, today) / YEAR) as usize;
         // Sickness needs neighbours: some in the same place, and more within a
         // day's walk. A crowded country is slowed down by this, not a new one.
-        let here = self.plans[i].here as usize;
         let near = f32::from(self.crowd[here]);
-        let around: f32 = land.ways(here).map(|(next, _)| f32::from(self.crowd[next])).sum();
-        let sickness = near / (near + 45.0) + 4.0 * around / (around + 260.0);
+        let close: f32 = around.land.ways(here).map(|(next, _)| f32::from(self.crowd[next])).sum();
+        let sickness = near / (near + 45.0) + 4.0 * close / (close + 260.0);
+        let sickness = sickness * around.works.sites[here].ideas.times(Idea::Medicine, 0.7);
         let frail = 1.0 + 2.0 * (1.0 - body.health) + sickness;
         let chance = self.mortality[years.min(OLDEST)] * frail / YEAR as f32;
         (rng.unit() < chance || years > OLDEST).then_some(if years >= 60 {
@@ -1124,6 +1249,7 @@ impl People {
             let in_order = self.ids[i] != NOBODY && (i == 0 || self.ids[i - 1] < self.ids[i]);
             let on_map = plan.here.max(plan.goal).max(plan.next) < regions
                 && self.livings[i].home <= regions
+                && self.livings[i].duty <= regions
                 && self.memories[i].places.iter().all(|place| place.region <= regions);
             let sound = self.livings[i].cargo.units >= 0.0 && self.livings[i].cargo.units < 1e4;
             if !in_order || !on_map || !sound {
