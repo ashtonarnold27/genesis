@@ -1,5 +1,6 @@
 // Puts a question to many worlds, as the page does, and prints what came out.
 // Usage: npm run ask -- [question|all] [worlds] [years]
+import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
@@ -32,6 +33,13 @@ function build(s) {
 async function main() {
   const [id = 'all', worlds = '24', years = '100'] = process.argv.slice(2);
   const asked = QUESTIONS.filter((question) => id === 'all' || question.id === id);
+  // Some questions only split history in year 30.
+  if (asked.length === 0 || !(Number(worlds) >= 2 && Number(years) > 30)) {
+    console.error(
+      `Usage: npm run ask -- [${QUESTIONS.map((one) => one.id).join('|')}|all] [worlds] [years, over 30]`,
+    );
+    process.exit(1);
+  }
   const workers = Array.from(
     { length: availableParallelism() },
     () => new Worker(new URL(import.meta.url)),
@@ -77,10 +85,7 @@ async function askAll(workers, id, worlds, years) {
       while (next < worlds) {
         const world = next++;
         worker.postMessage({ id, world, years });
-        pairs[world] = await new Promise((resolve, reject) => {
-          worker.once('message', resolve);
-          worker.once('error', reject);
-        });
+        [pairs[world]] = await once(worker, 'message');
       }
     }),
   );

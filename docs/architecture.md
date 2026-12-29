@@ -25,6 +25,8 @@ flowchart LR
 - **The worker** ([`apps/web/src/engine`](../apps/web/src/engine)) decides when days pass. `Pacer` turns a speed into a number of days, and `Timeline` keeps the branches and keyframes that time travel needs.
 - **The page** draws and listens. [`WorldView`](../packages/renderer/src/world-view.ts) owns the canvas and its frame loop. React draws panels and never takes part in a frame. [`Session`](../apps/web/src/state/session.ts) stands between them.
 
+The **laboratory** ([`apps/web/src/lab`](../apps/web/src/lab)) starts workers of its own, one world in each, to [put a question to many worlds](adr/0018-experiments.md). `npm run ask` uses the same files from a terminal.
+
 [`packages/protocol`](../packages/protocol/src/index.ts) holds every message that crosses between page and worker. Neither side knows more about the other than that file.
 
 ## Making a world
