@@ -101,6 +101,7 @@ About every 80 ms, the worker sends a frame: weather, plants and hazards for eac
 
 - **Properties over many random worlds**: every river runs downhill to the sea, a restored snapshot has the same future, and damaged saves are refused.
 - **Fingerprints**: a few worlds must end in exactly the state that is on file, natively and in WebAssembly, also after a detour through a snapshot.
+- **Links in the README**: the ones that lead to a day are followed with the real engine, and must end at the fingerprint they carry.
 - **Going back and forth**: a timeline is left and entered again at many days and must agree with itself.
 - **A real browser**: Playwright takes the tour, reshapes land, branches history, makes a film and compares pictures. The essentials also run on an emulated phone, in Firefox and in WebKit. [axe](https://github.com/dequelabs/axe-core) looks for accessibility problems in every panel and dialog.
 

@@ -19,6 +19,14 @@ There is no server, no account and no paid service. The engine is written in Rus
 3. **Drag the timeline back a century and change the climate.** The old history stays, and a second one grows beside it.
 4. **Read [`mind.rs`](crates/genesis-sim/src/people/mind.rs)**, where people make up their minds, or [record 9](docs/adr/0009-time-travel.md) on how time travel works.
 
+## Two links, one meteor
+
+One corner of a world in the year 70. [In the first history](https://ashtonarnold27.github.io/genesis/#seed=deep-pass&land=0.32&islands=1&day=25040&print=cea81726b16385f8&look=952_360_7.00_realms), the town of Hajitford rules the whole coast, after three wars and a string of pacts. [In the second](https://ashtonarnold27.github.io/genesis/#seed=deep-pass&land=0.32&islands=1&day=25040&print=f06dbf7453337c86&done=DZxjuHa4KjiAAQ&look=952_360_7.00_realms), a meteor fell on Hajitford soon after its realm was founded, and killed 24 people. The town of Gajden, further south, wears the crown instead. The round lake is the crater.
+
+![The same coast twice. Left, a red realm called Hajitford covers it. Right, there is a round lake where Hajitford stood, and a green realm called Gajden](docs/images/meteor.jpg)
+
+Neither history is stored anywhere. Each link holds a seed, a day and a list of what was done, which here is one meteor in 16 letters. Your browser lives through the 70 years again, in about half a minute, and checks a fingerprint to make sure that it all came out the same. [Record 24](docs/adr/0024-moment-links.md) explains how.
+
 ## What it does
 
 - **People with minds of their own.** Everyone has needs, a character, friends, family and a memory of places, which may be out of date or hearsay. They weigh up what to do from that, and you can see the exact numbers.
