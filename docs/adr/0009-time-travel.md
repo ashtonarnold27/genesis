@@ -18,6 +18,10 @@ Even spacing in years would be wrong: a year with 1,000 people takes many times 
 
 There is room for 128 MB of them. When that is full, the keyframe whose loss leaves the least work to repeat is dropped, and new ones are spaced further apart. Every moment stays about equally quick to reach, however long history gets. Saves use the same rule with 16 MB.
 
+## World files
+
+A saved world can be downloaded and opened elsewhere. The file holds the settings, every branch with its commands, and the same keyframes as a save, compressed. Since files come from strangers, the page checks the whole header, and that each branch leads back to the first. The engine checks the snapshots. A damaged keyframe is dropped, and the days are lived again instead.
+
 ## Restoring quickly
 
 A restore used to take about 75 ms, because it rebuilt everything fixed by the world and hashed the world again. The engine now keeps its first day and restores from a copy of that, which takes about 1 ms.

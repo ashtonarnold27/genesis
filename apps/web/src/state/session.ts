@@ -4,6 +4,7 @@ import {
   type Change,
   DAYS_PER_YEAR,
   type Deed,
+  dateFromTick,
   type Frame,
   REGION_CELLS,
   SITE_FIELDS,
@@ -15,6 +16,7 @@ import { type LayerId, WorldView } from '@genesis/renderer';
 import { EngineClient } from '../engine/client';
 import { planFilm } from '../film/plan';
 import { Recorder } from '../film/recorder';
+import { ENDING, packWorld, readWorld } from '../saves/file';
 import { loadShowcase } from '../saves/showcase';
 import { type Save, SaveStore } from '../saves/store';
 import { positionOf } from '../ui/person';
@@ -596,6 +598,25 @@ export class Session {
       notify('World saved in this browser.');
     } catch {
       notify('The world could not be saved. This browser may be blocking storage.');
+    }
+  }
+
+  /** Puts a saved world into a file, with everything that ever happened in it. */
+  async downloadWorld(save: Save): Promise<void> {
+    try {
+      const { year } = dateFromTick(save.tick);
+      download(await packWorld(save), `${fileName(save.settings.seed)}-year-${year}${ENDING}`);
+    } catch {
+      notify('The file could not be made.');
+    }
+  }
+
+  async openFile(file: File): Promise<void> {
+    try {
+      const save = await readWorld(file);
+      this.open(save.settings, save);
+    } catch {
+      notify('This file does not hold a world that can be opened.');
     }
   }
 
