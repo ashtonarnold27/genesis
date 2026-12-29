@@ -429,6 +429,7 @@ test('a family can be followed through its generations and seen on the map', asy
   await expect(name).toHaveText(parentName);
   // The first Escape closes the tree, the second lets everybody look alike.
   await page.keyboard.press('Escape');
+  await expect(tree).toBeHidden();
   await expect(banner).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(banner).toBeHidden();
