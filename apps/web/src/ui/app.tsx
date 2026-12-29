@@ -158,12 +158,15 @@ function useShortcuts(session: Session): void {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
-      const { dialog, playing, world, tool, filming } = useStore.getState();
+      const { playing, world, tool, filming } = useStore.getState();
       if (filming !== null) {
         if (event.key === 'Escape') session.stopFilm();
         return;
       }
-      if (dialog || !world || target.closest('input:not([type="range"]), textarea')) return;
+      // The page itself knows first when a dialog has closed. The store only
+      // hears of it a moment later, and a quick second Escape would be lost.
+      const inDialog = document.querySelector('dialog[open]') !== null;
+      if (inDialog || !world || target.closest('input:not([type="range"]), textarea')) return;
       if ((event.ctrlKey || event.metaKey) && event.key === 'z' && !event.shiftKey) {
         event.preventDefault();
         session.undo();
