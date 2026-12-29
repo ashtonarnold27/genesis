@@ -8,12 +8,13 @@
 
 use genesis_core::math::smoothstep;
 
+use crate::civics::{CIVICS, Civic};
 use crate::codec::{Fields, Reader, SnapshotError};
 use crate::crafts::find_lodes;
 use crate::environment::Environment;
 use crate::ideas::{Idea, Ideas};
 use crate::land::{Land, Region};
-use crate::market::{Commerce, GOODS, Market};
+use crate::market::{Commerce, GOODS, Good, Market};
 use crate::people::record::{Id, NOBODY};
 
 /// Food from one plot of the best land.
@@ -66,6 +67,11 @@ pub struct Site {
     pub unrest: f32,
     /// How close it is to falling to an attacker, from 0 to 1.
     pub siege: f32,
+    /// Food that came from towns under it in the last month, or went to the
+    /// town above it if this is less than zero.
+    pub tribute: f32,
+    /// How much of each common building stands, from 0 to 1.
+    pub civics: [f32; CIVICS],
 }
 
 /// The most useful thing to do in the fields today.
@@ -103,6 +109,12 @@ impl Site {
     /// Food in store and on the way.
     pub fn supply(&self, region: &Region) -> f32 {
         self.store + 0.6 * self.sown * self.plot(region)
+    }
+
+    /// Food that leaves in a year, by the look of the last year or two.
+    pub fn exports(&self) -> f32 {
+        0.72 * (-self.commerce.balance[Good::Food as usize]).max(0.0)
+            + 12.0 * (-self.tribute).max(0.0)
     }
 
     /// Share of these people who have a roof.
@@ -195,8 +207,13 @@ impl Site {
         self.wear = (self.wear - SOIL_REST * resting).max(0.0);
 
         // Pots keep out damp and mice.
-        let dry = (self.homes * STORE_PER_HOME + 300.0) * self.ideas.times(Idea::Pottery, 1.5);
-        self.store -= self.ideas.times(Idea::Pottery, 0.4) * 0.000_5 * self.store
+        let dry = (self.homes * STORE_PER_HOME + 300.0)
+            * self.ideas.times(Idea::Pottery, 1.5)
+            * self.with(Civic::Granary, 1.5);
+        self.store -= self.ideas.times(Idea::Pottery, 0.4)
+            * self.with(Civic::Granary, 0.4)
+            * 0.000_5
+            * self.store
             + 0.012 * (self.store - dry).max(0.0);
 
         self.spend(temperature, f32::from(people));
@@ -206,6 +223,9 @@ impl Site {
         self.homes *= 1.0
             - self.ideas.times(Idea::Masonry, 0.4)
                 * if lived_in { 1.0 / 18000.0 } else { 1.0 / 3600.0 };
+        if !lived_in {
+            self.civics.iter_mut().for_each(|built| *built = (*built - 1.0 / 7200.0).max(0.0));
+        }
         self.fields *= 1.0 - if lived_in { 1.0 / 7200.0 } else { 1.0 / 2000.0 };
         self.sown = self.sown.min(self.fields);
         if !lived_in && self.fields < 1.0 && self.homes < 0.3 {
@@ -228,10 +248,12 @@ impl Site {
             &mut self.homes,
             &mut self.unrest,
             &mut self.siege,
+            &mut self.tribute,
         ] {
             f.float(value);
         }
         self.goods.iter_mut().for_each(|units| f.float(units));
+        self.civics.iter_mut().for_each(|built| f.float(built));
         self.market.visit(f);
         self.commerce.visit(f);
     }
@@ -243,6 +265,8 @@ impl Site {
             && self.ideas.is_sound()
             && (0.0..=1.0).contains(&self.unrest)
             && (0.0..=2.0).contains(&self.siege)
+            && self.tribute.abs() < 1e7
+            && self.civics.iter().all(|built| (0.0..=1.0).contains(built))
             && self.market.is_sound()
             && self.commerce.is_sound(regions)
             && self.wear <= 1.0
@@ -258,6 +282,8 @@ impl Site {
         for amount in [&mut self.homes, &mut self.sown, &mut self.store].into_iter().chain(stocks) {
             *amount *= 1.0 - share;
         }
+        // Stone stands longer than timber and thatch.
+        self.civics.iter_mut().for_each(|built| *built *= 1.0 - 0.5 * share);
         lost
     }
 }

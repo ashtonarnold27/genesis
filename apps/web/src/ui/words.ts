@@ -3,6 +3,7 @@ import {
   type Act,
   type Annal,
   CELL_KM,
+  CIVICS,
   type Citizen,
   DAYS_PER_YEAR,
   dateFromTick,
@@ -46,7 +47,7 @@ export function optionName(option: Option, citizen: Citizen, at: Spot): string {
     case 'farm':
       return 'Work the fields';
     case 'build':
-      return 'Build a home';
+      return 'Build a home, or something for everyone';
     case 'cut timber':
       return 'Cut timber';
     case 'dig ore':
@@ -104,7 +105,7 @@ export function doing(citizen: Citizen): string {
     case 'farm':
       return 'Working the fields';
     case 'build':
-      return 'Building a home';
+      return 'Building';
     case 'cut timber':
       return 'Cutting timber';
     case 'dig ore':
@@ -190,6 +191,7 @@ export function momentText(
   const them = other ?? 'someone';
   // Set apart, because the engine leaves room for others between the two.
   const later = {
+    22: `Finished ${civicName(idea)} for the town`,
     24: 'Survived a disaster',
     25: 'Recovered from the plague',
     26: 'Fled for their life',
@@ -375,6 +377,47 @@ export function ideasText(ideas: number[]): string {
   return names.length ? `${names.join(', ')} and ${last}` : (last ?? '');
 }
 
+/** Such as "a market hall" or "the wells". */
+function civicName(civic: number | null): string {
+  const name = (CIVICS[civic ?? 0] ?? '').toLowerCase();
+  return name.endsWith('s') ? `the ${name}` : `a ${name}`;
+}
+
+/** What people call a place of this size. */
+export function sizeName(people: number): string {
+  if (people >= 250) return 'City';
+  if (people >= 60) return 'Town';
+  return people >= 12 ? 'Village' : 'Hamlet';
+}
+
+/** What a town has built, and what it is working on, or null for neither. */
+export function civicsText(civics: number[]): string | null {
+  const named = (keep: (built: number) => boolean) =>
+    CIVICS.filter((_, i) => keep(civics[i] ?? 0)).map((name, i) =>
+      i === 0 ? name : name.toLowerCase(),
+    );
+  const done = named((built) => built >= 1);
+  const last = done.length > 1 ? done.pop() : undefined;
+  const stands = last ? `${done.join(', ')} and ${last}` : (done[0] ?? null);
+  const best = civics.reduce((most, built) => (built < 1 && built > most ? built : most), 0.02);
+  const next = civics.indexOf(best);
+  if (next < 0) return stands;
+  const work = `${(CIVICS[next] ?? '').toLowerCase()} ${Math.round(best * 100)}% built`;
+  return stands
+    ? `${stands}. ${work.charAt(0).toUpperCase()}${work.slice(1)}`
+    : `${work.charAt(0).toUpperCase()}${work.slice(1)}`;
+}
+
+/** Who feeds whom, such as "Sends 40 days of food a month to its rulers". */
+export function tributeText(tribute: number): string | null {
+  const days = Math.round(Math.abs(tribute));
+  if (days < 1) return null;
+  const amount = `${days.toLocaleString()} ${days === 1 ? 'day' : 'days'} of food`;
+  return tribute > 0
+    ? `Its realm sent it ${amount} last month.`
+    : `Sent ${amount} to its capital last month.`;
+}
+
 /** One line of the annals, as a sentence. */
 export function annalText({ news, who, whom, idea, place }: Annal): string {
   const [one, two] = [who ?? 'A lone village', whom ?? 'a neighbour'];
@@ -401,6 +444,8 @@ export function annalText({ news, who, whom, idea, place }: Annal): string {
       return `${one} was no more.`;
     case 'idea':
       return `${IDEAS[idea ?? 0] ?? 'Something new'} was thought of for the first time${place ? `, in ${place}` : ''}.`;
+    case 'raised':
+      return `${place ?? one} finished ${civicName(idea)}, the first in the world.`;
     default:
       return '';
   }

@@ -1,6 +1,6 @@
 # Genesis
 
-**An emergent civilization simulation engine that runs entirely in your browser.**
+**An emergent civilization simulation engine that runs entirely in your browser.** [Open the live demo](https://ashtonarnold27.github.io/genesis/).
 
 ![A generated continent in early spring, with thousands of people glowing amber along its rivers and forests](docs/images/people.jpg)
 
@@ -17,8 +17,9 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **Paths that wear into roads.** Every journey smooths the way a little, and smoother ways are chosen more often.
 - **An economy without a price list.** Villages cut timber, dig ore, make tools and weave cloth. Each values goods by what it has and what it lacks, and people get better at what they practise.
 - **Traders who go by hearsay.** News of a market travels by word of mouth. Someone who hears that cloth is dear three valleys away loads up and walks, and the routes they wear can be watched at work.
-- **A world with a past.** A guided tour opens a world that has already lived through 250 years, so there is a civilization to explore from the first minute.
+- **A world with a past.** A guided tour opens a world that has already lived through 270 years, so there is a civilization to explore from the first minute.
 - **Analytics.** Nine charts over all of history, the turning points, and one timeline held against another. Everything can be read as a table or saved as CSV.
+- **Cities.** A few towns outgrow the rest. They are fed by tribute and by farmers who grow food to sell, and their people put up granaries, market halls, wells, temples and walls.
 - **Realms that rise and fall.** Settlements choose leaders, and leaders weigh trust, trade, need and ambition before they make a pact, join a neighbour or go to war. Realms that ask too much of their towns break apart.
 - **Ideas that travel.** Pottery, the wheel, writing and seven others are thought of at work, and spread with the people who walk between towns.
 - **A chronicle.** Every world writes its own history. Choose a line, and travel to the day it happened.
@@ -34,6 +35,8 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **Map layers.** Elevation, temperature, rainfall, biomes, tectonic plates, wild food, farmland, population, trade and realms.
 - **Inspect any place.** Follow its water to the sea, or see who founded a village, how long its stores will last, and what it buys and sells.
 - **Links and saves.** A link recreates a world exactly. Saves are kept in your browser.
+
+![A walled city of 307 people among a dozen towns, roads and fields, beside its panel: what stands there, who leads it and what it sent its capital](docs/images/city.jpg)
 
 ![A map of realms in their own colours, beside a kingdom's panel: its ruler and heir, its neighbours, and the reasons behind its latest pact](docs/images/realms.jpg)
 

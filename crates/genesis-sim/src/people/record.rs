@@ -600,7 +600,9 @@ pub enum Moment {
     WentToWar = 20,
     /// Had an idea. `other` says which one.
     Devised = 21,
-    // 22 and 23 are for later trades.
+    /// Finished a building that everybody in town uses. `other` says which one.
+    Raised = 22,
+    // 23 is free.
     /// Lived through a disaster that could have killed them.
     Survived = 24,
     /// Got over the plague.
@@ -610,7 +612,7 @@ pub enum Moment {
 }
 
 impl Moment {
-    const ALL: [Self; 25] = [
+    const ALL: [Self; 26] = [
         Self::Nothing,
         Self::Born,
         Self::CameOfAge,
@@ -633,6 +635,7 @@ impl Moment {
         Self::Rebelled,
         Self::WentToWar,
         Self::Devised,
+        Self::Raised,
         Self::Survived,
         Self::Recovered,
         Self::Fled,
@@ -649,7 +652,7 @@ impl Moment {
             Self::Discovered | Self::Hurt => 1,
             Self::Starving | Self::WasFed | Self::Freezing | Self::Parched | Self::Survived => 2,
             Self::CameOfAge | Self::Lost | Self::Learned | Self::Settled | Self::Recovered => 3,
-            Self::Traded | Self::Mastered | Self::Led => 3,
+            Self::Traded | Self::Mastered | Self::Led | Self::Raised => 3,
             Self::HadChild | Self::Paired | Self::Fled => 4,
             Self::Rebelled | Self::WentToWar => 4,
             Self::Born | Self::Invented | Self::Founded | Self::Devised => 5,

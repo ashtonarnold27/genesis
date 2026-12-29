@@ -44,7 +44,7 @@ pub fn describe(simulation: &Simulation, seed: u64, region: usize) -> Option<Str
             r#"{{"region":{},"name":{},"founded":{},"founder":{},"band":{},"people":{},"#,
             r#""farmers":{},"elder":{},"homes":{:.2},"fields":{:.1},"sown":{:.1},"#,
             r#""growth":{:.3},"wear":{:.3},"store":{:.1},"market":{},"partners":{},"#,
-            r#""realm":{},"leader":{},"unrest":{:.3},"ideas":{}}}"#
+            r#""realm":{},"leader":{},"unrest":{:.3},"ideas":{},"tribute":{:.1},"civics":{}}}"#
         ),
         region,
         tell.settlement(region),
@@ -66,5 +66,7 @@ pub fn describe(simulation: &Simulation, seed: u64, region: usize) -> Option<Str
         if people.find(site.leader).is_some() { tell.who(site.leader) } else { "null".into() },
         site.unrest,
         list(site.ideas.iter().map(|idea| (idea as u32).to_string())),
+        site.tribute,
+        list(site.civics.iter().map(|built| format!("{built:.3}"))),
     ))
 }

@@ -10,6 +10,7 @@ pub mod record;
 use genesis_core::math::{exp, smoothstep};
 use genesis_core::{Rng, Stream};
 
+use crate::civics::Civic;
 use crate::codec::{Fields, Reader, SnapshotError};
 use crate::ecology::Ecology;
 use crate::environment::Environment;
@@ -628,8 +629,22 @@ impl People {
             }
             Activity::Build => {
                 let id = self.ids[i];
-                if around.works.sites[here].build(region, able, id, today) {
-                    self.remember_moment(i, today, Moment::Founded, NOBODY);
+                let people = f32::from(self.crowd[here]);
+                let site = &mut around.works.sites[here];
+                // Roofs come first, and then what everybody can use.
+                let roofless = 1.0 - site.shelter(people + 2.0);
+                match site.missing(people).filter(|&(_, need)| need > roofless) {
+                    Some((civic, _)) => {
+                        if site.raise(civic, able, region.wood) {
+                            around.realms.praise(civic, site.realm, here, today);
+                            self.remember_moment(i, today, Moment::Raised, civic as Id);
+                        }
+                    }
+                    None => {
+                        if site.build(region, able, id, today) {
+                            self.remember_moment(i, today, Moment::Founded, NOBODY);
+                        }
+                    }
                 }
                 tiring = 0.08;
                 self.belong(i, here, today);
@@ -637,11 +652,13 @@ impl People {
             Activity::CutTimber | Activity::DigOre | Activity::MakeTools | Activity::MakeCloth => {
                 if let Some(good) = plan.activity.makes() {
                     let skill = &mut self.livings[i].crafts[good as usize - 1];
-                    let effort = able * (0.5 + 0.5 * *skill);
+                    let people = f32::from(self.crowd[here]);
+                    let effort =
+                        able * (0.5 + 0.5 * *skill) * around.works.sites[here].knack(people);
                     let before = *skill;
                     *skill += 0.0025 * (1.0 - *skill);
                     let mastered = before < MASTERY && *skill >= MASTERY;
-                    let (lode, people) = (around.works.lodes[here], f32::from(self.crowd[here]));
+                    let lode = around.works.lodes[here];
                     around.works.sites[here].make(good, region, lode, effort, people);
                     if mastered {
                         self.remember_moment(i, today, Moment::Mastered, NOBODY);
@@ -662,7 +679,8 @@ impl People {
         let body = &mut self.bodies[i];
         body.stock += gained;
         body.fatigue += tiring;
-        self.potter(i, land, region, today);
+        let homes = around.works.sites[here].homes;
+        self.potter(i, land, region, homes, today);
     }
 
     /// Whoever puts work into a place comes to see it as home.
@@ -678,7 +696,7 @@ impl People {
     /// a curious person, on good ground, where wild food is getting short.
     fn may_invent(&mut self, i: usize, region: &Region, found: f32, today: u32, rng: &mut Rng) {
         let thin = 1.0 - smoothstep(1.2, 3.0, found);
-        let chance = 1.0e-5 * (0.2 + 1.6 * self.traits[i].curious) * region.fertility * thin;
+        let chance = 2.5e-5 * (0.2 + 1.6 * self.traits[i].curious) * region.fertility * thin;
         if !self.livings[i].is_farmer() && rng.unit() < chance {
             self.livings[i].farming = 0.5;
             self.remember_moment(i, today, Moment::Invented, NOBODY);
@@ -739,14 +757,15 @@ impl People {
     }
 
     /// Moves about the camp during the day, further out when working.
-    fn potter(&mut self, i: usize, land: &Land, region: &Region, today: u32) {
+    fn potter(&mut self, i: usize, land: &Land, region: &Region, homes: f32, today: u32) {
         let reach = match self.plans[i].activity {
             Activity::Forage => 2.6,
             Activity::Hunt => 3.6,
             Activity::Fish => 1.6,
             Activity::Farm => 2.0,
             Activity::CutTimber | Activity::DigOre => 2.6,
-            _ => 0.75,
+            // Among the houses, however far they reach.
+            _ => 0.6 + 0.32 * homes.min(150.0).sqrt(),
         };
         let id = u64::from(self.ids[i]);
         // The same spot for some days, so that people walk rather than jitter.
@@ -985,6 +1004,7 @@ impl People {
             self.bodies[i].stock += site.draw(wanted.min(appetite * 2.0));
         }
         let roof = site.shelter(f32::from(company));
+        let rites = if site.has(Civic::Temple) { 0.004 } else { 0.0 };
         let (dressed, fire) = site.comfort(f32::from(company));
 
         // Children eat from their carer's pack once their own is empty.
@@ -1018,7 +1038,7 @@ impl People {
             + 0.02 * fire;
         body.cold += 0.20 * chill - shelter;
         body.fatigue -= 0.045;
-        body.lonely += 0.022 * (0.4 + traits.sociable) - 0.0015 * f32::from(company.min(4));
+        body.lonely += 0.022 * (0.4 + traits.sociable) - 0.0015 * f32::from(company.min(4)) - rites;
         body.restless += 0.005 * (0.3 + 1.2 * traits.curious);
         if child {
             body.lonely -= 0.02;
@@ -1082,8 +1102,12 @@ impl People {
         let near = f32::from(self.crowd[here]);
         let close: f32 = around.land.ways(here).map(|(next, _)| f32::from(self.crowd[next])).sum();
         let sickness = near / (near + 45.0) + 4.0 * close / (close + 260.0);
-        let sickness = sickness * around.works.sites[here].ideas.times(Idea::Medicine, 0.7);
-        let frail = 1.0 + 2.0 * (1.0 - body.health) + sickness;
+        let site = &around.works.sites[here];
+        let sickness =
+            sickness * site.ideas.times(Idea::Medicine, 0.7) * site.with(Civic::Wells, 0.65);
+        // A dry bed and a stove do more for health than anything else.
+        let housed = 1.0 - 0.45 * site.shelter(near);
+        let frail = housed * (1.0 + sickness) + 2.0 * (1.0 - body.health);
         let chance = self.mortality[years.min(OLDEST)] * frail / YEAR as f32;
         (rng.unit() < chance || years > OLDEST).then_some(if years >= 60 {
             Cause::Age

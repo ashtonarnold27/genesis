@@ -103,7 +103,7 @@ test('people settle down, and a settlement can be visited', async ({ page }) => 
 test('a realm can be looked into, and its history retraced', async ({ page }) => {
   test.setTimeout(120_000);
   // People gather early in this world, so their first realm does not take long.
-  const problems = await open(page, '/#seed=early-64');
+  const problems = await open(page, '/#seed=early-23');
   await page.getByRole('radio', { name: '1 year a second' }).click();
   const read = page.getByRole('button', { name: 'Read the chronicle' });
   await expect(read).toBeVisible({ timeout: 80_000 });

@@ -11,6 +11,7 @@ mod textures;
 
 use genesis_core::math::to_unorm8;
 use genesis_core::seed_from_text;
+use genesis_sim::civics::Civic;
 use genesis_sim::environment::REGION_CELLS;
 use genesis_sim::people::{Sickness, place_name, record::band_of};
 use genesis_sim::survey::Surveyor;
@@ -251,7 +252,8 @@ impl Engine {
             .collect()
     }
 
-    /// `region, x, y, people, homes, fields, sown, growth, named, realm` for each place
+    /// `region, x, y, people, homes, fields, sown, growth, named, realm,
+    /// buildings` for each place
     /// that people have worked on, ordered by region.
     pub fn sites(&self) -> Vec<f32> {
         let (land, crowd) = (self.simulation.land(), self.simulation.people().crowd());
@@ -264,7 +266,10 @@ impl Engine {
                 let realm = self.simulation.realms().find(site.realm);
                 let realm = realm.map_or(0.0, |realm| realm.id as f32);
                 let named = f32::from(u8::from(site.is_settlement()));
-                let work = [site.homes, site.fields, site.sown, site.growth, named, realm];
+                // One bit for each common building that stands.
+                let built = Civic::ALL.into_iter().filter(|&civic| site.has(civic));
+                let built = built.fold(0, |all, civic| all | 1 << civic as u32) as f32;
+                let work = [site.homes, site.fields, site.sown, site.growth, named, realm, built];
                 [region as f32, x, y, people].into_iter().chain(work)
             })
             .collect()

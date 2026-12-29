@@ -127,8 +127,8 @@ impl Teller<'_> {
     }
 
     fn event(&self, event: &Event) -> String {
-        // An idea stands where other events name a person.
-        let idea = event.moment == Moment::Devised;
+        // An idea or a building stands where other events name a person.
+        let idea = matches!(event.moment, Moment::Devised | Moment::Raised);
         format!(
             r#"{{"day":{},"moment":{},"other":{},"idea":{},"spot":{}}}"#,
             self.day(event.day),

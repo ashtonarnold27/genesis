@@ -162,8 +162,9 @@ impl People {
             && let Some((work, bounty)) =
                 site.work(region, growing(region, scene.environment, here))
         {
-            // A village stops when next year is taken care of.
-            let year = people * 0.75 * 360.0;
+            // A village stops when next year is taken care of, with what others
+            // come to fetch.
+            let year = people * 0.75 * 360.0 + site.exports();
             let need = match work {
                 FieldWork::Harvest => 1.0,
                 FieldWork::Sow => (1.0 - site.supply(region) / (1.3 * year)).max(0.0),
@@ -179,10 +180,17 @@ impl People {
             );
         }
         let roofless = 1.0 - site.shelter(people + 2.0);
+        if let Some((_, need)) = site.missing(people) {
+            weigh(
+                start(Activity::Build, here)
+                    .because(Reason::Home, 0.30 * need * (0.5 + traits.diligent) * (1.0 - roofless))
+                    .because(Reason::Effort, -0.06 - 0.35 * tired),
+            );
+        }
         if roofless > 0.0 && (site.fields > 0.0 || site.homes > 0.0) {
             weigh(
                 start(Activity::Build, here)
-                    .because(Reason::Home, 0.34 * roofless * (0.5 + traits.diligent))
+                    .because(Reason::Home, 0.62 * roofless * (0.5 + traits.diligent))
                     .because(Reason::Warmth, cold * 0.4 * roofless)
                     .because(Reason::Effort, -0.06 - 0.35 * tired),
             );
@@ -190,7 +198,7 @@ impl People {
 
         if site.is_settlement() {
             for (good, activity) in Activity::CRAFTS {
-                let effort = 0.5 + 0.5 * living.crafts[good as usize - 1];
+                let effort = site.knack(people) * (0.5 + 0.5 * living.crafts[good as usize - 1]);
                 let worth = site.worth_of_making(good, region, scene.works.lodes[here], effort);
                 // Nobody piles up what is worth next to nothing.
                 let worth = worth - IDLE;
@@ -216,6 +224,9 @@ impl People {
         } else {
             0.0
         };
+        // A large place offers work and company that a hamlet does not.
+        let ambition = 0.16 + 0.50 * traits.bold;
+        let bustle = |people: f32| smoothstep(40.0, 900.0, people).sqrt();
         // Leaving a home costs something, and going back to it is worth as much.
         let attached = |place: usize| {
             if living.home() == Some(place) {
@@ -255,6 +266,11 @@ impl People {
             let gathering = place.people / (place.people + 6.0);
             weigh(
                 journey(Activity::Travel, goal, days, place.bounty * trust, place.water)
+                    .because(
+                        Reason::Worth,
+                        ambition * (bustle(place.people * trust) - bustle(people))
+                            / (1.0 + 0.1 * days),
+                    )
                     .because(Reason::Company, hopes * gathering * trust / (1.0 + 0.1 * days)),
             );
         }

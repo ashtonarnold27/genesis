@@ -104,7 +104,7 @@ function Invitation({ session }: { session: Session }) {
       <p>
         <strong>New here?</strong>{' '}
         {showcase
-          ? 'Tour a world that has already lived through 250 years.'
+          ? 'Tour a world that has already lived through 270 years.'
           : 'Take a short tour of what you can do.'}
       </p>
       <div>

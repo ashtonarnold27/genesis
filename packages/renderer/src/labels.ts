@@ -143,7 +143,8 @@ export class Labels {
       if (labels.length === MOST || people < least) break;
       const at = camera.toScreen({ x, y });
       if (at.x < 0 || at.y < 0 || at.x > width || at.y > height) continue;
-      const size = people >= 60 ? 15 : people >= 25 ? 13.5 : 12.5;
+      const size =
+        people >= 250 ? 19 : people >= 120 ? 16.5 : people >= 60 ? 15 : people >= 25 ? 13.5 : 12.5;
       const left = at.x - (this.#measure(name) * size) / 2;
       const top = at.y - lift - size * 1.2;
       const right = left + this.#measure(name) * size;

@@ -227,7 +227,7 @@ export interface SavedTimeline {
 }
 
 /** Numbers for each place in `Frame.sites`. */
-export const SITE_FIELDS = 10;
+export const SITE_FIELDS = 11;
 
 /** The slow-moving parts of the map, which are not sent with every frame. */
 export interface RoadMap {
@@ -279,7 +279,14 @@ export interface Site {
   unrest: number;
   /** What its people have found out, as indices into `IDEAS`. */
   ideas: number[];
+  /** Food that towns under it sent last month. Less than 0 if it sent some. */
+  tribute: number;
+  /** How much of each of `CIVICS` stands, from 0 to 1. */
+  civics: number[];
 }
+
+/** What a town builds for everybody. Order matches `Civic` in the engine. */
+export const CIVICS = ['Granary', 'Market hall', 'Wells', 'Temple', 'Walls'] as const;
 
 /** Order matches `Idea` in the engine. */
 export const IDEAS = [
@@ -365,6 +372,7 @@ export const NEWS = [
   'crowned',
   'fell',
   'idea',
+  'raised',
 ] as const;
 
 /** One line of the annals. Realms are named, because they may be gone. */
@@ -374,7 +382,7 @@ export interface Annal {
   news: number;
   who: string | null;
   whom: string | null;
-  /** Index into `IDEAS`. */
+  /** Index into `IDEAS`, or into `CIVICS` if something was raised. */
   idea: number | null;
   spot: Spot;
   place: string | null;

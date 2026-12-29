@@ -7,6 +7,7 @@
 use genesis_core::Stream;
 use genesis_core::math::{length, smoothstep};
 
+use crate::civics::Civic;
 use crate::ideas::Idea;
 use crate::land::{CELLS_PER_DAY, Land, Region};
 use crate::market::{GOODS, Good};
@@ -24,11 +25,15 @@ const TOOLS_EACH: f32 = 0.4;
 /// How much more somebody gets done with good tools.
 const TOOLS_HELP: f32 = 0.35;
 /// How much of a tool a day of hard work wears away.
-const TOOL_WEAR: f32 = 0.0018;
+const TOOL_WEAR: f32 = 0.0045;
 /// Share of clothes that wear out in a day.
-const CLOTH_WEAR: f32 = 0.0016;
+const CLOTH_WEAR: f32 = 0.004;
 /// Timber that one person burns on a cold day.
 const FIREWOOD: f32 = 0.006;
+/// How good a source of cloth wide fields are, next to the best herds.
+const FLAX: f32 = 0.55;
+/// How much more a craftsman gets done in a great town than in a hamlet.
+const COMPANY_OF_MASTERS: f32 = 0.9;
 /// Average food that a person needs in a day, children included.
 const RATION: f32 = 0.75;
 /// Share of hilly regions that hold ore, and of wet lowlands that hold a
@@ -122,6 +127,12 @@ impl Site {
         })
     }
 
+    /// How much faster work goes where many do it. They share tools, divide the
+    /// work and learn from each other, so large towns make things for less.
+    pub fn knack(&self, people: f32) -> f32 {
+        1.0 + COMPANY_OF_MASTERS * smoothstep(20.0, 500.0, people).sqrt()
+    }
+
     /// Units that a day's work makes here, given what there is to work with.
     fn yield_of(&self, good: Good, region: &Region, lode: f32) -> f32 {
         let conditions = match good {
@@ -133,7 +144,9 @@ impl Site {
                 let timber = self.stock(Good::Timber) / TIMBER_PER_TOOL;
                 (ore.min(timber) / PACE[good as usize]).min(1.0)
             }
-            Good::Cloth => smoothstep(200.0, 2200.0, region.game),
+            // Wool and hides where herds roam, and flax where fields are wide.
+            Good::Cloth => smoothstep(200.0, 2200.0, region.game)
+                .max(FLAX * smoothstep(60.0, 700.0, self.fields)),
         };
         let method = match good {
             Good::Tools => self.ideas.times(Idea::Smelting, 1.6),
@@ -178,12 +191,12 @@ impl Site {
 
     /// How much harder this place is to take than open ground.
     pub fn walls(&self) -> f32 {
-        1.15 * self.ideas.times(Idea::Masonry, 1.5)
+        1.15 * self.ideas.times(Idea::Masonry, 1.5) * self.with(Civic::Walls, 1.6)
     }
 
     /// How much more than on their backs traders from here can carry.
     pub fn carts(&self) -> f32 {
-        self.ideas.times(Idea::Wheel, 1.7)
+        self.ideas.times(Idea::Wheel, 1.7) * self.with(Civic::Market, 1.3)
     }
 
     /// Wears the tools for a day, and returns how much faster work goes.
