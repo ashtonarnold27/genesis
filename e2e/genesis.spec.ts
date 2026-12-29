@@ -61,7 +61,7 @@ test('a person can be met, understood and left again', async ({ page }) => {
 test('people settle down, and a settlement can be visited', async ({ page }) => {
   // Farming is invented early in this world, but it still takes some decades.
   test.setTimeout(180_000);
-  const problems = await open(page, '/#seed=early-23');
+  const problems = await open(page, '/#seed=early-10');
   await page.getByRole('radio', { name: '1 year a second' }).click();
   const visit = page.getByRole('button', { name: 'Visit the largest settlement' });
   await expect(visit).toBeVisible({ timeout: 140_000 });
@@ -85,7 +85,7 @@ test('people settle down, and a settlement can be visited', async ({ page }) => 
 test('a realm can be looked into, and its history retraced', async ({ page }) => {
   test.setTimeout(120_000);
   // People gather early in this world, so their first realm does not take long.
-  const problems = await open(page, '/#seed=early-23');
+  const problems = await open(page, '/#seed=early-10');
   await page.getByRole('radio', { name: '1 year a second' }).click();
   const read = page.getByRole('button', { name: 'Read the chronicle' });
   await expect(read).toBeVisible({ timeout: 80_000 });
