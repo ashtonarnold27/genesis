@@ -171,7 +171,9 @@
   height: 14px;
 }
 
-.verdict[data-verdict="clear"] {
+.verdict[data-verdict="clear"],
+.verdict[data-verdict="held"],
+.verdict[data-verdict="failed"] {
   font-weight: 600;
   color: var(--ink);
 }

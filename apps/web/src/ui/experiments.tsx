@@ -1,17 +1,27 @@
 import { yearEnd } from '@genesis/protocol';
-import { CircleCheck, CircleDashed, CircleHelp, Download, FlaskConical } from 'lucide-react';
+import {
+  CircleCheck,
+  CircleDashed,
+  CircleHelp,
+  CircleX,
+  Download,
+  FlaskConical,
+  Repeat,
+} from 'lucide-react';
 import { type PointerEvent, useMemo, useState } from 'react';
 import { OUTCOMES, type Outcome } from '../lab/outcomes';
 import { QUESTIONS, type Question, seedOf } from '../lab/questions';
 import { FEWEST_PAIRS, median } from '../lab/statistics';
 import { roundUp } from '../state/analytics';
 import {
+  claimsOf,
   doneOf,
   type Experiment,
   experimentCsv,
   type Finding,
   findings,
   type Life,
+  retest,
   spread,
   startExperiment,
   stopExperiment,
@@ -27,7 +37,7 @@ import shared from './app.module.css';
 import { Dialog, TUNING } from './dialogs';
 import css from './experiments.module.css';
 import { Slider } from './slider';
-import { shiftText, summary } from './words';
+import { retestText, shiftText, summary } from './words';
 
 const WORLDS = [12, 24, 48] as const;
 const YEARS = [60, 100, 150] as const;
@@ -228,21 +238,29 @@ const durationText = (ms: number) =>
   ms < 90_000 ? `${Math.ceil(ms / 10_000) * 10} seconds` : `${Math.round(ms / 60_000)} minutes`;
 
 function Results({ experiment, session }: { experiment: Experiment; session: Session }) {
-  const { lives, question, running } = experiment;
+  const { lives, question, running, first, claims } = experiment;
   const [asTable, setAsTable] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
   const known = useMemo(() => lives.filter((pair) => pair !== null), [lives]);
-  const found = useMemo(() => findings(known), [known]);
+  const found = useMemo(() => findings(known, claims), [known, claims]);
   if (known.length === 0) return null;
   const visit = (life: Life) => session.open(life.settings, { snapshot: life.snapshot });
   // Looking at every new world and stopping when it suits would find "clear"
   // differences in anything. So there are no verdicts before the end.
   const complete = !running && known.length === lives.length;
   const [a, b] = question.arms;
+  const isRetest = claims.length > 0;
+  const canRetest = complete && !isRetest && claimsOf(found).length > 0;
   return (
     <section aria-label="Results">
       <div className={css.head}>
-        <p>{complete ? summary(found, question) : 'Each dot is a world.'}</p>
+        <p>
+          {!complete
+            ? 'Each dot is a world.'
+            : isRetest
+              ? retestText(found, claims)
+              : summary(found, question)}
+        </p>
         <span className={css.key}>
           {[a, b].map(({ name }, side) => (
             <span key={name}>
@@ -251,6 +269,17 @@ function Results({ experiment, session }: { experiment: Experiment; session: Ses
             </span>
           ))}
         </span>
+        {canRetest && (
+          <button
+            type="button"
+            className={shared.button}
+            title="Tests only what came out clear, in worlds that had no part in it"
+            onClick={() => retest(experiment, found)}
+          >
+            <Repeat aria-hidden />
+            Check in fresh worlds
+          </button>
+        )}
         <button type="button" className={shared.button} onClick={() => setAsTable(!asTable)}>
           {asTable ? 'Show charts' : 'Show table'}
         </button>
@@ -273,6 +302,7 @@ function Results({ experiment, session }: { experiment: Experiment; session: Ses
               key={outcome.title}
               outcome={outcome}
               lives={lives}
+              first={first}
               finding={found[i] ?? null}
               verdict={complete ? (found[i]?.verdict ?? null) : null}
               hover={hover}
@@ -285,7 +315,9 @@ function Results({ experiment, session }: { experiment: Experiment; session: Ses
       <p className={shared.hint}>
         {known.length < FEWEST_PAIRS
           ? `It takes ${FEWEST_PAIRS} worlds or more to tell anything from luck.`
-          : 'Ranges hold the true difference with 95% confidence. “Clear” makes up for asking about eight things at once.'}{' '}
+          : isRetest
+            ? 'These worlds had no part in the first answer, and only what came out clear there is tested. A small difference may be real and still not show again.'
+            : 'Ranges hold the true difference with 95% confidence. “Clear” makes up for asking about eight things at once.'}{' '}
         Click a dot to go to that world on its last day.
       </p>
     </section>
@@ -363,11 +395,14 @@ const VERDICTS: Record<Verdict, { text: string; icon: typeof CircleCheck }> = {
   clear: { text: 'Clear', icon: CircleCheck },
   maybe: { text: 'May be luck', icon: CircleHelp },
   none: { text: 'No sign', icon: CircleDashed },
+  held: { text: 'Held up', icon: CircleCheck },
+  failed: { text: 'Did not hold up', icon: CircleX },
 };
 
 interface StripProps {
   outcome: Outcome;
   lives: Experiment['lives'];
+  first: number;
   finding: Finding | null;
   verdict: Verdict | null;
   hover: number | null;
@@ -378,7 +413,7 @@ interface StripProps {
 const ROWS = [34, 74] as const;
 
 /** Every world as two dots that belong together, one on each side's row. */
-function Strip({ outcome, lives, finding, verdict, hover, onHover, onVisit }: StripProps) {
+function Strip({ outcome, lives, first, finding, verdict, hover, onHover, onVisit }: StripProps) {
   const pairs = useMemo(
     () =>
       lives.flatMap((pair, world) =>
@@ -481,7 +516,7 @@ function Strip({ outcome, lives, finding, verdict, hover, onHover, onVisit }: St
       </svg>
       <p className={css.shift}>
         {looked
-          ? `${seedOf(looked.world)}: ${looked.values.map(short).join(' against ')}`
+          ? `${seedOf(first + looked.world)}: ${looked.values.map(short).join(' against ')}`
           : finding
             ? shiftText(finding.comparison, outcome)
             : `${pairs.length} ${pairs.length === 1 ? 'world' : 'worlds'} so far`}
@@ -512,7 +547,7 @@ function dodge(xs: readonly number[]): number[] {
 const anchor = (x: number) => (x < 20 ? 'start' : x > WIDTH - 20 ? 'end' : 'middle');
 
 function Table({
-  experiment: { lives, question },
+  experiment: { lives, first, question },
   onVisit,
 }: {
   experiment: Experiment;
@@ -538,8 +573,8 @@ function Table({
             (pair ?? []).map((life, side) => {
               const name = question.arms[side]?.name ?? '';
               return (
-                <tr key={`${seedOf(world)} ${name}`}>
-                  <th scope="row">{seedOf(world)}</th>
+                <tr key={`${seedOf(first + world)} ${name}`}>
+                  <th scope="row">{seedOf(first + world)}</th>
                   <td>{name}</td>
                   {OUTCOMES.map(({ title, of }) => (
                     <td key={title}>{short(of(life.years))}</td>
@@ -548,7 +583,7 @@ function Table({
                     <button
                       type="button"
                       className={css.visit}
-                      aria-label={`Go to ${seedOf(world)}, ${name}`}
+                      aria-label={`Go to ${seedOf(first + world)}, ${name}`}
                       onClick={() => onVisit(life)}
                     >
                       Visit

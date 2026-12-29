@@ -29,6 +29,14 @@ These are the same calculation seen from two ends, so the range and the test nev
 - **Stopping when it looks good.** The dots appear as worlds finish, but verdicts only come at the end. Whoever stops early is told to take it as a hint.
 - **Trusting the machinery.** One of the questions is a placebo. A light shower sends every history down another path, without a reason for them to go any better or worse. It should find nothing. A test in the repository does the same with random numbers, 600 times.
 
+## Asking again
+
+What stands out among eight measures may still be luck, and correcting for it only makes that rarer. The strongest answer is to look again. So once something comes out clear, "Check in fresh worlds" runs the same question in as many worlds that had no part in the first answer.
+
+The second time, only what was clear is tested, and only in the direction it had. That is fewer things to be fooled by, so each needs less to pass. The other measures are drawn, but get no verdict: otherwise the search would simply start over.
+
+`npm run ask -- islands 40 100 40` does the same on the command line, and [the findings](../findings.md) have been through it.
+
 ## Many workers, after all
 
 One world runs in [one worker](0004-single-worker.md), because splitting it would need shared memory. Many worlds have nothing to say to each other, so each gets a worker of its own, up to six. The page compiles the engine once and hands it to all of them. Whoever is done takes the next world, so a crowded one holds nobody up.

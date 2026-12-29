@@ -35,7 +35,7 @@ export class Laboratory {
 
   async run(
     question: Question,
-    worlds: number,
+    { first, count: worlds }: { first: number; count: number },
     years: number,
     events: LabEvents,
     size = workersFor(
@@ -69,7 +69,7 @@ export class Laboratory {
       const tell = (message: ToTrial) => worker.postMessage(message);
       const assign = () => {
         if (next < worlds) {
-          tell({ type: 'run', world: next, seed: seedOf(next), question, years });
+          tell({ type: 'run', world: next, seed: seedOf(first + next), question, years });
           next += 1;
         } else worker.terminate();
       };

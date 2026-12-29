@@ -29,7 +29,7 @@ import { bannerOf } from '@genesis/renderer';
 import { OUTCOMES, type Outcome } from '../lab/outcomes';
 import type { Question } from '../lab/questions';
 import type { Comparison } from '../lab/statistics';
-import type { Verdict } from '../state/lab';
+import type { Claim, Verdict } from '../state/lab';
 
 /** Turns the engine's numbers about a person into plain sentences. */
 
@@ -620,7 +620,7 @@ export function shiftText(
 
 /** What an experiment found, in a sentence. */
 export function summary(
-  found: readonly ({ comparison: Comparison; verdict: Verdict } | null)[],
+  found: readonly ({ comparison: Comparison; verdict: Verdict | null } | null)[],
   { arms: [, { name }] }: Question,
 ): string {
   const clear = OUTCOMES.flatMap(({ words: [more, fewer] }, i) => {
@@ -629,6 +629,23 @@ export function summary(
     return [finding.comparison.shift > 0 ? more : fewer];
   });
   if (clear.length === 0) return 'Nothing here stands out from luck.';
-  const last = clear.pop();
-  return `${name}: ${clear.length > 0 ? `${clear.join(', ')} and ${last}` : last}.`;
+  return `${name}: ${listed(clear)}.`;
 }
+
+/** Whether what an earlier experiment found was there again. */
+export function retestText(
+  found: readonly ({ verdict: Verdict | null } | null)[],
+  claims: readonly Claim[],
+): string {
+  const told = (verdict: Verdict) =>
+    claims.flatMap(({ outcome, more }) =>
+      found[outcome]?.verdict === verdict ? [OUTCOMES[outcome]?.words[more ? 0 : 1] ?? ''] : [],
+    );
+  const [held, failed] = [told('held'), told('failed')];
+  if (failed.length === 0) return `It held up in fresh worlds: ${listed(held)}.`;
+  if (held.length === 0) return `It did not hold up in fresh worlds: ${listed(failed)}.`;
+  return `Held up in fresh worlds: ${listed(held)}. Did not: ${listed(failed)}.`;
+}
+
+const listed = (parts: readonly string[]) =>
+  parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '');
