@@ -5,6 +5,7 @@
 //! memory growth cannot invalidate it.
 
 mod citizen;
+mod family;
 mod politics;
 mod settlement;
 mod textures;
@@ -397,6 +398,16 @@ impl Engine {
     /// One person as JSON, or nothing if they are not alive.
     pub fn citizen(&self, id: u32) -> Option<String> {
         citizen::describe(&self.simulation, self.simulation.world().params.seed, id)
+    }
+
+    /// The family of somebody who lived at some time, as JSON.
+    pub fn family(&self, id: u32) -> Option<String> {
+        family::describe(&self.simulation, self.simulation.world().params.seed, id)
+    }
+
+    /// Ids of everyone alive who descends from somebody, in order.
+    pub fn descendants(&self, id: u32) -> Vec<u32> {
+        family::living_descendants(&self.simulation, id)
     }
 
     /// `day, kind` and four numbers for each command so far, oldest first. For

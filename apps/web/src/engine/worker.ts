@@ -7,6 +7,7 @@ import {
   BRUSHES,
   type Citizen,
   dateFromTick,
+  type Family,
   type Frame,
   type FromWorker,
   type Realm,
@@ -26,6 +27,7 @@ declare const self: DedicatedWorkerGlobalScope;
 const FRAME_MS = 80;
 /** Roads and names change slowly, and are costly to draw anew. */
 const ROADS_MS = 900;
+const FAMILY_MS = 400;
 /** Longest stretch of travel between looks at the message queue. */
 const TRAVEL_MS = 45;
 const ready = init({ module_or_path: wasmUrl });
@@ -38,6 +40,9 @@ let shownRevision = -1;
 let journey: Promise<void> | null = null;
 /** The person whose details go along with each frame. */
 let watched: number | null = null;
+/** The person whose family is looked at, and what the page knows of it. */
+let watchedFamily: number | null = null;
+let lastFamily = { id: -1, tick: -1, at: 0 };
 let watchedPlace: number | null = null;
 let lastYear = -1;
 let lastRoads = { tick: -1, at: 0 };
@@ -85,11 +90,30 @@ function frameOf(from: Engine, along: Timeline): Frame {
     site: site ? (JSON.parse(site) as Site) : null,
     history,
     citizen: citizen ? (JSON.parse(citizen) as Citizen) : null,
+    family: familyOf(from),
     warmth: from.climateWarmth(),
     rainfall: from.climateRainfall(),
     branch: along.branch,
     heading: along.heading,
     seek: lastSeek,
+  };
+}
+
+const familyIsStale = () => {
+  const { id, tick, at } = lastFamily;
+  if (watchedFamily === null) return false;
+  return id !== watchedFamily || (tick !== engine?.tick() && performance.now() - at >= FAMILY_MS);
+};
+
+function familyOf(from: Engine): Frame['family'] {
+  if (watchedFamily === null || !familyIsStale()) return null;
+  const id = watchedFamily;
+  lastFamily = { id, tick: from.tick(), at: performance.now() };
+  const tree = from.family(id);
+  return {
+    id,
+    tree: tree ? (JSON.parse(tree) as Family) : null,
+    kin: own(from.descendants(id)) as Uint32Array<ArrayBuffer>,
   };
 }
 
@@ -195,8 +219,9 @@ function buffersOf(frame: Frame): ArrayBuffer[] {
   const network = roads
     ? [roads.points, roads.lengths, roads.freight, roads.lanes, roads.harbours]
     : [];
-  return [weather, life, hazards, spells, people, sites, ...network, history].flatMap((array) =>
-    array ? [array.buffer] : [],
+  const kin = frame.family?.kin;
+  return [weather, life, hazards, spells, people, sites, ...network, history, kin].flatMap(
+    (array) => (array ? [array.buffer] : []),
   );
 }
 
@@ -272,6 +297,7 @@ async function generate(message: Extract<ToWorker, { type: 'generate' }>): Promi
 
   watched = null;
   watchedPlace = null;
+  watchedFamily = null;
   lastYear = -1;
   lastRoads = { tick: -1, at: 0 };
   shaping = false;
@@ -290,7 +316,7 @@ async function generate(message: Extract<ToWorker, { type: 'generate' }>): Promi
     if (!timeline || journey) return;
     if (pacer.run(timeline, performance.now(), () => performance.now())) sendFrame();
     // Time has stopped before the roads could catch up with it.
-    else if (roadsAreStale()) sendFrame();
+    else if (roadsAreStale() || familyIsStale()) sendFrame();
   }, FRAME_MS);
 }
 
@@ -306,6 +332,11 @@ self.onmessage = async ({ data: message }: MessageEvent<ToWorker>) => {
       case 'watch':
         watched = message.id;
         // Time may be paused, and then no frame would come by itself.
+        sendFrame();
+        break;
+      case 'watch-family':
+        watchedFamily = message.id;
+        lastFamily.id = -1;
         sendFrame();
         break;
       case 'watch-place':
@@ -337,6 +368,7 @@ self.onmessage = async ({ data: message }: MessageEvent<ToWorker>) => {
         // Another branch can have a different past in the same year.
         lastYear = -1;
         lastRoads.tick = -1;
+        lastFamily.tick = -1;
         lastSeek = message.request;
         timeline?.seek(message.branch, message.tick);
         sendFrame();
@@ -354,6 +386,7 @@ self.onmessage = async ({ data: message }: MessageEvent<ToWorker>) => {
       case 'remove':
         lastYear = -1;
         lastRoads.tick = -1;
+        lastFamily.tick = -1;
         timeline?.remove(message.branch);
         sendFrame();
         await travel();

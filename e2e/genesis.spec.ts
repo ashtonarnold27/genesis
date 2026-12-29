@@ -401,6 +401,40 @@ test('a film can be made of a timeline', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test('a family can be followed through its generations and seen on the map', async ({ page }) => {
+  const problems = await open(page, '/#seed=ember-coast');
+  await page.getByRole('button', { name: 'Meet someone' }).click();
+  const person = page.getByRole('complementary', { name: 'Selected person' });
+  await person.getByRole('button', { name: 'Family tree' }).click();
+  const tree = page.getByRole('dialog', { name: 'Family tree' });
+  const name = tree.getByRole('heading', { level: 3 });
+  await expect(name).toBeVisible();
+
+  // Down to a child, unless this is one, and up again.
+  const parents = tree.getByRole('list', { name: 'Parents' });
+  if (!(await parents.isVisible())) {
+    await tree.getByRole('list', { name: 'Children' }).getByRole('button').first().click();
+  }
+  const parent = parents.getByRole('button').first();
+  const parentName = (await parent.locator('strong').textContent()) ?? '';
+  await parent.click();
+  await expect(name).toHaveText(parentName);
+  await expect(tree.getByText(/descended from them\. \d+ (is|are) alive/)).toBeVisible();
+
+  await tree.getByRole('button', { name: 'Show descendants on the map' }).click();
+  await expect(tree).toBeHidden();
+  const banner = page.getByRole('region', { name: 'Family on the map' });
+  await expect(banner).toContainText(`Descendants of ${parentName}.`);
+  await banner.getByRole('button', { name: 'Tree' }).click();
+  await expect(name).toHaveText(parentName);
+  // The first Escape closes the tree, the second lets everybody look alike.
+  await page.keyboard.press('Escape');
+  await expect(banner).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(banner).toBeHidden();
+  expect(problems).toEqual([]);
+});
+
 test('a question can be put to many worlds, and one of them visited', async ({ page }) => {
   test.setTimeout(240_000);
   const problems = await open(page, '/#seed=ember-coast');

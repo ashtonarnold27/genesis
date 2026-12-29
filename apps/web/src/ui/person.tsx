@@ -1,5 +1,5 @@
 import { type Citizen, NEEDS, PERSON_FIELDS, type Spot, TIES, type Who } from '@genesis/protocol';
-import { Crosshair, X } from 'lucide-react';
+import { Crosshair, Network, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Session } from '../state/session';
 import { useStore } from '../state/store';
@@ -99,6 +99,14 @@ export function PersonPanel({ session }: { session: Session }) {
             </ul>
           </Section>
         )}
+        <button
+          type="button"
+          className={css.meet}
+          onClick={() => session.openFamily(citizen.who.id)}
+        >
+          <Network aria-hidden />
+          Family tree
+        </button>
         <Section title="Life so far">
           <ol className={css.story}>
             {citizen.events.toReversed().map(({ day, moment, other, idea }) => (
@@ -187,9 +195,13 @@ function Meter({ name, level }: { name: string; level: number }) {
 
 export function PersonLink({ session, who }: { session: Session; who: Who }) {
   const alive = useStore((s) => positionOf(s.frame?.people, who.id) !== null);
-  if (!alive) return <span className={css.strong}>{who.name}</span>;
   return (
-    <button type="button" className={css.link} onClick={() => session.selectPerson(who.id, true)}>
+    <button
+      type="button"
+      className={css.link}
+      title={alive ? undefined : 'No longer alive. Opens their family tree.'}
+      onClick={() => (alive ? session.selectPerson(who.id, true) : session.openFamily(who.id))}
+    >
       {who.name}
     </button>
   );

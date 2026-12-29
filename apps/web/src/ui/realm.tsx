@@ -1,6 +1,6 @@
 import { type Realm, STANCES } from '@genesis/protocol';
 import { realmColour } from '@genesis/renderer';
-import { Castle, X } from 'lucide-react';
+import { Castle, Network, X } from 'lucide-react';
 import type { Session } from '../state/session';
 import { useStore } from '../state/store';
 import css from './app.module.css';
@@ -76,6 +76,12 @@ function Details({ session, realm }: { session: Session; realm: Realm }) {
             <Castle aria-hidden />
             Visit {seat ?? 'the capital'}
           </button>
+          {ruler && (
+            <button type="button" className={css.meet} onClick={() => session.openFamily(ruler.id)}>
+              <Network aria-hidden />
+              Family of {ruler.name}
+            </button>
+          )}
         </Section>
         {realm.decided !== null && (
           <Section title="Why" aside={dayText(realm.decided).toLowerCase()}>

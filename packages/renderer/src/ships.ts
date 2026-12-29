@@ -81,7 +81,7 @@ flat out float vId;
 
 void main() {
   vShip = float(aWho.z > 1.5);
-  vCargo = float(aWho.y > 14.5 && aWho.y < 15.5);
+  vCargo = float(mod(aWho.y, 32.0) > 14.5 && mod(aWho.y, 32.0) < 15.5);
   vId = aWho.x;
   float scale = 1.0 / uPixel;
   // Half the length of the hull, in pixels: readable from afar, and in keeping

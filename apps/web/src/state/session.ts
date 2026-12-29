@@ -97,6 +97,9 @@ export class Session {
           failure: this.#mapless,
           selection: null,
           person: null,
+          kinOf: null,
+          family: null,
+          kinShown: false,
           realm: null,
           realms: frame.roads?.realms ?? [],
           annals: frame.roads?.annals ?? [],
@@ -109,6 +112,7 @@ export class Session {
           painting: false,
         });
         this.#newLand = null;
+        this.#view?.setKin(null);
         this.#actedOn = -1;
         this.#view?.setWorld(world, frame);
         if (this.#pendingCamera) {
@@ -125,6 +129,10 @@ export class Session {
         const previous = get().frame;
         if (frame.seek === this.#lastSeek) set({ bound: null });
         set(frame.history ? { frame, history: frame.history } : { frame });
+        if (frame.family && frame.family.id === get().kinOf) {
+          set({ family: frame.family });
+          this.#showKin();
+        }
         if (frame.roads) {
           const { realms, annals, harbours } = frame.roads;
           set({ realms, annals, harbours });
@@ -492,6 +500,31 @@ export class Session {
     void this.select(null);
     set({ realm: id });
     if (id !== null) this.setLayer('realms');
+  }
+
+  /** Looks into the family of somebody, who may be long dead. */
+  openFamily(id: number): void {
+    if (id !== get().kinOf) {
+      set({ kinOf: id, family: null, kinShown: false });
+      this.#showKin();
+      this.#engine.watchFamily(id);
+    }
+    set({ dialog: 'family' });
+  }
+
+  /** Lets their descendants stand out on the map, or forgets about them. */
+  showKin(shown: boolean): void {
+    if (shown) set({ kinShown: true, dialog: null });
+    else {
+      set({ kinShown: false, kinOf: null, family: null });
+      this.#engine.watchFamily(null);
+    }
+    this.#showKin();
+  }
+
+  #showKin(): void {
+    const { family, kinShown } = get();
+    this.#view?.setKin(kinShown && family ? new Set([family.id, ...family.kin]) : null);
   }
 
   setFollowing(following: boolean): void {

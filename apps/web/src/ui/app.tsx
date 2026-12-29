@@ -7,6 +7,7 @@ import { AnalyticsDialog } from './analytics';
 import css from './app.module.css';
 import { ChronicleDialog, HelpDialog, NewWorldDialog, SavesDialog } from './dialogs';
 import { ExperimentsDialog } from './experiments';
+import { FamilyDialog, KinBanner } from './family';
 import { Inspector } from './inspector';
 import { LayerPanel } from './layer-panel';
 import { MapCorner } from './map-corner';
@@ -64,6 +65,7 @@ export function App({ session }: { session: Session }) {
             <TimeBar session={session} />
             <MapCorner session={session} />
           </div>
+          <KinBanner session={session} />
           <ToolsPanel session={session} />
           <TimelinePanel session={session} />
         </div>
@@ -91,6 +93,7 @@ export function App({ session }: { session: Session }) {
       {dialog === 'chronicle' && <ChronicleDialog session={session} />}
       {dialog === 'analytics' && <AnalyticsDialog session={session} />}
       {dialog === 'experiments' && <ExperimentsDialog session={session} />}
+      {dialog === 'family' && <FamilyDialog session={session} />}
       {dialog === 'help' && <HelpDialog session={session} />}
       <div role="status">
         {notice && (
@@ -170,6 +173,7 @@ function useShortcuts(session: Session): void {
       if (event.key === ' ' && !target.closest('button')) session.setPlaying(!playing);
       else if (event.key === 'Escape' && tool) session.pickTool(null);
       else if (event.key === 'g') session.toggleTools();
+      else if (event.key === 'Escape' && useStore.getState().kinShown) session.showKin(false);
       else if (event.key === 'Escape') void session.select(null);
       else if (event.key === 'm') session.meetSomeone();
       else if (event.key === 't') session.toggleTimeline();

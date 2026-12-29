@@ -6,6 +6,7 @@ import {
   CIVICS,
   type Citizen,
   DAYS_PER_YEAR,
+  DEATHS,
   dateFromTick,
   FORMS,
   GOODS,
@@ -16,6 +17,7 @@ import {
   POLICIES,
   REASONS,
   type Realm,
+  type Relative,
   type Site,
   type Spot,
   seasonName,
@@ -510,6 +512,36 @@ export function tollText({ kind }: Act, { dead, homes, touched }: Toll): string 
     default:
       return died || ruined ? `${[died, ruined].filter(Boolean).join(', ')}.` : 'Nobody was hurt.';
   }
+}
+
+const yearOf = (day: number) => dateFromTick(Math.max(0, day)).year;
+
+/** When somebody lived, such as "Born in year 41, died of old age at 56". */
+export function lifespan({ born, died, cause }: Relative): string {
+  const birth = born < 0 ? 'Born before the first year' : `Born in year ${yearOf(born)}`;
+  if (died === null) return `${birth}, alive`;
+  const age = Math.floor((died - born) / DAYS_PER_YEAR);
+  const reason = causeText(DEATHS[cause ?? 5] ?? '');
+  return `${birth}, died of ${reason} ${age === 0 ? 'in their first year' : `at ${age}`}`;
+}
+
+/** The same in few letters, such as "41–97". */
+export function lifeYears({ born, died }: Relative): string {
+  const from = born < 0 ? '' : String(yearOf(born));
+  if (died === null) return `${from || 'before 1'}–now`;
+  return `${from || 'before 1'}–${yearOf(died)}`;
+}
+
+/** What somebody led, such as "Ruler of Orrin". */
+export const ledText = ({ form, name }: { form: number; name: string }) =>
+  `${['Led the council of', 'Chief of', 'Ruler of'][form] ?? 'Led'} ${name}`;
+
+/** How many descendants live, out of everybody. */
+export function kinText(living: number, alive: number): string {
+  if (living === 0) return 'None of them are alive.';
+  const share = Math.round((100 * living) / Math.max(1, alive));
+  const count = `${living.toLocaleString()} ${living === 1 ? 'is' : 'are'} alive`;
+  return `${count}, ${share < 1 ? 'less than 1%' : `${share}%`} of everybody.`;
 }
 
 /** What people died of, such as "old age" or "the sea". */

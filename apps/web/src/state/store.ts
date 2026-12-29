@@ -2,6 +2,7 @@ import type {
   Annal,
   Branch,
   Deed,
+  Family,
   Frame,
   Realm,
   Stage,
@@ -28,7 +29,8 @@ export interface Moment {
   tick: number;
 }
 
-export type Dialog = 'new' | 'saves' | 'help' | 'chronicle' | 'analytics' | 'experiments' | null;
+export type Dialog =
+  'new' | 'saves' | 'help' | 'chronicle' | 'analytics' | 'experiments' | 'family' | null;
 
 export const SPEEDS = [
   { days: 6, label: '1×', name: '6 days a second' },
@@ -48,6 +50,12 @@ interface State {
   selection: Selection | null;
   /** Id of the person being looked at. */
   person: number | null;
+  /** Whose family is being looked at. */
+  kinOf: number | null;
+  /** What is known of that family, and who of it is alive. */
+  family: { id: number; tree: Family | null; kin: Uint32Array } | null;
+  /** Whether that family stands out on the map. */
+  kinShown: boolean;
   /** Id of the realm being looked at. */
   realm: number | null;
   /** The slow-moving parts of the latest frames that had them. */
@@ -106,6 +114,9 @@ export const useStore = create<State>()(() => ({
   night: false,
   selection: null,
   person: null,
+  kinOf: null,
+  family: null,
+  kinShown: false,
   realm: null,
   realms: [],
   annals: [],

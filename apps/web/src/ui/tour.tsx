@@ -105,7 +105,8 @@ const STEPS: readonly Step[] = [
 
 export function Tour({ session }: { session: Session }) {
   const tour = useStore((s) => s.tour);
-  const invited = useStore((s) => s.invited);
+  // The banner of a family takes the same place, and matters more.
+  const invited = useStore((s) => s.invited && !s.kinShown);
   if (tour !== null) return <Stop key={tour} session={session} index={tour} />;
   return invited ? <Invitation session={session} /> : null;
 }

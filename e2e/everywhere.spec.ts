@@ -82,6 +82,10 @@ test('nothing on the page shuts anybody out', async ({ page }) => {
   await page.getByRole('button', { name: 'Meet someone' }).click();
   await expect(page.getByRole('complementary', { name: 'Selected person' })).toBeVisible();
   await check();
+  await page.getByRole('button', { name: 'Family tree' }).click();
+  await expect(page.getByRole('dialog').getByRole('heading', { level: 3 })).toBeVisible();
+  await check();
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   for (const name of ['New world', 'Analytics', 'Experiments', 'Saved worlds', 'Help']) {
     await page.getByRole('button', { name, exact: true }).click();

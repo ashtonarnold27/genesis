@@ -1,4 +1,4 @@
-import { type Branch, YEAR_FIELDS, type YearField } from '@genesis/protocol';
+import { type Branch, DEATHS, YEAR_FIELDS, type YearField } from '@genesis/protocol';
 
 export type Year = Record<YearField, number>;
 
@@ -6,18 +6,7 @@ const WIDTH = YEAR_FIELDS.length;
 /** Years that a noisy measure is averaged over. */
 const SMOOTH = 5;
 
-export const CAUSES = [
-  'hunger',
-  'thirst',
-  'cold',
-  'injury',
-  'illness',
-  'age',
-  'plague',
-  'disaster',
-  'war',
-  'sea',
-] as const satisfies readonly YearField[];
+export const CAUSES = DEATHS;
 
 export function readYears(numbers: ArrayLike<number>): Year[] {
   return Array.from(

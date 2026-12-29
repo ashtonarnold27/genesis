@@ -185,6 +185,14 @@ export interface Frame {
   history: Uint32Array<ArrayBuffer> | null;
   /** The person being watched, or null if there is none or they have died. */
   citizen: Citizen | null;
+  /** The family being looked at. Null if there is nothing new to say about it. */
+  family: {
+    id: number;
+    /** Null before they were born. */
+    tree: Family | null;
+    /** Ids of their living descendants, in order. */
+    kin: Uint32Array<ArrayBuffer>;
+  } | null;
   /** Present climate, as changed by commands. */
   warmth: number;
   rainfall: number;
@@ -443,6 +451,19 @@ export const YEAR_FIELDS = [
   'ideas',
   'voyages',
 ] as const;
+/** Causes of death in the order of `Cause` in the engine. All are in `YEAR_FIELDS`. */
+export const DEATHS = [
+  'hunger',
+  'thirst',
+  'cold',
+  'injury',
+  'illness',
+  'age',
+  'plague',
+  'disaster',
+  'war',
+  'sea',
+] as const satisfies readonly YearField[];
 export type YearField = (typeof YEAR_FIELDS)[number];
 
 /** Order matches `Activity` in the engine. */
@@ -503,6 +524,34 @@ export interface Option {
   goal: Spot;
   /** One weight for each of `REASONS`. The score is their sum. */
   weights: number[];
+}
+
+/** Somebody in a family, alive or long dead. Days may be negative for founders. */
+export interface Relative extends Who {
+  born: number;
+  /** Null while they live, like `cause`. */
+  died: number | null;
+  /** Index into `DEATHS`. */
+  cause: number | null;
+  /** The realm they led, with its form as in `FORMS`. */
+  led: { form: number; name: string } | null;
+  /** How many descend from them, ever and now. */
+  descendants: number;
+  living: number;
+}
+
+export interface Family {
+  who: Relative;
+  /** Mother and father, then her parents, his parents, and so on. */
+  ancestors: (Relative | null)[];
+  /** Those they had children with. */
+  partners: Relative[];
+  /** Oldest first. */
+  children: Relative[];
+  /** The first mother of their line, who came from beyond the map. */
+  foremother: Relative;
+  /** Everybody alive in the world. */
+  alive: number;
 }
 
 /** One person, as `describe` in crates/genesis-wasm/src/citizen.rs writes them. */
@@ -567,6 +616,7 @@ export type ToWorker =
   /** Asks for details of one person in every frame. Null stops that. */
   | { type: 'watch'; id: number | null }
   /** The same for one region of the map. */
+  | { type: 'watch-family'; id: number | null }
   | { type: 'watch-place'; region: number | null }
   /** In the past this starts a new branch, because history is never rewritten. */
   | { type: 'climate'; warmth: number; rainfall: number }

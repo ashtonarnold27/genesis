@@ -61,6 +61,10 @@ export class EngineClient {
     this.#send({ type: 'watch', id });
   }
 
+  watchFamily(id: number | null): void {
+    this.#send({ type: 'watch-family', id });
+  }
+
   watchPlace(region: number | null): void {
     this.#send({ type: 'watch-place', region });
   }

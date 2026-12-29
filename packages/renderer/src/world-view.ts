@@ -190,6 +190,7 @@ export class WorldView {
   #layerFrom = 0;
   #layerTo = 0;
   #layerMix = 1;
+  #kin: ReadonlySet<number> | null = null;
   #cameraKey = '';
   #brush: Brush | null = null;
   /** Where the pointer is, in pixels. */
@@ -210,6 +211,7 @@ export class WorldView {
     uLayerTo: { value: 0, type: 'f32' },
     uLayerMix: { value: 1, type: 'f32' },
     uNatural: { value: 1, type: 'f32' },
+    uFamily: { value: 0, type: 'f32' },
     uRealmsShown: { value: 0, type: 'f32' },
     uTrade: { value: 0, type: 'f32' },
     uProgress: { value: 1, type: 'f32' },
@@ -562,7 +564,7 @@ export class WorldView {
   }
 
   #moveCrowd(scene: Scene, people: Float32Array): void {
-    scene.crowd.update(people, this.#progress);
+    scene.crowd.update(people, this.#progress, this.#kin);
     this.#progress = this.#options.still ? 1 : 0;
     fill(scene.people, scene.crowd.data);
     fill(scene.ships, scene.crowd.sailors());
@@ -593,6 +595,12 @@ export class WorldView {
     });
     const shader = Shader.from({ gl, resources: { ...textures, view: this.#uniforms } });
     return { mesh: new Mesh({ geometry, shader }), buffer, stride };
+  }
+
+  /** Lets a family stand out from everybody else. Null shows all alike. */
+  setKin(kin: ReadonlySet<number> | null): void {
+    this.#kin = kin;
+    this.#uniforms.uniforms.uFamily = kin ? 1 : 0;
   }
 
   /** Marks a person, where they are heading and the places they remember. */

@@ -79,7 +79,7 @@ fn annal(tell: &Teller<'_>, entry: &Entry) -> String {
     )
 }
 
-fn name(tell: &Teller<'_>, key: u32) -> String {
+pub fn name(tell: &Teller<'_>, key: u32) -> String {
     let (region, band) = Realm::named_after(key);
     place_name(tell.seed, tell.simulation.land(), region, band)
 }
