@@ -142,7 +142,11 @@ function Others({ session, comparison }: { session: Session; comparison: Compari
     <p className={css.others}>
       Compare with
       {others.map((branch) => (
-        <button key={branch.id} type="button" onClick={() => void session.compare(branch.id)}>
+        <button
+          key={branch.id}
+          type="button"
+          onClick={() => void session.studio.compare(branch.id)}
+        >
           {branchName(branch, branches)}
         </button>
       ))}

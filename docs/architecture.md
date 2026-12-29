@@ -23,7 +23,7 @@ flowchart LR
 
 - **The engine** ([`crates`](../crates)) is Rust and knows nothing of browsers. It can make a world, let days pass, accept commands, and describe what it holds.
 - **The worker** ([`apps/web/src/engine`](../apps/web/src/engine)) decides when days pass. `Pacer` turns a speed into a number of days, and `Timeline` keeps the branches and keyframes that time travel needs.
-- **The page** draws and listens. [`WorldView`](../packages/renderer/src/world-view.ts) owns the canvas and its frame loop. React draws panels and never takes part in a frame. [`Session`](../apps/web/src/state/session.ts) stands between them.
+- **The page** draws and listens. [`WorldView`](../packages/renderer/src/world-view.ts) owns the canvas and its frame loop. React draws panels and never takes part in a frame. [`Session`](../apps/web/src/state/session.ts) stands between them, and [`Studio`](../apps/web/src/state/studio.ts) makes what takes a journey through history: films, books and comparisons.
 
 The **laboratory** ([`apps/web/src/lab`](../apps/web/src/lab)) starts workers of its own, one world in each, to [put a question to many worlds](adr/0018-experiments.md). `npm run ask` uses the same files from a terminal.
 

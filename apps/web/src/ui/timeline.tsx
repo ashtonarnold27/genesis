@@ -148,21 +148,21 @@ function Panel({ session }: { session: Session }) {
             <Tool
               name="Make a film of this timeline"
               icon={Clapperboard}
-              run={() => void session.makeFilm()}
+              run={() => void session.studio.film()}
               text="Film"
             />
           )}
           <Tool
             name="Write a book about this timeline"
             icon={BookOpen}
-            run={() => void session.makeBook()}
+            run={() => void session.studio.book()}
             text="Book"
           />
           {branches.length > 1 && (
             <Tool
               name="Compare this timeline with another"
               icon={SquareSplitHorizontal}
-              run={() => void session.compare()}
+              run={() => void session.studio.compare()}
               text="Compare"
             />
           )}

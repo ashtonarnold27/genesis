@@ -2,7 +2,6 @@ import {
   ACTIVITIES,
   type Act,
   type Change,
-  type Citizen,
   DAYS_PER_YEAR,
   type Deed,
   dateFromTick,
@@ -17,13 +16,9 @@ import {
   type WorldSettings,
 } from '@genesis/protocol';
 import { type LayerId, WorldView } from '@genesis/renderer';
-import { gather } from '../book/gather';
-import { toPages } from '../book/pages';
-import { gather as compare } from '../compare/gather';
 import { EngineClient } from '../engine/client';
 import { workBy } from '../engine/timeline';
-import { planFilm } from '../film/plan';
-import { Recorder } from '../film/recorder';
+import { download, fileName, shrink } from '../saves/download';
 import { ENDING, packWorld, readWorld } from '../saves/file';
 import { loadShowcase } from '../saves/showcase';
 import { type Save, SaveStore } from '../saves/store';
@@ -32,8 +27,9 @@ import { positionOf } from '../ui/person';
 import { isJourney, tollText } from '../ui/words';
 import { toLink } from './link';
 import { fromMomentLink, type MomentLink, toMomentLink, toStep } from './moment-link';
-import { type Cell, type Making, type Moment, notify, SPEEDS, useStore } from './store';
-import { dayFor, endOf, playhead, rivalOf, sharedUntil } from './timeline';
+import { type Cell, type Moment, notify, SPEEDS, useStore } from './store';
+import { Studio } from './studio';
+import { endOf, playhead, sharedUntil } from './timeline';
 import { isBrush, toolFor } from './tools';
 
 const set = useStore.setState;
@@ -70,6 +66,8 @@ export type Moored = Pick<Save, 'snapshot' | 'timeline'> & Partial<Pick<Save, 'c
 
 export class Session {
   readonly saves = new SaveStore();
+  /** Makes films, books and comparisons. */
+  readonly studio: Studio;
   #engine: EngineClient;
   #view: WorldView | null = null;
   /** Why there is no map, which no other world can change. */
@@ -84,8 +82,6 @@ export class Session {
   /** The next place to scrub to. At most one request goes out per picture. */
   #scrubFrame: number | null = null;
   #lastSeek = 0;
-  /** Who waits for the day that was asked for last. */
-  #arrived: ((frame: Frame) => void) | null = null;
   /** Numbers the strokes of the brush, and every other act. */
   #stroke = 0;
   #timelineWasOpen = false;
@@ -98,6 +94,14 @@ export class Session {
 
   constructor(options: { still: boolean }) {
     this.#still = options.still;
+    this.studio = new Studio({
+      view: () => this.#view,
+      host: () => this.#host,
+      still: this.#still || this.#reducedMotion,
+      pause: () => this.setPlaying(false),
+      goTo: (moment, grow) => this.goTo(moment, grow),
+      watch: (person) => this.#engine.watch(person),
+    });
     this.#engine = new EngineClient({
       onProgress: (stage, fraction) => {
         const { building } = get();
@@ -155,8 +159,7 @@ export class Session {
         if (this.#newLand) this.#showLand(this.#newLand, frame);
         else this.#view?.setFrame(frame);
         if (frame.seek === this.#lastSeek && frame.heading === null) {
-          this.#arrived?.(frame);
-          this.#arrived = null;
+          this.studio.arrived(frame);
         }
         this.#replayActs(frame, previous);
         this.#attend(frame, previous);
@@ -784,181 +787,6 @@ export class Session {
     const picture = await this.#view?.capture();
     if (world && picture) download(picture, `${fileName(world.settings.seed)}.png`);
   }
-
-  /**
-   * Makes a film of this timeline, from its first day to its last.
-   *
-   * The engine lives through it again, and every picture waits for its day. So
-   * the film runs smoothly even where the simulation does not.
-   */
-  async makeFilm(): Promise<void> {
-    const { world, frame, branches, making } = get();
-    const view = this.#view;
-    const line = branches.find(({ id }) => id === frame?.branch);
-    if (!world || !frame || !view || !line || !this.#host || making) return;
-    const from: Moment = { branch: line.id, tick: frame.tick };
-    const last = endOf(line, frame);
-    if (last < DAYS_PER_YEAR) {
-      notify('Let a year or more go by first.');
-      return;
-    }
-    this.setPlaying(false);
-    const { ticks, pace } = planFilm(0, last);
-    const box = this.#host.getBoundingClientRect();
-    // Encoders want even numbers, and nobody needs more than this.
-    const share = Math.min(1920, Math.max(1280, box.width)) / box.width;
-    const even = (length: number) => 2 * Math.round((length * share) / 2);
-    const picture = document.createElement('canvas');
-    [picture.width, picture.height] = [even(box.width), even(box.height)];
-    set({
-      making: { what: 'film', done: 0 },
-      selection: null,
-      person: null,
-      realm: null,
-      following: false,
-    });
-    view.setOptions({ still: true });
-    view.camera?.keepInside();
-    let recorder: Recorder | null = null;
-    try {
-      recorder = await Recorder.open(picture.width, picture.height, pace);
-      for (const [i, tick] of ticks.entries()) {
-        const shown = await this.#arrive({ branch: line.id, tick });
-        if (!get().making) return;
-        view.paint(picture);
-        caption(picture, world.settings.seed, shown);
-        await recorder.add(picture);
-        set({ making: { what: 'film', done: (i + 1) / ticks.length } });
-      }
-      const film = await recorder.finish();
-      download(film, `${fileName(world.settings.seed)}.webm`);
-      notify(`Film saved. It lasts ${Math.round(ticks.length / pace)} seconds.`);
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'The film could not be made.');
-    } finally {
-      recorder?.cancel();
-      set({ making: null });
-      view.setOptions({ still: this.#still || this.#reducedMotion });
-      this.goTo(from);
-    }
-  }
-
-  /**
-   * Writes a book about this timeline. Like a film, it is made by travelling
-   * through history, but it only stops once for each chapter.
-   */
-  async makeBook(): Promise<void> {
-    const { world, frame, branches } = get();
-    const line = branches.find(({ id }) => id === frame?.branch);
-    if (!world || !frame || !line) return;
-    const last = endOf(line, frame);
-    if (last < DAYS_PER_YEAR) {
-      notify('Let a year or more go by first.');
-      return;
-    }
-    await this.#travel('book', async (view, journey) => {
-      const material = await gather({
-        ...journey,
-        world,
-        view,
-        last,
-        arrive: (tick) => this.#arrive({ branch: line.id, tick }),
-        meet: (id) => this.#lookInto(id),
-      });
-      if (!material) return;
-      const name = `${fileName(world.settings.seed)}-history.html`;
-      set({ book: { pages: toPages(material), name }, dialog: 'book' });
-    });
-  }
-
-  /** Holds this timeline against another one, by default the one it left. */
-  async compare(rival?: number): Promise<void> {
-    const { world, frame, branches } = get();
-    const line = branches.find(({ id }) => id === frame?.branch);
-    if (!world || !frame || !line) return;
-    const other =
-      rival === undefined ? rivalOf(branches, line) : branches.find((b) => b.id === rival);
-    if (!other || other === line) return;
-    // The older one goes to the left.
-    const pair = other.id < line.id ? ([other, line] as const) : ([line, other] as const);
-    const tick = dayFor({ branches, frame }, line, other);
-    await this.#travel('comparison', async (view, journey) => {
-      const arrive = (moment: Moment) => this.#arrive(moment, true);
-      const comparison = await compare({ ...journey, world, view, tick, pair, arrive });
-      if (comparison) set({ comparison, dialog: 'compare' });
-    });
-  }
-
-  /** Goes through history for some purpose, and puts everything back after. */
-  async #travel(
-    what: Making['what'],
-    job: (
-      view: WorldView,
-      journey: { report: (done: number) => void; stopped: () => boolean },
-    ) => Promise<void>,
-  ): Promise<void> {
-    const { frame, making, layer, clouds, night } = get();
-    const view = this.#view;
-    const camera = view?.camera;
-    if (!frame || !view || !camera || making) return;
-    const from: Moment = { branch: frame.branch, tick: frame.tick };
-    this.setPlaying(false);
-    const { x, y, scale } = camera;
-    set({
-      making: { what, done: 0 },
-      dialog: null,
-      ...{ selection: null, person: null, realm: null, following: false },
-    });
-    view.markPerson(null);
-    view.setOptions({ still: true, clouds: false, night: false });
-    try {
-      await job(view, {
-        report: (done) => get().making && set({ making: { what, done } }),
-        stopped: () => get().making === null,
-      });
-    } catch {
-      notify(`The ${what} could not be made.`);
-    } finally {
-      set({ making: null });
-      this.#engine.watch(null);
-      view.setOptions({ still: this.#still || this.#reducedMotion, clouds, night });
-      view.setLayer(layer);
-      view.camera?.moveTo(x, y, scale);
-      this.goTo(from);
-    }
-  }
-
-  downloadBook(): void {
-    const { book } = get();
-    if (book) download(new Blob([book.pages], { type: 'text/html' }), book.name);
-  }
-
-  /** Waits until the engine has told what is on somebody's mind. */
-  async #lookInto(id: number): Promise<Citizen | null> {
-    this.#engine.watch(id);
-    for (let tries = 0; tries < 60; tries++) {
-      const citizen = get().frame?.citizen;
-      if (citizen?.who.id === id) return citizen;
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    return null;
-  }
-
-  stopMaking(): void {
-    const { frame } = get();
-    set({ making: null });
-    // Whoever waits to arrive somewhere looks up now, and sees that it is over.
-    if (frame) this.#arrived?.(frame);
-    this.#arrived = null;
-  }
-
-  /** Travels to a day, and waits until it is on the map. */
-  #arrive(moment: Moment, grow = false): Promise<Frame> {
-    return new Promise((resolve) => {
-      this.#arrived = resolve;
-      this.goTo(moment, grow);
-    });
-  }
 }
 
 /** The region that a cell lies in, numbered as the engine does. */
@@ -967,46 +795,4 @@ function regionAt(world: WorldData, { x, y }: Cell): number {
     Math.floor(y / REGION_CELLS) * Math.ceil(world.width / REGION_CELLS) +
     Math.floor(x / REGION_CELLS)
   );
-}
-
-async function shrink(picture: Blob, width: number): Promise<Blob> {
-  const bitmap = await createImageBitmap(picture);
-  const height = Math.round((width * bitmap.height) / bitmap.width);
-  const canvas = new OffscreenCanvas(width, height);
-  canvas.getContext('2d')?.drawImage(bitmap, 0, 0, width, height);
-  bitmap.close();
-  return canvas.convertToBlob({ type: 'image/webp', quality: 0.8 });
-}
-
-const fileName = (seed: string) => `genesis-${seed.replace(/[^\p{L}\p{N}]+/gu, '-')}`;
-
-function download(file: Blob, name: string): void {
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(file);
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
-}
-
-/** Writes which world this is, and when, into the corner of a picture. */
-function caption(picture: HTMLCanvasElement, seed: string, frame: Frame): void {
-  const pen = picture.getContext('2d');
-  if (!pen) return;
-  const size = picture.height / 26;
-  const left = size * 1.1;
-  const bottom = picture.height - size * 1.2;
-  const shade = pen.createLinearGradient(0, picture.height - size * 6, 0, picture.height);
-  shade.addColorStop(0, 'rgb(4 7 10 / 0)');
-  shade.addColorStop(1, 'rgb(4 7 10 / 0.72)');
-  pen.fillStyle = shade;
-  pen.fillRect(0, picture.height - size * 6, picture.width, size * 6);
-  pen.textBaseline = 'alphabetic';
-  pen.letterSpacing = '0px';
-  pen.fillStyle = '#eef2f6';
-  pen.font = `600 ${size * 1.25}px "Hanken Grotesk Variable", sans-serif`;
-  pen.fillText(`Year ${Math.floor(frame.tick / DAYS_PER_YEAR) + 1}`, left, bottom - size * 1.05);
-  pen.fillStyle = '#c3ccd7';
-  pen.font = `400 ${size * 0.62}px "Hanken Grotesk Variable", sans-serif`;
-  const people = frame.people.length / PERSON_FIELDS;
-  pen.fillText(`${people.toLocaleString()} people in ${seed}`, left, bottom);
 }

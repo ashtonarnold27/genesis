@@ -157,7 +157,7 @@ export function ChronicleDialog({ session }: { session: Session }) {
           ? 'Choose a line to travel to that day.'
           : 'Nothing worth telling has happened yet. Realms form once settlements grow.'}
       </p>
-      <button type="button" className={css.meet} onClick={() => void session.makeBook()}>
+      <button type="button" className={css.meet} onClick={() => void session.studio.book()}>
         <BookOpen aria-hidden />
         Turn it into a book
       </button>

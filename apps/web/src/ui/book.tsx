@@ -17,7 +17,7 @@ export function BookDialog({ session }: { session: Session }) {
         <button
           type="button"
           className={`${shared.button} ${shared.primary}`}
-          onClick={() => session.downloadBook()}
+          onClick={() => session.studio.downloadBook()}
         >
           <Download aria-hidden />
           Save as a file

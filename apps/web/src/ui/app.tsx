@@ -144,7 +144,7 @@ function Making({ session }: { session: Session }) {
         <i style={{ transform: `scaleX(${done})` }} />
       </div>
       <p className={css.note}>{MADE[what].hint}</p>
-      <button type="button" className={css.button} onClick={() => session.stopMaking()}>
+      <button type="button" className={css.button} onClick={() => session.studio.stop()}>
         Cancel
       </button>
     </section>
@@ -209,7 +209,7 @@ function useShortcuts(session: Session): void {
       const target = event.target as HTMLElement;
       const { playing, world, tool, making } = useStore.getState();
       if (making) {
-        if (event.key === 'Escape') session.stopMaking();
+        if (event.key === 'Escape') session.studio.stop();
         return;
       }
       // The page itself knows first when a dialog has closed. The store only
