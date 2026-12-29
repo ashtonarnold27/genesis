@@ -39,17 +39,17 @@ It takes one to two seconds. The result is called `World`, and never changes unl
 
 `Simulation::advance` in [`genesis-sim`](../crates/genesis-sim/src/lib.rs) runs the systems in a fixed order:
 
-| Step         | What happens                                                                           | Where            |
-| ------------ | -------------------------------------------------------------------------------------- | ---------------- |
-| Settle       | People notice that the land changed: homes under water, new ground                     | `lib.rs`         |
-| Weather      | Warmth, rain, snow and soil water for each region                                      | `environment.rs` |
-| Plants, game | Wild food grows back                                                                   | `ecology.rs`     |
-| Fire         | Burns, spreads downwind, goes out                                                      | `fires.rs`       |
-| Hardship     | Plague spreads and fire hurts those in its way                                         | `ordeal.rs`      |
-| Places       | Crops grow, stores spoil, prices drift                                                 | `works.rs`       |
-| Roads        | Paths that nobody walks grow over                                                      | `roads.rs`       |
-| Realms       | Once a month: allegiance, tribute, pacts, wars and revolts                             | `realms.rs`      |
-| People       | One after another: needs rise, the current task goes on, and now and then a new choice | `people`         |
+| Step         | What happens                                                                                                   | Where            |
+| ------------ | -------------------------------------------------------------------------------------------------------------- | ---------------- |
+| Settle       | People notice that the land changed: homes under water, new ground                                             | `lib.rs`         |
+| Weather      | Warmth, rain, snow and soil water for each region                                                              | `environment.rs` |
+| Plants, game | Wild food grows back                                                                                           | `ecology.rs`     |
+| Fire         | Burns, spreads downwind, goes out                                                                              | `fires.rs`       |
+| Hardship     | Plague spreads and fire hurts those in its way                                                                 | `ordeal.rs`      |
+| Places       | Crops grow, stores spoil, prices drift                                                                         | `works.rs`       |
+| Roads        | Paths that nobody walks grow over                                                                              | `roads.rs`       |
+| Realms       | Once a month: allegiance, tribute, pacts, wars and revolts                                                     | `realms.rs`      |
+| People       | Storms take boats. Then one after another: needs rise, the current task goes on, and now and then a new choice | `people`         |
 
 People come last and one at a time, so each sees what those before them did that morning. The one who takes the last berries leaves none for the next.
 
@@ -88,6 +88,7 @@ About every 80 ms, the worker sends a frame: weather, plants and hazards for eac
 | An idea               | `ideas.rs`                                                                                    |
 | A disaster or a brush | `Deed` in `acts.rs`, then `deeds.rs`                                                          |
 | A map layer           | `layers.ts` and the shader                                                                    |
+| A way to travel       | `sea.rs` for the lanes, then `journey.rs`                                                     |
 | A chart               | `analytics.ts`                                                                                |
 
 ## How it is tested

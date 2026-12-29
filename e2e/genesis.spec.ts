@@ -225,6 +225,14 @@ test('a new world can be made and its link shared', async ({ page }) => {
   await page.getByRole('button', { name: 'Create world' }).click();
   await expect(page.getByRole('banner').getByText('test & trial')).toBeVisible();
   expect(new URL(page.url()).hash).toBe('#seed=test+%26+trial');
+
+  await page.keyboard.press('n');
+  await page.getByLabel('Seed', { exact: true }).fill('atoll');
+  await page.getByRole('button', { name: 'Islands', exact: true }).click();
+  await expect(page.getByRole('slider', { name: 'Islands' })).toHaveValue('1');
+  await page.getByRole('button', { name: 'Create world' }).click();
+  await expect(page.getByRole('banner').getByText('atoll')).toBeVisible();
+  expect(new URL(page.url()).hash).toBe('#seed=atoll&land=0.32&islands=1');
 });
 
 test('history can be revisited, changed and saved', async ({ page }) => {

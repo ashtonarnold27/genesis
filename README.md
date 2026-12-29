@@ -10,7 +10,7 @@ _270 years of one world. Nobody drew any of it. The film was made with the butto
 
 Genesis grows whole worlds from a few words. Plates collide and raise mountains, rivers carve them down, winds carry rain, and snow comes and goes with the seasons. Then people arrive: five small bands who gather, hunt, make friends, raise children and spread across the land. In time somebody works out how to grow food, and camps turn into villages. Nobody scripts what they do. You can click any of them and see why they did it.
 
-There is no server, no account and no paid service. The engine is written in Rust, compiled to about 170 KB of compressed WebAssembly, and runs on your own machine.
+There is no server, no account and no paid service. The engine is written in Rust, compiled to about 190 KB of compressed WebAssembly, and runs on your own machine.
 
 ## If you have five minutes
 
@@ -24,7 +24,8 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **People with minds of their own.** Everyone has needs, a character, friends, family and a memory of places, which may be out of date or hearsay. They weigh up what to do from that, and you can see the exact numbers.
 - **Settlements nobody placed.** Farming has to be invented. Good soil and company hold people, paths wear into roads, and a few towns grow into walled cities fed by the country around them.
 - **An economy without a price list.** Each village values goods by what it has and lacks. News of a market travels by word of mouth, and traders walk after it.
-- **Realms that rise and fall.** Leaders weigh trust, need and ambition before they make a pact or go to war. Ten ideas, from pottery to coinage, are thought of at work and spread with travellers.
+- **Ships, once somebody thinks of them.** A person who fishes invents the boat, and a weaver the sail. Trade finds the sea lanes, families settle islands nobody could walk to, and storms take some of them.
+- **Realms that rise and fall.** Leaders weigh trust, need and ambition before they make a pact or go to war. Twelve ideas, from pottery to coinage, are thought of at work and spread with travellers.
 - **Worlds with causes.** Plates raise mountains, rivers carve them down, and deserts lie where the air arrives dry.
 - **Time travel and branches.** Go to any day that has passed and see it exactly as it was. Change something, and compare the two histories.
 - **God mode.** Raise mountains, flood valleys, or send drought, plague, fire and volcanoes. Rivers find new beds, and people cope or move away.
@@ -71,16 +72,16 @@ flowchart LR
   UI <--> DB[(IndexedDB)]
 ```
 
-| Path                      | Responsibility                                   |
-| ------------------------- | ------------------------------------------------ |
-| `crates/genesis-core`     | Random streams, noise, grids, hashing            |
-| `crates/genesis-worldgen` | Plates, erosion, climate, rivers, biomes         |
-| `crates/genesis-sim`      | Clock, weather, wild food, people, trade, realms |
-| `crates/genesis-wasm`     | Browser bindings                                 |
-| `crates/genesis-cli`      | Worlds, fingerprints and timings from a terminal |
-| `packages/protocol`       | Messages between the page and the worker         |
-| `packages/renderer`       | Shaders, camera and input                        |
-| `apps/web`                | Interface, worker and saves                      |
+| Path                      | Responsibility                                          |
+| ------------------------- | ------------------------------------------------------- |
+| `crates/genesis-core`     | Random streams, noise, grids, hashing                   |
+| `crates/genesis-worldgen` | Plates, erosion, climate, rivers, biomes                |
+| `crates/genesis-sim`      | Clock, weather, wild food, people, trade, ships, realms |
+| `crates/genesis-wasm`     | Browser bindings                                        |
+| `crates/genesis-cli`      | Worlds, fingerprints and timings from a terminal        |
+| `packages/protocol`       | Messages between the page and the worker                |
+| `packages/renderer`       | Shaders, camera and input                               |
+| `apps/web`                | Interface, worker and saves                             |
 
 The same seed gives the same world to the last bit, in the browser and natively, and a test proves it on every change. [How Genesis is built](docs/architecture.md) is a tour of the code, and the [decision records](docs/adr) give the reasoning behind the main choices.
 
