@@ -6,10 +6,15 @@
 
 pub mod calendar;
 mod codec;
+pub mod crafts;
 pub mod ecology;
 pub mod environment;
 pub mod land;
+pub mod market;
 pub mod people;
+pub mod roads;
+pub mod survey;
+pub mod works;
 
 use genesis_core::StateHasher;
 use genesis_worldgen::World;
@@ -20,11 +25,13 @@ use codec::{Reader, Writer};
 use ecology::Ecology;
 use environment::Environment;
 use land::Land;
-use people::People;
 use people::record::EPOCH;
+use people::{People, Surroundings};
+use roads::Roads;
+use works::Works;
 
 /// Raise this whenever the same inputs would produce different state.
-pub const ENGINE_VERSION: u32 = 2;
+pub const ENGINE_VERSION: u32 = 4;
 
 /// An outside influence on the world. Commands are the only way in.
 ///
@@ -56,6 +63,8 @@ pub struct Simulation {
     environment: Environment,
     land: Land,
     ecology: Ecology,
+    works: Works,
+    roads: Roads,
     people: People,
 }
 
@@ -64,7 +73,8 @@ impl Simulation {
         let environment = Environment::new(world);
         let land = Land::new(world);
         let ecology = Ecology::new(&land);
-        let people = People::new(world.params.seed, &land, &ecology, &environment);
+        let (works, roads) = (Works::new(world.params.seed, &land), Roads::new(&land));
+        let people = People::new(world.params.seed, &land, &ecology, &environment, &works);
         Self {
             world_hash: world.hash(),
             tick: 0,
@@ -72,6 +82,8 @@ impl Simulation {
             environment,
             land,
             ecology,
+            works,
+            roads,
             people,
         }
     }
@@ -111,6 +123,14 @@ impl Simulation {
         &self.ecology
     }
 
+    pub fn works(&self) -> &Works {
+        &self.works
+    }
+
+    pub fn roads(&self) -> &Roads {
+        &self.roads
+    }
+
     pub fn people(&self) -> &People {
         &self.people
     }
@@ -143,8 +163,18 @@ impl Simulation {
         for _ in 0..days {
             self.environment.step(self.tick);
             self.ecology.step(&self.land, &self.environment);
+            self.people.gather();
+            self.works.step(&self.land, &self.environment, self.people.crowd());
+            self.roads.step();
             let today = self.today();
-            self.people.step(&self.land, &mut self.ecology, &self.environment, today);
+            let mut surroundings = Surroundings {
+                land: &self.land,
+                environment: &self.environment,
+                ecology: &mut self.ecology,
+                works: &mut self.works,
+                roads: &mut self.roads,
+            };
+            self.people.step(&mut surroundings, today);
             self.tick += 1;
         }
     }
@@ -156,6 +186,8 @@ impl Simulation {
         hasher.write_u64(self.tick);
         self.environment.hash_into(&mut hasher);
         self.ecology.clone().visit(&mut hasher);
+        self.works.clone().visit(&mut hasher);
+        self.roads.clone().visit(&mut hasher);
         self.people.clone().visit(&mut hasher);
         hasher.finish()
     }
@@ -176,17 +208,26 @@ impl Simulation {
         }
         self.environment.write(&mut writer);
         self.ecology.clone().visit(&mut writer);
+        self.works.clone().visit(&mut writer);
+        self.roads.clone().visit(&mut writer);
         self.people.clone().visit(&mut writer);
         writer.finish()
     }
 
     /// Continues from a snapshot of the same world.
     pub fn restore(world: &World, bytes: &[u8]) -> Result<Self, SnapshotError> {
+        Self::restore_from(&Self::new(world), bytes)
+    }
+
+    /// Like `restore`, but takes everything fixed by the world from its first
+    /// day. That is dozens of times faster, which scrubbing depends on.
+    pub fn restore_from(origin: &Self, bytes: &[u8]) -> Result<Self, SnapshotError> {
+        debug_assert!(origin.tick == 0 && origin.log.is_empty(), "the origin must be untouched");
         let mut reader = Reader::new(bytes)?;
         if reader.u32()? != ENGINE_VERSION {
             return Err(SnapshotError::WrongVersion);
         }
-        let mut simulation = Self::new(world);
+        let mut simulation = origin.clone();
         if reader.u64()? != simulation.world_hash {
             return Err(SnapshotError::WrongWorld);
         }
@@ -198,6 +239,8 @@ impl Simulation {
         }
         simulation.environment.read(&mut reader)?;
         simulation.ecology.visit(&mut reader);
+        simulation.works.read(&mut reader)?;
+        simulation.roads.read(&mut reader)?;
         simulation.people.read(&mut reader)?;
         reader.finish()?;
         Ok(simulation)

@@ -8,11 +8,11 @@ use std::fmt::Write;
 
 use genesis_sim::Simulation;
 use genesis_sim::people::record::{Body, Choice, Event, Id, NOBODY, Place, band_of};
-use genesis_sim::people::{band_name, name};
+use genesis_sim::people::{band_name, name, place_name};
 
-struct Teller<'a> {
-    simulation: &'a Simulation,
-    seed: u64,
+pub struct Teller<'a> {
+    pub simulation: &'a Simulation,
+    pub seed: u64,
 }
 
 pub fn describe(simulation: &Simulation, seed: u64, id: Id) -> Option<String> {
@@ -20,6 +20,7 @@ pub fn describe(simulation: &Simulation, seed: u64, id: Id) -> Option<String> {
     let i = people.find(id)?;
     let tell = Teller { simulation, seed };
     let (family, plan, decision) = (&people.families[i], &people.plans[i], &people.decisions[i]);
+    let living = &people.livings[i];
     let options = decision.options[..decision.count as usize].iter().map(|o| tell.option(o));
     let mut known: Vec<&Place> =
         people.memories[i].places.iter().filter(|place| place.region > 0).collect();
@@ -34,6 +35,7 @@ pub fn describe(simulation: &Simulation, seed: u64, id: Id) -> Option<String> {
         concat!(
             r#"{{"who":{},"band":"{}","age":{},"activity":{},"goal":{},"since":{},"#,
             r#""needs":{},"stock":{:.2},"health":{:.3},"traits":{},"children":{},"carer":{},"#,
+            r#""home":{},"farming":{:.3},"taughtBy":{},"crafts":{},"cargo":{},"#,
             r#""decided":{},"options":{},"places":{},"bonds":{},"events":{}}}"#
         ),
         tell.who(id),
@@ -48,6 +50,13 @@ pub fn describe(simulation: &Simulation, seed: u64, id: Id) -> Option<String> {
         list(people.traits[i].to_array().iter().map(|value| format!("{value:.3}"))),
         people.dependents(i),
         tell.who(family.carer),
+        living.home().map_or("null".into(), |home| tell.home(home)),
+        living.farming,
+        tell.who(living.taught_by),
+        list(living.crafts.iter().map(|skill| format!("{skill:.3}"))),
+        living.cargo.load().map_or("null".into(), |(good, units)| {
+            format!(r#"{{"good":{},"units":{units:.1}}}"#, good as u8)
+        }),
         tell.day(decision.day),
         list(options),
         list(known.into_iter().map(|place| tell.place(place))),
@@ -57,7 +66,7 @@ pub fn describe(simulation: &Simulation, seed: u64, id: Id) -> Option<String> {
 }
 
 impl Teller<'_> {
-    fn who(&self, id: Id) -> String {
+    pub fn who(&self, id: Id) -> String {
         if id == NOBODY {
             return "null".into();
         }
@@ -65,14 +74,30 @@ impl Teller<'_> {
     }
 
     /// Days since the beginning. Negative for founders' births.
-    fn day(&self, day: u32) -> i64 {
+    pub fn day(&self, day: u32) -> i64 {
         i64::from(day) - i64::from(self.simulation.today()) + self.simulation.tick() as i64
     }
 
     /// Where a region's camp is, in cells.
-    fn spot(&self, region: u32) -> String {
+    pub fn spot(&self, region: u32) -> String {
         let [x, y] = self.simulation.land().regions[region as usize].camp;
         format!("[{x},{y}]")
+    }
+
+    /// Where someone lives, with its name if it has one.
+    fn home(&self, region: usize) -> String {
+        let (spot, name) = (self.spot(region as u32), self.settlement(region));
+        format!(r#"{{"spot":{spot},"name":{name}}}"#)
+    }
+
+    /// The name of a settlement in quotes, or null.
+    pub fn settlement(&self, region: usize) -> String {
+        let site = &self.simulation.works().sites[region];
+        if !site.is_settlement() {
+            return "null".into();
+        }
+        let land = self.simulation.land();
+        format!(r#""{}""#, place_name(self.seed, land, region, band_of(site.founder)))
     }
 
     fn option(&self, option: &Choice) -> String {
@@ -83,13 +108,19 @@ impl Teller<'_> {
 
     fn place(&self, place: &Place) -> String {
         format!(
-            r#"{{"spot":{},"seen":{},"bounty":{:.2},"water":{:.2},"people":{},"toldBy":{}}}"#,
+            r#"{{"spot":{},"seen":{},"bounty":{:.2},"water":{:.2},"people":{},"toldBy":{},"name":{}}}"#,
             self.spot(place.region - 1),
             self.day(place.seen),
             place.bounty,
             place.water,
             place.people,
             self.who(place.told_by),
+            // Only those who have heard of its market know it by name.
+            if place.prices.is_known() {
+                self.settlement(place.region as usize - 1)
+            } else {
+                "null".into()
+            },
         )
     }
 
@@ -109,7 +140,7 @@ fn needs(body: &Body) -> String {
     list(needs.iter().map(|need| format!("{need:.3}")))
 }
 
-fn list(items: impl Iterator<Item = String>) -> String {
+pub fn list(items: impl Iterator<Item = String>) -> String {
     let mut text = String::from("[");
     for (i, item) in items.enumerate() {
         let comma = if i > 0 { "," } else { "" };

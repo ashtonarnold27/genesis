@@ -60,6 +60,30 @@ test('a person can be met, understood and left again', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test('people settle down, and a settlement can be visited', async ({ page }) => {
+  // Farming is invented early in this world, but it still takes some decades.
+  test.setTimeout(180_000);
+  const problems = await open(page, '/#seed=early-12');
+  await page.getByRole('radio', { name: '1 year a second' }).click();
+  const visit = page.getByRole('button', { name: 'Visit the largest settlement' });
+  await expect(visit).toBeVisible({ timeout: 140_000 });
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await visit.click();
+
+  const place = page.getByRole('complementary', { name: 'Selected place' });
+  await expect(place.getByText('Homes', { exact: true })).toBeVisible();
+  await expect(place.getByText(/^Founded by/)).toBeVisible();
+  const market = place.getByRole('region', { name: 'Market' });
+  await expect(
+    market.getByRole('img', { name: /^Tools is (very )?(cheap|fair|dear)$/ }),
+  ).toBeVisible();
+  await page.getByRole('radio', { name: 'Trade' }).click();
+  await expect(page.getByText('5,000 days of food')).toBeVisible();
+  await place.getByRole('button', { name: /^Meet .+, the eldest$/ }).click();
+  await expect(page.getByRole('complementary', { name: 'Selected person' })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
 test('time passes, and a saved world continues where it stopped', async ({ page }) => {
   await open(page, '/#seed=genesis&land=0.3');
   await page.getByRole('radio', { name: '1 year a second' }).click();
@@ -88,4 +112,58 @@ test('a new world can be made and its link shared', async ({ page }) => {
   await page.getByRole('button', { name: 'Create world' }).click();
   await expect(page.getByRole('banner').getByText('test & trial')).toBeVisible();
   expect(new URL(page.url()).hash).toBe('#seed=test+%26+trial');
+});
+
+test('history can be revisited, changed and saved', async ({ page }) => {
+  const problems = await open(page, '/#seed=genesis&land=0.3');
+  const timeline = page.getByRole('region', { name: 'Timeline' });
+  const playhead = timeline.getByRole('slider', { name: 'Point in history' });
+  await page.getByRole('radio', { name: '1 year a second' }).click();
+  await expect(year(page)).toHaveText('Year 5');
+  await page.getByRole('button', { name: 'Pause' }).click();
+  // Days already under way still arrive after the click.
+  await page.waitForTimeout(500);
+  const stopped = (await year(page).textContent()) ?? '';
+  const people = page.getByRole('complementary', { name: 'Population' }).locator('p').first();
+  const latest = await people.textContent();
+
+  // Back to the beginning, and forward again to exactly the same present.
+  await playhead.press('Home');
+  await expect(year(page)).toHaveText('Year 1');
+  await expect(people).toHaveText('120');
+  await expect(timeline.getByText('Watching the past')).toBeVisible();
+  await playhead.press('End');
+  await expect(timeline.getByText('Latest day')).toBeVisible();
+  await expect(people).toHaveText(latest ?? '');
+
+  // Dragging the playhead travels too.
+  const box = await playhead.boundingBox();
+  if (!box) throw new Error('The timeline has no size');
+  await page.mouse.move(box.x + box.width * 0.05, box.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.15, box.y + 10, { steps: 4 });
+  await page.mouse.up();
+  await expect(year(page)).toHaveText(/^Year [23]$/);
+
+  // A change in the past leaves the original alone.
+  await page.getByRole('button', { name: 'Climate' }).click();
+  await page.getByRole('slider', { name: 'Temperature' }).press('ArrowRight');
+  const warmer = timeline.getByRole('button', { name: 'Watch 0.5° warmer' });
+  await expect(warmer).toHaveAttribute('aria-pressed', 'true');
+  await timeline.getByRole('button', { name: 'Watch Original' }).click();
+  await playhead.press('End');
+  await expect(year(page)).toHaveText(stopped);
+  await expect(people).toHaveText(latest ?? '');
+
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('World saved in this browser.')).toBeVisible();
+  await page.goto('about:blank');
+  await open(page, '/?still#seed=aurora');
+  await page.getByRole('button', { name: 'Saved worlds' }).click();
+  await page.getByRole('button', { name: `genesis ${stopped}, 2 timelines` }).click();
+  await expect(warmer).toBeVisible();
+  await expect(people).toHaveText(latest ?? '');
+  await warmer.click();
+  await expect(warmer).toHaveAttribute('aria-pressed', 'true');
+  expect(problems).toEqual([]);
 });

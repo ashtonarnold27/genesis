@@ -139,7 +139,12 @@ export function SavesDialog({ session }: { session: Session }) {
               <Thumbnail picture={save.thumbnail} />
               <span>
                 <strong>{save.settings.seed}</strong>
-                <small>Year {dateFromTick(save.tick).year}</small>
+                <small>
+                  Year {dateFromTick(save.tick).year}
+                  {save.timeline &&
+                    save.timeline.branches.length > 1 &&
+                    `, ${save.timeline.branches.length} timelines`}
+                </small>
                 <small>
                   Saved{' '}
                   {new Date(save.savedAt).toLocaleString(undefined, {
@@ -181,6 +186,8 @@ const KEYS: [string, string][] = [
   ['Show the whole map', '0'],
   ['Inspect a place', 'Click, or Enter for the centre'],
   ['Pause or play', 'Space'],
+  ['Go back or forward a year', '[ and ]'],
+  ['Show or hide the timeline', 'T'],
   ['Switch layer', `1 to ${LAYERS.length}`],
   ['Meet someone', 'M'],
   ['New world', 'N'],

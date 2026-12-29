@@ -1,8 +1,18 @@
-import { BIOMES, CELL_KM, type Frame, type WorldData } from '@genesis/protocol';
-import { X } from 'lucide-react';
+import { BIOMES, CELL_KM, type Frame, GOODS, type Site, type WorldData } from '@genesis/protocol';
+import { UserRound, X } from 'lucide-react';
 import type { Session } from '../state/session';
 import { type Selection, useStore } from '../state/store';
 import css from './app.module.css';
+import { positionOf } from './person';
+import {
+  commerceText,
+  cropText,
+  dayText,
+  priceLevel,
+  priceText,
+  soilText,
+  storeText,
+} from './words';
 
 /** Rivers smaller than this are streams, and are not drawn on the map. */
 const RIVER_DISCHARGE = 9;
@@ -17,10 +27,11 @@ export function Inspector({ session }: { session: Session }) {
   if (!selection || !world || !frame) return null;
 
   const { title, today, facts } = describe(world, frame, selection);
+  const { site } = frame;
   return (
     <aside className={`${css.panel} ${css.right} ${css.place}`} aria-label="Selected place">
       <div className={css.placeHead}>
-        <h2>{title}</h2>
+        <h2>{site?.name ?? title}</h2>
         <button
           type="button"
           className={css.button}
@@ -30,7 +41,11 @@ export function Inspector({ session }: { session: Session }) {
           <X aria-hidden />
         </button>
       </div>
-      <p className={css.today}>{today}</p>
+      <p className={css.today}>
+        {site?.name && `${title}, `}
+        {today}
+      </p>
+      {site && <Settlement session={session} site={site} frame={frame} />}
       <dl className={css.facts}>
         {facts.map(([name, value]) => (
           <div key={name}>
@@ -40,6 +55,108 @@ export function Inspector({ session }: { session: Session }) {
         ))}
       </dl>
     </aside>
+  );
+}
+
+/** What people have built here, and who to ask about it. */
+function Settlement({ session, site, frame }: { session: Session; site: Site; frame: Frame }) {
+  const { founder, founded, elder, band } = site;
+  const facts: [string, string][] = [['People', whole(site.people)]];
+  if (site.homes >= 0.5) facts.push(['Homes', whole(site.homes)]);
+  if (site.farmers > 0) facts.push(['Know how to farm', whole(site.farmers)]);
+  if (site.fields >= 1) {
+    facts.push(['Fields', `${whole(site.fields)} plots, ${cropText(site)}`]);
+    facts.push(['Soil', soilText(site.wear)]);
+    facts.push(['Food in store', storeText(site)]);
+  }
+  const alive = founder !== null && positionOf(frame.people, founder.id) !== null;
+  return (
+    <div className={css.settlement}>
+      <dl className={css.facts}>
+        {facts.map(([name, value]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {site.market.length > 0 && <Market session={session} site={site} />}
+      {founder && founded !== null && (
+        <p className={css.note}>
+          Founded by{' '}
+          {alive ? (
+            <button
+              type="button"
+              className={css.link}
+              onClick={() => session.selectPerson(founder.id, true)}
+            >
+              {founder.name}
+            </button>
+          ) : (
+            founder.name
+          )}{' '}
+          of the {band} people. {dayText(founded)}.
+        </p>
+      )}
+      {elder && (
+        <button
+          type="button"
+          className={css.meet}
+          onClick={() => session.selectPerson(elder.id, true)}
+        >
+          <UserRound aria-hidden />
+          Meet {elder.name}, the eldest
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** What there is of each good, what it is worth here, and who they trade with. */
+function Market({ session, site }: { session: Session; site: Site }) {
+  const trades = commerceText(site.market);
+  return (
+    <section className={css.market} aria-label="Market">
+      <h3>
+        Market<small>cheap to dear</small>
+      </h3>
+      <ul>
+        {site.market.map((ware, i) => (
+          <li key={GOODS[i]}>
+            <span>{GOODS[i]}</span>
+            <span>{whole(ware.stock)}</span>
+            <i
+              role="img"
+              aria-label={`${GOODS[i]} is ${priceText(ware)}`}
+              title={`Worth ${ware.worth.toFixed(1)} days of food each. ${ware.usual.toFixed(1)} is usual.`}
+            >
+              <b style={{ left: `${priceLevel(ware) * 100}%` }} />
+            </i>
+          </li>
+        ))}
+      </ul>
+      {trades && <p className={css.note}>{trades}</p>}
+      {site.partners.length > 0 && (
+        <p className={css.note}>
+          Trades with{' '}
+          {site.partners.map(({ spot, name }, i) => (
+            <span key={spot.join()}>
+              {i > 0 && (i === site.partners.length - 1 ? ' and ' : ', ')}
+              <button
+                type="button"
+                className={css.link}
+                onClick={() =>
+                  session.visitPlace({ x: Math.floor(spot[0]), y: Math.floor(spot[1]) })
+                }
+              >
+                {name ?? 'a deserted village'}
+              </button>
+            </span>
+          ))}
+          .
+        </p>
+      )}
+    </section>
   );
 }
 

@@ -1,6 +1,6 @@
 // Builds uniform uploads without `eval`, so strict security policies can stay on.
 import 'pixi.js/unsafe-eval';
-import type { Frame, WorldData } from '@genesis/protocol';
+import { type Frame, SITE_FIELDS, type WorldData } from '@genesis/protocol';
 import {
   BufferImageSource,
   BufferUsage,
@@ -17,13 +17,26 @@ import {
 import { Camera, type Point } from './camera';
 import { CROWD_FRAGMENT, CROWD_STRIDE, CROWD_VERTEX, Crowd } from './crowd';
 import { CameraInput } from './input';
+import { Labels } from './labels';
 import { BIOME_COLOURS, GROUND, LAYERS, type LayerId, plateColour } from './layers';
 import { QualityGovernor } from './quality';
 import { buildRibbons, RIVER_FRAGMENT, RIVER_STRIDE, RIVER_VERTEX, type Ribbon } from './rivers';
 import { softenBorders } from './terrain/ground';
 import { TERRAIN_FRAGMENT, TERRAIN_VERTEX } from './terrain/shader';
+import { TRADE_FRAGMENT, TRADE_VERTEX, tradeRoutes } from './trade';
+import {
+  FIELD_FRAGMENT,
+  FIELD_VERTEX,
+  HOME_FRAGMENT,
+  HOME_STRIDE,
+  HOME_VERTEX,
+  layOutHomes,
+  ROAD_FRAGMENT,
+  ROAD_VERTEX,
+} from './village';
 
 const AMBER = 0xf0b35a;
+const TRADE_LAYER = LAYERS.findIndex((layer) => layer.id === 'trade');
 const LAYER_FADE_SECONDS = 0.35;
 /** How quickly drawn weather catches up with the simulation, per second. */
 const WEATHER_RATE = 7;
@@ -56,6 +69,13 @@ export interface Marks {
   places: readonly (readonly [number, number])[];
 }
 
+/** Many copies of one rectangle, drawn together. */
+interface Instances {
+  mesh: Mesh<Geometry, Shader>;
+  buffer: GpuBuffer;
+  stride: number;
+}
+
 /** Everything that belongs to one world and is thrown away with it. */
 interface Scene {
   world: WorldData;
@@ -67,8 +87,13 @@ interface Scene {
   climate: BufferImageSource;
   life: BufferImageSource;
   crowd: Crowd;
-  crowdMesh: Mesh<Geometry, Shader>;
-  crowdBuffer: GpuBuffer;
+  people: Instances;
+  fields: Instances;
+  homes: Instances;
+  roads: Mesh<Geometry, Shader> | null;
+  /** Goods on the move, drawn over the roads. */
+  trade: Mesh<Geometry, Shader> | null;
+  labels: Labels;
   root: Container;
   highlight: Mesh<Geometry, Shader> | null;
 }
@@ -115,6 +140,7 @@ export class WorldView {
     uLayerTo: { value: 0, type: 'f32' },
     uLayerMix: { value: 1, type: 'f32' },
     uNatural: { value: 1, type: 'f32' },
+    uTrade: { value: 0, type: 'f32' },
     uProgress: { value: 1, type: 'f32' },
   });
 
@@ -256,11 +282,22 @@ export class WorldView {
     if (down > across) camera.moveTo(camera.x, camera.y, (down * 0.55) / height);
 
     const crowd = new Crowd();
-    const crowdBuffer = new GpuBuffer({
-      data: new Float32Array(CROWD_STRIDE),
-      usage: BufferUsage.VERTEX | BufferUsage.COPY_DST,
-    });
-    const crowdMesh = this.#crowdMesh(crowdBuffer);
+    const people = this.#instances(
+      CROWD_STRIDE,
+      { aMove: ['float32x4', 0], aWho: ['float32x2', 4] },
+      { vertex: CROWD_VERTEX, fragment: CROWD_FRAGMENT, name: 'crowd' },
+    );
+    const fields = this.#instances(
+      SITE_FIELDS,
+      { aPlace: ['float32x4', 0], aWork: ['float32x4', 4] },
+      { vertex: FIELD_VERTEX, fragment: FIELD_FRAGMENT, name: 'fields' },
+      { uTerrain: sources.uTerrain, uClimate: climate, uWeather: weather },
+    );
+    const homes = this.#instances(
+      HOME_STRIDE,
+      { aHome: ['float32x4', 0] },
+      { vertex: HOME_VERTEX, fragment: HOME_FRAGMENT, name: 'homes' },
+    );
 
     this.#scene = {
       world,
@@ -268,8 +305,12 @@ export class WorldView {
       climate,
       life,
       crowd,
-      crowdMesh,
-      crowdBuffer,
+      people,
+      fields,
+      homes,
+      roads: null,
+      trade: null,
+      labels: new Labels(this.host),
       weather,
       weatherNow: Float32Array.from(frame.weather),
       weatherTarget: frame.weather,
@@ -277,14 +318,17 @@ export class WorldView {
       root,
       highlight: null,
     };
-    root.addChild(this.#ribbonMesh(buildRibbons(world.riverPoints, world.riverLengths), false));
-    root.addChild(crowdMesh);
+    root.addChild(fields.mesh);
+    root.addChild(this.#ribbonMesh(buildRibbons(world.riverPoints, world.riverLengths), 'river'));
+    root.addChild(homes.mesh);
+    root.addChild(people.mesh);
     root.addChild(this.#sketch);
     root.addChild(this.#marker);
     this.mark(null);
     this.markPerson(null);
     this.#following = false;
     this.#moveCrowd(this.#scene, frame.people);
+    this.#build(this.#scene, frame);
     this.#progress = 1;
     this.#uniforms.uniforms.uWorld = new Float32Array([width, height]);
     this.#cameraKey = '';
@@ -300,43 +344,66 @@ export class WorldView {
     this.#interval += (Math.min(this.#sinceFrame, 0.4) - this.#interval) * 0.25;
     this.#sinceFrame = 0;
     this.#moveCrowd(scene, frame.people);
+    this.#build(scene, frame);
+  }
+
+  /** Updates what people have built. */
+  #build(scene: Scene, { sites, roads }: Frame): void {
+    fill(scene.fields, sites);
+    fill(
+      scene.homes,
+      layOutHomes(sites, (x, y) => isWet(scene.world, x, y)),
+    );
+    if (!roads) return;
+    scene.labels.update(sites, roads.names);
+    for (const old of [scene.roads, scene.trade]) {
+      old?.geometry.destroy(true);
+      old?.shader?.destroy();
+      old?.destroy();
+    }
+    const draw = (points: Float32Array, lengths: Uint32Array, kind: 'road' | 'trade') => {
+      if (lengths.length === 0) return null;
+      const mesh = this.#ribbonMesh(buildRibbons(points, lengths), kind);
+      // Above fields and rivers, which it bridges, and under homes and people.
+      scene.root.addChildAt(mesh, scene.root.getChildIndex(scene.homes.mesh));
+      return mesh;
+    };
+    scene.roads = draw(roads.points, roads.lengths, 'road');
+    const routes = tradeRoutes(roads);
+    scene.trade = draw(routes.points, routes.lengths, 'trade');
   }
 
   #moveCrowd(scene: Scene, people: Float32Array): void {
-    const { crowd, crowdBuffer, crowdMesh } = scene;
-    crowd.update(people, this.#progress);
+    scene.crowd.update(people, this.#progress);
     this.#progress = this.#options.still ? 1 : 0;
-    // A buffer without contents cannot be drawn.
-    crowdMesh.visible = crowd.count > 0;
-    if (crowd.count === 0) return;
-    crowdBuffer.data = crowd.data;
-    crowdMesh.geometry.instanceCount = crowd.count;
+    fill(scene.people, scene.crowd.data);
   }
 
-  #crowdMesh(buffer: GpuBuffer): Mesh<Geometry, Shader> {
-    const instance = (format: 'float32x2' | 'float32x4', position: number) => ({
-      buffer,
-      format,
-      stride: CROWD_STRIDE * 4,
-      offset: position * 4,
-      instance: true,
+  /** A mesh that draws one rectangle for each record in a buffer. */
+  #instances(
+    stride: number,
+    fields: Record<string, [format: 'float32x2' | 'float32x4', position: number]>,
+    gl: { vertex: string; fragment: string; name: string },
+    textures: Record<string, BufferImageSource> = {},
+  ): Instances {
+    const buffer = new GpuBuffer({
+      data: new Float32Array(stride),
+      usage: BufferUsage.VERTEX | BufferUsage.COPY_DST,
     });
+    const records = Object.entries(fields).map(([name, [format, position]]) => [
+      name,
+      { buffer, format, stride: stride * 4, offset: position * 4, instance: true },
+    ]);
     const geometry = new Geometry({
       attributes: {
         aCorner: new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]),
-        aMove: instance('float32x4', 0),
-        aWho: instance('float32x2', 4),
+        ...Object.fromEntries(records),
       },
       indexBuffer: new Uint32Array([0, 1, 2, 0, 2, 3]),
       instanceCount: 1,
     });
-    return new Mesh({
-      geometry,
-      shader: Shader.from({
-        gl: { vertex: CROWD_VERTEX, fragment: CROWD_FRAGMENT, name: 'crowd' },
-        resources: { view: this.#uniforms },
-      }),
-    });
+    const shader = Shader.from({ gl, resources: { ...textures, view: this.#uniforms } });
+    return { mesh: new Mesh({ geometry, shader }), buffer, stride };
   }
 
   /** Marks a person, where they are heading and the places they remember. */
@@ -419,8 +486,8 @@ export class WorldView {
     // Start at the marker rather than at the edge of its cell.
     points.set([cell.x + 0.5, cell.y + 0.5], 0);
     const ribbon = buildRibbons(points, new Uint32Array([count]));
-    scene.highlight = this.#ribbonMesh(ribbon, true);
-    scene.root.addChildAt(scene.highlight, 2);
+    scene.highlight = this.#ribbonMesh(ribbon, 'route');
+    scene.root.addChildAt(scene.highlight, scene.root.getChildIndex(scene.homes.mesh));
   }
 
   /** Draws one frame now and returns it as a PNG. */
@@ -429,11 +496,17 @@ export class WorldView {
     return new Promise((resolve, reject) => {
       const done = (blob: Blob | null) =>
         blob ? resolve(blob) : reject(new Error('The picture could not be made'));
-      (this.#renderer.canvas as HTMLCanvasElement).toBlob(done, 'image/png');
+      const map = this.#renderer.canvas as HTMLCanvasElement;
+      const picture = document.createElement('canvas');
+      picture.width = map.width;
+      picture.height = map.height;
+      picture.getContext('2d')?.drawImage(map, 0, 0);
+      this.#scene?.labels.drawOn(picture, map.width / this.#viewport().width);
+      picture.toBlob(done, 'image/png');
     });
   }
 
-  #ribbonMesh(ribbon: Ribbon, highlight: boolean): Mesh<Geometry, Shader> {
+  #ribbonMesh(ribbon: Ribbon, kind: 'river' | 'route' | 'road' | 'trade'): Mesh<Geometry, Shader> {
     const scene = this.#scene;
     if (!scene) throw new Error('Ribbons need a world');
     const buffer = new GpuBuffer({
@@ -456,15 +529,22 @@ export class WorldView {
       },
       indexBuffer: ribbon.indices,
     });
+    const river = { vertex: RIVER_VERTEX, fragment: RIVER_FRAGMENT, name: 'rivers' };
+    const programs = {
+      river,
+      route: river,
+      road: { vertex: ROAD_VERTEX, fragment: ROAD_FRAGMENT, name: 'roads' },
+      trade: { vertex: TRADE_VERTEX, fragment: TRADE_FRAGMENT, name: 'trade' },
+    };
     return new Mesh({
       geometry,
       shader: Shader.from({
-        gl: { vertex: RIVER_VERTEX, fragment: RIVER_FRAGMENT, name: 'rivers' },
+        gl: programs[kind],
         resources: {
           uClimate: scene.climate,
           uWeather: scene.weather,
           view: this.#uniforms,
-          ribbon: { uHighlight: { value: highlight ? 1 : 0, type: 'f32' } },
+          ribbon: { uHighlight: { value: kind === 'route' ? 1 : 0, type: 'f32' } },
         },
       }),
     });
@@ -475,8 +555,12 @@ export class WorldView {
     if (!scene) return;
     scene.root.removeChild(this.#marker);
     scene.root.removeChild(this.#sketch);
+    scene.labels.destroy();
     for (const child of scene.root.children) {
-      if (child instanceof Mesh) child.geometry.destroy(true);
+      if (child instanceof Mesh) {
+        child.geometry.destroy(true);
+        child.shader?.destroy();
+      }
     }
     scene.root.destroy({ children: true });
     for (const source of scene.sources) source.destroy();
@@ -558,6 +642,7 @@ export class WorldView {
     if (!scene) return;
     const { camera } = scene;
     this.#drawMarks(scene);
+    scene.labels.place(camera);
     const { width, height } = camera.viewport;
     const uniforms = this.#uniforms.uniforms;
     uniforms.uCentre = new Float32Array([camera.x, camera.y]);
@@ -570,12 +655,41 @@ export class WorldView {
     uniforms.uLayerFrom = this.#layerFrom;
     uniforms.uLayerTo = this.#layerTo;
     uniforms.uLayerMix = this.#layerMix;
-    uniforms.uNatural =
-      (this.#layerFrom === 0 ? 1 - this.#layerMix : 0) + (this.#layerTo === 0 ? this.#layerMix : 0);
+    const showing = (layer: number) =>
+      (this.#layerFrom === layer ? 1 - this.#layerMix : 0) +
+      (this.#layerTo === layer ? this.#layerMix : 0);
+    uniforms.uNatural = showing(0);
+    uniforms.uTrade = showing(TRADE_LAYER);
     this.#uniforms.update();
 
     this.#marker.visible = this.#marked !== null;
     if (this.#marked) this.#marker.position.copyFrom(camera.toScreen(this.#marked));
     this.#renderer.render(scene.root);
   }
+}
+
+/** Whether a home here would stand in water. Rivers are as wide as drawn. */
+function isWet({ width, height, biome, discharge }: WorldData, x: number, y: number): boolean {
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const [cx, cy] = [Math.floor(x) + dx, Math.floor(y) + dy];
+      if (cx < 0 || cy < 0 || cx >= width || cy >= height) return true;
+      const cell = cy * width + cx;
+      const inside = dx === 0 && dy === 0;
+      if (inside && (biome[cell] ?? 0) < 2) return true;
+      const reach = 0.0095 * Math.sqrt(discharge[cell] ?? 0);
+      if (reach > 0.1 && Math.hypot(cx + 0.5 - x, cy + 0.5 - y) < reach + 0.3) return true;
+    }
+  }
+  return false;
+}
+
+/** Shows these records, one rectangle each. */
+function fill({ mesh, buffer, stride }: Instances, data: Float32Array<ArrayBuffer>): void {
+  const count = data.length / stride;
+  // A buffer without contents cannot be drawn.
+  mesh.visible = count > 0;
+  if (count === 0) return;
+  buffer.data = data;
+  mesh.geometry.instanceCount = count;
 }

@@ -10,6 +10,7 @@ import {
   considerations,
   dayText,
   doing,
+  livelihood,
   momentText,
   optionName,
   scoreOf,
@@ -55,6 +56,7 @@ export function PersonPanel({ session }: { session: Session }) {
         {character(citizen.traits)}.
       </p>
       <p className={css.doing}>{doing(citizen)}</p>
+      {livelihood(citizen) && <p className={css.today}>{livelihood(citizen)}</p>}
       <div className={css.scroll}>
         {grown && citizen.options.length > 0 && <Why citizen={citizen} at={at} tick={tick} />}
         <Section title="Needs">

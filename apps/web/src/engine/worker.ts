@@ -6,21 +6,38 @@ import {
   dateFromTick,
   type Frame,
   type FromWorker,
+  type RoadMap,
+  SITE_FIELDS,
+  type Site,
   STAGES,
   type ToWorker,
   type WorldData,
 } from '@genesis/protocol';
 import { Pacer } from './pacer';
+import { Timeline } from './timeline';
 
 declare const self: DedicatedWorkerGlobalScope;
 
 const FRAME_MS = 80;
+/** Roads and names change slowly, and are costly to draw anew. */
+const ROADS_MS = 900;
+/** Longest stretch of travel between looks at the message queue. */
+const TRAVEL_MS = 45;
 const ready = init({ module_or_path: wasmUrl });
 const pacer = new Pacer();
 let engine: Engine | null = null;
+let timeline: Timeline | null = null;
+/** The `revision` of the branches that the page has. */
+let shownRevision = -1;
+/** Settles on arrival, however often the destination changes on the way. */
+let journey: Promise<void> | null = null;
 /** The person whose details go along with each frame. */
 let watched: number | null = null;
+let watchedPlace: number | null = null;
 let lastYear = -1;
+let lastRoads = { tick: -1, at: 0 };
+/** The latest request to travel. */
+let lastSeek = 0;
 /** Raised by each request, so an overtaken generation can stop early. */
 let generation = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -32,11 +49,13 @@ function send(message: FromWorker, transfer: ArrayBuffer[] = []): void {
   self.postMessage(message, transfer);
 }
 
-function frameOf(from: Engine): Frame {
+function frameOf(from: Engine, along: Timeline): Frame {
   const year = dateFromTick(from.tick()).year;
   const history = year === lastYear ? null : (own(from.history()) as Uint32Array<ArrayBuffer>);
   lastYear = year;
   const citizen = watched === null ? undefined : from.citizen(watched);
+  const site = watchedPlace === null ? undefined : from.site(watchedPlace);
+  const sites = own(from.sites()) as Float32Array<ArrayBuffer>;
   return {
     tick: from.tick(),
     regionsWide: from.regionsWide(),
@@ -44,26 +63,81 @@ function frameOf(from: Engine): Frame {
     weather: own(from.weather()) as Uint8Array<ArrayBuffer>,
     life: own(from.life()) as Uint8Array<ArrayBuffer>,
     people: own(from.people()) as Float32Array<ArrayBuffer>,
+    sites,
+    roads: roadsOf(from, sites),
+    site: site ? (JSON.parse(site) as Site) : null,
     history,
     citizen: citizen ? (JSON.parse(citizen) as Citizen) : null,
     warmth: from.climateWarmth(),
     rainfall: from.climateRainfall(),
+    branch: along.branch,
+    heading: along.heading,
+    seek: lastSeek,
+  };
+}
+
+const roadsAreStale = () =>
+  engine?.tick() !== lastRoads.tick && performance.now() - lastRoads.at >= ROADS_MS;
+
+function roadsOf(from: Engine, sites: Float32Array): RoadMap | null {
+  const [tick, at] = [from.tick(), performance.now()];
+  if (tick === lastRoads.tick || (lastRoads.tick >= 0 && at - lastRoads.at < ROADS_MS)) return null;
+  lastRoads = { tick, at };
+  const names = new Map<number, string>();
+  for (let i = 0; i < sites.length; i += SITE_FIELDS) {
+    const region = sites[i] ?? 0;
+    const name = sites[i + 8] ? from.settlementName(region) : undefined;
+    if (name) names.set(region, name);
+  }
+  return {
+    points: own(from.roadPoints()) as Float32Array<ArrayBuffer>,
+    lengths: own(from.roadLengths()) as Uint32Array<ArrayBuffer>,
+    freight: own(from.roadFreight()) as Float32Array<ArrayBuffer>,
+    names,
   };
 }
 
 function sendFrame(): void {
-  if (!engine) return;
-  const frame = frameOf(engine);
+  if (!engine || !timeline) return;
+  if (timeline.revision !== shownRevision) {
+    shownRevision = timeline.revision;
+    send({ type: 'branches', branches: timeline.branches() });
+  }
+  const frame = frameOf(engine, timeline);
   send({ type: 'frame', frame }, buffersOf(frame));
 }
 
 function buffersOf(frame: Frame): ArrayBuffer[] {
-  const { weather, life, people, history } = frame;
-  return [weather, life, people, history].flatMap((array) => (array ? [array.buffer] : []));
+  const { weather, life, people, sites, roads, history } = frame;
+  const network = roads ? [roads.points, roads.lengths, roads.freight] : [];
+  return [weather, life, people, sites, ...network, history].flatMap((array) =>
+    array ? [array.buffer] : [],
+  );
 }
 
 /** Lets waiting messages in. A macrotask is needed: promises would not do. */
 const breathe = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** Goes to where the timeline is heading, showing the days on the way. */
+function travel(): Promise<void> {
+  journey ??= (async () => {
+    while (timeline && timeline.heading !== null) {
+      const deadline = performance.now() + TRAVEL_MS;
+      while (timeline.heading !== null && performance.now() < deadline) timeline.approach(5);
+      sendFrame();
+      await breathe();
+    }
+  })().finally(() => {
+    journey = null;
+    pacer.reset();
+  });
+  return journey;
+}
+
+/** Commands and saves are about the day a person chose, so they wait for it. */
+async function arrival(): Promise<void> {
+  while (journey) await journey;
+}
 
 async function generate(message: Extract<ToWorker, { type: 'generate' }>): Promise<void> {
   const turn = ++generation;
@@ -74,6 +148,7 @@ async function generate(message: Extract<ToWorker, { type: 'generate' }>): Promi
 
   engine?.free();
   engine = null;
+  timeline = null;
   const { settings } = message;
   const builder = new WorldBuilder(
     settings.seed,
@@ -101,16 +176,18 @@ async function generate(message: Extract<ToWorker, { type: 'generate' }>): Promi
   engine = next;
 
   let snapshotRejected: string | null = null;
-  if (message.snapshot) {
-    try {
-      next.restore(message.snapshot);
-    } catch (error) {
-      snapshotRejected = error instanceof Error ? error.message : String(error);
-    }
+  try {
+    timeline = new Timeline(next, message.snapshot, message.timeline);
+  } catch (error) {
+    snapshotRejected = error instanceof Error ? error.message : String(error);
+    timeline = new Timeline(next);
   }
+  shownRevision = timeline.revision;
 
   watched = null;
+  watchedPlace = null;
   lastYear = -1;
+  lastRoads = { tick: -1, at: 0 };
   const world = {
     settings,
     width: next.width(),
@@ -127,15 +204,22 @@ async function generate(message: Extract<ToWorker, { type: 'generate' }>): Promi
     riverPoints: own(next.riverPoints()),
     riverLengths: own(next.riverLengths()),
   } as WorldData;
-  const frame = frameOf(next);
+  const frame = frameOf(next, timeline);
   const buffers = Object.values(world).flatMap((value) =>
     ArrayBuffer.isView(value) ? [value.buffer as ArrayBuffer] : [],
   );
-  send({ type: 'world', world, frame, snapshotRejected }, [...buffers, ...buffersOf(frame)]);
+  const branches = timeline.branches();
+  send({ type: 'world', world, frame, branches, snapshotRejected }, [
+    ...buffers,
+    ...buffersOf(frame),
+  ]);
 
   pacer.reset();
   timer = setInterval(() => {
-    if (engine && pacer.run(engine, performance.now(), () => performance.now())) sendFrame();
+    if (!timeline || journey) return;
+    if (pacer.run(timeline, performance.now(), () => performance.now())) sendFrame();
+    // Time has stopped before the roads could catch up with it.
+    else if (roadsAreStale()) sendFrame();
   }, FRAME_MS);
 }
 
@@ -153,8 +237,39 @@ self.onmessage = async ({ data: message }: MessageEvent<ToWorker>) => {
         // Time may be paused, and then no frame would come by itself.
         sendFrame();
         break;
+      case 'watch-place':
+        watchedPlace = message.region;
+        sendFrame();
+        break;
       case 'climate':
-        engine?.setClimate(message.warmth, message.rainfall);
+        await arrival();
+        timeline?.setClimate(message.warmth, message.rainfall);
+        sendFrame();
+        break;
+      case 'seek':
+        // Another branch can have a different past in the same year.
+        lastYear = -1;
+        lastRoads.tick = -1;
+        lastSeek = message.request;
+        timeline?.seek(message.branch, message.tick);
+        sendFrame();
+        await travel();
+        break;
+      case 'fork':
+        await arrival();
+        timeline?.fork();
+        sendFrame();
+        break;
+      case 'rename':
+        timeline?.rename(message.branch, message.name);
+        sendFrame();
+        break;
+      case 'remove':
+        lastYear = -1;
+        lastRoads.tick = -1;
+        timeline?.remove(message.branch);
+        sendFrame();
+        await travel();
         break;
       case 'downstream': {
         const route = own(
@@ -164,9 +279,14 @@ self.onmessage = async ({ data: message }: MessageEvent<ToWorker>) => {
         break;
       }
       case 'snapshot': {
-        if (!engine) throw new Error('There is no world to save yet');
+        await arrival();
+        if (!engine || !timeline) throw new Error('There is no world to save yet');
         const bytes = own(engine.snapshot()) as Uint8Array<ArrayBuffer>;
-        send({ type: 'snapshot', request: message.request, bytes }, [bytes.buffer]);
+        // The keyframes are copied, not transferred: they are still needed here.
+        const saved = timeline.save();
+        send({ type: 'snapshot', request: message.request, bytes, timeline: saved }, [
+          bytes.buffer,
+        ]);
         break;
       }
     }

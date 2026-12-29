@@ -14,8 +14,15 @@ for (const line of readFileSync(here('../fixtures/golden.txt'), 'utf8').trim().s
   while (!builder.advance());
   const generated = performance.now();
   const engine = builder.finish();
-  engine.advance(Number(days));
-  const same = engine.worldHash() === world && engine.stateHash() === state;
+  // Going back halfway and living the rest again must end in the same place.
+  const half = Math.floor(Number(days) / 2);
+  engine.advance(half);
+  const keyframe = engine.snapshot();
+  engine.advance(Number(days) - half);
+  const first = engine.stateHash();
+  engine.restore(keyframe);
+  engine.advance(Number(days) - half);
+  const same = engine.worldHash() === world && first === state && engine.stateHash() === state;
   failed ||= !same;
   console.log(
     `${same ? 'same  ' : 'DIFFER'} ${seed} (${Math.round(generated - start)} ms to generate)`,

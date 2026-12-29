@@ -32,6 +32,8 @@ export const DEFAULT_SETTINGS: Omit<WorldSettings, 'seed'> = {
 
 /** Length of one cell, matching `CELL_KM` in the engine. */
 export const CELL_KM = 2;
+/** Cells along the side of a region, matching the engine. */
+export const REGION_CELLS = 8;
 export const DAYS_PER_YEAR = 360;
 
 /** Order matches `Stage` in the engine. */
@@ -89,10 +91,19 @@ export interface Frame {
   regionsHigh: number;
   /** Bytes per region: snow, greenness, soil water, temperature departure. */
   weather: Uint8Array<ArrayBuffer>;
-  /** Bytes per region: wild food, people. The rest is unused. */
+  /** Bytes per region: wild food, people, fields, trade. */
   life: Uint8Array<ArrayBuffer>;
   /** `id, x, y, activity` for everyone alive, ordered by id. */
   people: Float32Array<ArrayBuffer>;
+  /**
+   * `region, x, y, people, homes, fields, sown, growth, named` for each place
+   * that people have worked on, ordered by region.
+   */
+  sites: Float32Array<ArrayBuffer>;
+  /** Null when nothing about it has been worked out since the last frame. */
+  roads: RoadMap | null;
+  /** The place being watched, or null if nobody has worked on it. */
+  site: Site | null;
   /** See `YEAR_FIELDS`. Null when no year has ended since the last frame. */
   history: Uint32Array<ArrayBuffer> | null;
   /** The person being watched, or null if there is none or they have died. */
@@ -100,7 +111,101 @@ export interface Frame {
   /** Present climate, as changed by commands. */
   warmth: number;
   rainfall: number;
+  /** The branch of history being watched. */
+  branch: number;
+  /** The day being travelled to, or null when not travelling. */
+  heading: number | null;
+  /** The latest `seek` that this frame knows of. */
+  seek: number;
 }
+
+/** A change of climate, as the command log records it. */
+export interface ClimateChange {
+  tick: number;
+  warmth: number;
+  rainfall: number;
+}
+
+/** One line of history. Before `fork` it is the same as its parent. */
+export interface Branch {
+  id: number;
+  parent: number | null;
+  /** The day it left its parent, or 0 for the first branch. */
+  fork: number;
+  /** The latest day anyone has seen. */
+  end: number;
+  /** Given by a person. Null until then. */
+  name: string | null;
+  /** Everything done to this world since day 0, oldest first. */
+  changes: ClimateChange[];
+  /** People alive at the end of each completed year. See `yearEnd`. */
+  alive: number[];
+}
+
+/** What a save holds besides the present: all branches, and some moments. */
+export interface SavedTimeline {
+  current: number;
+  branches: Branch[];
+  keyframes: { branch: number; tick: number; bytes: Uint8Array<ArrayBuffer> }[];
+}
+
+/** Numbers for each place in `Frame.sites`. */
+export const SITE_FIELDS = 9;
+
+/** The slow-moving parts of the map, which are not sent with every frame. */
+export interface RoadMap {
+  /** `x, y, quality` for each point of each road. */
+  points: Float32Array<ArrayBuffer>;
+  /** Points in each road, in order. */
+  lengths: Uint32Array<ArrayBuffer>;
+  /** Worth of the goods carried along each road lately, in days of food. */
+  freight: Float32Array<ArrayBuffer>;
+  /** Names of settlements by region. */
+  names: ReadonlyMap<number, string>;
+}
+
+/** What people have made of one region, as crates/genesis-wasm/src/settlement.rs writes it. */
+export interface Site {
+  region: number;
+  /** Null for a camp that has not become a settlement. */
+  name: string | null;
+  /** Day it was founded. */
+  founded: number | null;
+  founder: Who | null;
+  /** The people its founder belonged to. */
+  band: string | null;
+  people: number;
+  farmers: number;
+  /** The oldest person there. */
+  elder: Who | null;
+  homes: number;
+  /** Plots cleared, and how many of them hold a crop. */
+  fields: number;
+  sown: number;
+  /** From 0 (just sown) to 1 (ripe). */
+  growth: number;
+  /** How tired the soil is, from 0 to 1. */
+  wear: number;
+  /** Food, in days for one adult. */
+  store: number;
+  /** One entry for each of `GOODS`, or none if this is not a settlement. */
+  market: Ware[];
+  /** Those it trades with most, best first. */
+  partners: { spot: Spot; name: string | null; worth: number }[];
+}
+
+/** What a settlement holds of one good. Worth is in days of food. */
+export interface Ware {
+  stock: number;
+  worth: number;
+  /** Worth where there is just enough of it. */
+  usual: number;
+  /** Units that came in lately, less those that went out. */
+  balance: number;
+}
+
+/** Order matches `Good` in the engine. */
+export const GOODS = ['Food', 'Timber', 'Ore', 'Tools', 'Cloth'] as const;
 
 /** What `Frame.history` holds for each completed year, in order. */
 export const YEAR_FIELDS = [
@@ -113,6 +218,10 @@ export const YEAR_FIELDS = [
   'illness',
   'age',
   'regions',
+  'settlements',
+  'farmers',
+  'traded',
+  'crafters',
 ] as const;
 export type YearField = (typeof YEAR_FIELDS)[number];
 
@@ -127,6 +236,13 @@ export const ACTIVITIES = [
   'travel',
   'explore',
   'follow',
+  'farm',
+  'build',
+  'cut timber',
+  'dig ore',
+  'make tools',
+  'make cloth',
+  'trade',
 ] as const;
 
 /** Order matches `Reason` in the engine. */
@@ -140,6 +256,9 @@ export const REASONS = [
   'Effort',
   'Danger',
   'Resolve',
+  'Home',
+  'Future',
+  'Worth',
 ] as const;
 
 /** Order matches `needs` in crates/genesis-wasm/src/citizen.rs. */
@@ -182,6 +301,15 @@ export interface Citizen {
   /** Children in their care. */
   children: number;
   carer: Who | null;
+  /** Where they live, once they have put work into a place. */
+  home: { spot: Spot; name: string | null } | null;
+  /** Skill at growing food, from 0 to 1. */
+  farming: number;
+  taughtBy: Who | null;
+  /** Skill at making each of `GOODS` besides food, from 0 to 1. */
+  crafts: number[];
+  /** Goods they are carrying, as an index into `GOODS`. */
+  cargo: { good: number; units: number } | null;
   /** Day of their latest decision. */
   decided: number;
   /** What they weighed up, the chosen option first. */
@@ -193,6 +321,8 @@ export interface Citizen {
     water: number;
     people: number;
     toldBy: Who | null;
+    /** Known for places with a market that they have heard of. */
+    name: string | null;
   }[];
   bonds: { who: Who; tie: number; warmth: number }[];
   /** Turning points in their life, oldest first. See `Moment` in the engine. */
@@ -200,21 +330,48 @@ export interface Citizen {
 }
 
 export type ToWorker =
-  | { type: 'generate'; settings: WorldSettings; snapshot: Uint8Array<ArrayBuffer> | null }
+  | {
+      type: 'generate';
+      settings: WorldSettings;
+      snapshot: Uint8Array<ArrayBuffer> | null;
+      timeline: SavedTimeline | null;
+    }
   | { type: 'speed'; daysPerSecond: number }
   /** Asks for details of one person in every frame. Null stops that. */
   | { type: 'watch'; id: number | null }
+  /** The same for one region of the map. */
+  | { type: 'watch-place'; region: number | null }
+  /** In the past this starts a new branch, because history is never rewritten. */
   | { type: 'climate'; warmth: number; rainfall: number }
+  /** Travels to a day of a branch. A later request overtakes an earlier one. */
+  | { type: 'seek'; request: number; branch: number; tick: number }
+  /** Starts a new branch at the present moment and moves to it. */
+  | { type: 'fork' }
+  | { type: 'rename'; branch: number; name: string | null }
+  | { type: 'remove'; branch: number }
   | { type: 'downstream'; request: number; cell: number }
   | { type: 'snapshot'; request: number };
 
 export type FromWorker =
   | { type: 'progress'; stage: Stage; fraction: number }
-  | { type: 'world'; world: WorldData; frame: Frame; snapshotRejected: string | null }
+  | {
+      type: 'world';
+      world: WorldData;
+      frame: Frame;
+      branches: Branch[];
+      snapshotRejected: string | null;
+    }
   | { type: 'frame'; frame: Frame }
+  /** Sent when a branch changes shape, completes a year or is left, before the frame. */
+  | { type: 'branches'; branches: Branch[] }
   /** `x, y` for each point of the way to the sea. */
   | { type: 'downstream'; request: number; route: Float32Array<ArrayBuffer> }
-  | { type: 'snapshot'; request: number; bytes: Uint8Array<ArrayBuffer> }
+  | {
+      type: 'snapshot';
+      request: number;
+      bytes: Uint8Array<ArrayBuffer>;
+      timeline: SavedTimeline;
+    }
   | { type: 'failed'; message: string };
 
 export interface CalendarDate {
@@ -233,6 +390,12 @@ export function dateFromTick(tick: number): CalendarDate {
     day: (days % 30) + 1,
   };
 }
+
+/** The number of years completed by a day. */
+export const yearsBy = (tick: number) => dateFromTick(tick).year - 1;
+
+/** The day on which a year, counted from 0, is complete. The first is short. */
+export const yearEnd = (year: number) => (year + 1) * DAYS_PER_YEAR - 60;
 
 const SEASONS = ['winter', 'spring', 'summer', 'autumn'] as const;
 const PARTS = ['Early', 'Mid', 'Late'] as const;

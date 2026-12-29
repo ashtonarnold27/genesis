@@ -101,11 +101,13 @@ out vec2 vCorner;
 out float vCore; // radius of the solid part, as a share of the whole
 out float vNear;
 out float vSoft; // width of one pixel, as a share of the whole
+flat out float vTrader;
 
 void main() {
   vec2 cell = mix(aMove.xy, aMove.zw, uProgress);
   float scale = 1.0 / uPixel;
-  bool child = aWho.y > 7.5;
+  vTrader = float(aWho.y > 14.5 && aWho.y < 15.5);
+  bool child = aWho.y > 7.5 && aWho.y < 8.5;
 
   vNear = smoothstep(6.0, 22.0, scale);
   float core = mix(1.15, 4.6, smoothstep(1.5, 50.0, scale)) * (child ? 0.72 : 1.0);
@@ -125,6 +127,7 @@ in vec2 vCorner;
 in float vCore;
 in float vNear;
 in float vSoft;
+flat in float vTrader;
 out vec4 outColour;
 
 void main() {
@@ -137,6 +140,9 @@ void main() {
   float rim = 1.0 - smoothstep(vCore, vCore + 1.6 * vSoft, r);
   float core = 1.0 - smoothstep(vCore - vSoft, vCore, r);
   vec3 body = mix(vec3(1.0, 0.83, 0.55), vec3(0.96, 0.71, 0.36), smoothstep(0.0, vCore, r));
+  // Traders carry a light load on their backs.
+  float pack = 1.0 - smoothstep(vCore * 0.42, vCore * 0.42 + vSoft, r);
+  body = mix(body, vec3(0.80, 1.0, 0.92), pack * vTrader * vNear);
   float alpha = max(core, rim * 0.62 * vNear);
   vec3 colour = mix(vec3(0.09, 0.06, 0.04), body, core) * alpha;
   outColour = vec4(colour + light * (1.0 - alpha), alpha);

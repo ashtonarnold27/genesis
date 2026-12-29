@@ -6,6 +6,7 @@ use genesis_core::math::bump;
 use super::mind::Scene;
 use super::record::*;
 use super::{People, YEAR};
+use crate::market::Prices;
 
 const COUPLES: usize = 8;
 /// Bands begin at least this many regions apart where the land allows.
@@ -83,10 +84,11 @@ impl People {
                 let place = Place {
                     region: region as u32 + 1,
                     seen: scene.today,
-                    bounty: scene.bounty(region),
+                    bounty: scene.bounty(region, 0.0),
                     water: scene.water(region),
                     people: 0.0,
                     told_by: NOBODY,
+                    prices: Prices::default(),
                 };
                 memory.learn(place, scene.today);
             }
