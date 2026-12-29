@@ -1,7 +1,6 @@
 //! Describes the realms and their annals as JSON. The matching types are
 //! `Realm` and `Annal` in `packages/protocol/src/index.ts`.
 
-use genesis_sim::people::place_name;
 use genesis_sim::realms::{Entry, News, Realm, Relation};
 
 use crate::citizen::{Teller, list};
@@ -81,5 +80,5 @@ fn annal(tell: &Teller<'_>, entry: &Entry) -> String {
 
 pub fn name(tell: &Teller<'_>, key: u32) -> String {
     let (region, band) = Realm::named_after(key);
-    place_name(tell.seed, tell.simulation.land(), region, band)
+    tell.simulation.place_name(region, band)
 }

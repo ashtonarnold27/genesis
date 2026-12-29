@@ -2,7 +2,6 @@
 //! `Family` in `packages/protocol/src/index.ts`.
 
 use genesis_sim::Simulation;
-use genesis_sim::people::name;
 use genesis_sim::people::record::{Id, NOBODY};
 
 use crate::citizen::{Teller, list};
@@ -11,10 +10,10 @@ use crate::politics;
 /// Parents, grandparents and their parents.
 const GENERATIONS: u32 = 3;
 
-pub fn describe(simulation: &Simulation, seed: u64, id: Id) -> Option<String> {
+pub fn describe(simulation: &Simulation, id: Id) -> Option<String> {
     let lineage = &simulation.people().lineage;
     lineage.of(id)?;
-    let tell = Teller { simulation, seed };
+    let tell = Teller { simulation };
     let parents = |id: Id| lineage.of(id).map_or([NOBODY; 2], |birth| [birth.mother, birth.father]);
     // Mother and father, then her mother and father, then his, and so on.
     let mut ancestors = Vec::new();
@@ -81,7 +80,7 @@ impl Teller<'_> {
                 r#""descendants":{},"living":{}}}"#
             ),
             id,
-            name(self.seed, id),
+            self.simulation.name(id),
             self.day(birth.born),
             died,
             cause,

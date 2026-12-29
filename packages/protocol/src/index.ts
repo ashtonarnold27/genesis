@@ -248,6 +248,54 @@ export const LANE_FIELDS = 6;
 export const HARBOUR_FIELDS = 6;
 /** Numbers for each place in `Frame.sites`. */
 export const SITE_FIELDS = 11;
+/** Numbers for each place in `Speech.places`. */
+export const SPEECH_FIELDS = 7;
+
+/** The words that are compared between languages, in the order of the engine. */
+export const CONCEPTS = [
+  'people',
+  'water',
+  'fire',
+  'sun',
+  'stone',
+  'fish',
+  'bread',
+  'mother',
+  'hand',
+  'home',
+] as const;
+
+/** One word as it is said somewhere. Words with the same root are cognates. */
+export interface Word {
+  root: number;
+  text: string;
+}
+
+/** What is spoken where, as crates/genesis-wasm/src/speech.rs writes it. */
+export interface Speech {
+  /**
+   * `region, x, y, people, language` and two numbers for a colour, for each
+   * place with people. Languages count from one, in the order below.
+   */
+  places: Float32Array<ArrayBuffer>;
+  /** The twelve largest languages, largest first. */
+  languages: Language[];
+}
+
+export interface Language {
+  /** Its own word for people. */
+  name: string;
+  speakers: number;
+  places: number;
+  /** Where most people speak it, and the name of that town if it has one. */
+  spot: Spot;
+  town: string | null;
+  tint: [number, number];
+  /** One for each of `CONCEPTS`. */
+  words: Word[];
+  /** What share of words and sounds it has in common with each language here. */
+  alike: number[];
+}
 
 /** The slow-moving parts of the map, which are not sent with every frame. */
 export interface RoadMap {
@@ -266,6 +314,7 @@ export interface RoadMap {
   realms: Realm[];
   /** What is told of them, oldest first. */
   annals: Annal[];
+  speech: Speech;
 }
 
 /** What people have made of one region, as crates/genesis-wasm/src/settlement.rs writes it. */
@@ -273,6 +322,8 @@ export interface Site {
   region: number;
   /** Null for a camp that has not become a settlement. */
   name: string | null;
+  /** What it was called at first, if it sounds different now. */
+  firstName: string | null;
   /** Day it was founded. */
   founded: number | null;
   founder: Who | null;
@@ -450,6 +501,7 @@ export const YEAR_FIELDS = [
   'realms',
   'ideas',
   'voyages',
+  'languages',
 ] as const;
 /** Causes of death in the order of `Cause` in the engine. All are in `YEAR_FIELDS`. */
 export const DEATHS = [
@@ -603,6 +655,8 @@ export interface Citizen {
   bonds: { who: Who; tie: number; warmth: number }[];
   /** Turning points in their life, oldest first. See `Moment` in the engine. */
   events: { day: number; moment: number; other: Who | null; idea: number | null; spot: Spot }[];
+  /** How they say each of `CONCEPTS`, and what they share with those around. */
+  speech: { words: Word[]; alike: number | null };
 }
 
 export type ToWorker =

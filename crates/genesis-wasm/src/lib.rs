@@ -8,6 +8,7 @@ mod citizen;
 mod family;
 mod politics;
 mod settlement;
+mod speech;
 mod textures;
 
 use std::collections::BTreeMap;
@@ -16,8 +17,8 @@ use genesis_core::math::{length, to_unorm8};
 use genesis_core::seed_from_text;
 use genesis_sim::civics::Civic;
 use genesis_sim::environment::REGION_CELLS;
+use genesis_sim::people::Sickness;
 use genesis_sim::people::record::band_of;
-use genesis_sim::people::{Sickness, place_name};
 use genesis_sim::sea::{Vessel, landings};
 use genesis_sim::survey::Surveyor;
 use genesis_sim::{Act, Command, Deed, ENGINE_VERSION, Simulation};
@@ -253,17 +254,22 @@ impl Engine {
             .collect()
     }
 
-    /// Twenty numbers for each completed year: people alive, births, deaths
+    /// Twenty-one numbers for each completed year: people alive, births, deaths
     /// from hunger, thirst, cold, injury, illness, age, plague, disaster,
     /// war and the sea, regions lived in, settlements, farmers, worth of trade,
-    /// people known for a craft, realms, ideas and voyages.
+    /// people known for a craft, realms, ideas, voyages and languages.
     pub fn history(&self) -> Vec<u32> {
         let years = self.simulation.people().history.iter();
         years
             .flat_map(|year| {
                 let place =
                     [year.regions, year.settlements, year.farmers, year.traded, year.crafters];
-                let place = place.into_iter().chain([year.realms, year.ideas, year.voyages]);
+                let place = place.into_iter().chain([
+                    year.realms,
+                    year.ideas,
+                    year.voyages,
+                    year.languages,
+                ]);
                 [year.alive, year.births].into_iter().chain(year.deaths).chain(place)
             })
             .collect()
@@ -296,13 +302,13 @@ impl Engine {
     #[wasm_bindgen(js_name = settlementName)]
     pub fn settlement_name(&self, region: usize) -> Option<String> {
         let site = self.simulation.works().sites.get(region)?;
-        let (seed, band) = (self.simulation.world().params.seed, band_of(site.founder));
-        site.is_settlement().then(|| place_name(seed, self.simulation.first_land(), region, band))
+        let band = band_of(site.founder);
+        site.is_settlement().then(|| self.simulation.place_name(region, band))
     }
 
     /// One region's works as JSON, or nothing if there are none.
     pub fn site(&self, region: usize) -> Option<String> {
-        settlement::describe(&self.simulation, self.simulation.world().params.seed, region)
+        settlement::describe(&self.simulation, region)
     }
 
     /// `x, y, quality` for each point of each road.
@@ -383,8 +389,19 @@ impl Engine {
         politics::annals(&self.teller())
     }
 
+    /// Seven numbers for each place with people: `region, x, y, people,
+    /// language` and two for a colour. Languages count from one, largest first.
+    pub fn speech(&self) -> Vec<f32> {
+        speech::places(&self.simulation)
+    }
+
+    /// The larger languages as JSON, in the same order.
+    pub fn languages(&self) -> String {
+        speech::describe(&self.teller())
+    }
+
     fn teller(&self) -> citizen::Teller<'_> {
-        citizen::Teller { simulation: &self.simulation, seed: self.simulation.world().params.seed }
+        citizen::Teller { simulation: &self.simulation }
     }
 
     /// Worth of the goods carried along each road lately, in the same order.
@@ -397,12 +414,12 @@ impl Engine {
 
     /// One person as JSON, or nothing if they are not alive.
     pub fn citizen(&self, id: u32) -> Option<String> {
-        citizen::describe(&self.simulation, self.simulation.world().params.seed, id)
+        citizen::describe(&self.simulation, id)
     }
 
     /// The family of somebody who lived at some time, as JSON.
     pub fn family(&self, id: u32) -> Option<String> {
-        family::describe(&self.simulation, self.simulation.world().params.seed, id)
+        family::describe(&self.simulation, id)
     }
 
     /// Ids of everyone alive who descends from somebody, in order.

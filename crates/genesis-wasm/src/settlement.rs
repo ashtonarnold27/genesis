@@ -3,14 +3,14 @@
 
 use genesis_sim::Simulation;
 use genesis_sim::market::Good;
-use genesis_sim::people::band_name;
 use genesis_sim::people::record::{NOBODY, band_of};
 
 use crate::citizen::{Teller, list};
+use crate::speech;
 
-pub fn describe(simulation: &Simulation, seed: u64, region: usize) -> Option<String> {
+pub fn describe(simulation: &Simulation, region: usize) -> Option<String> {
     let site = simulation.works().sites.get(region).filter(|site| site.is_used())?;
-    let tell = Teller { simulation, seed };
+    let tell = Teller { simulation };
     let people = simulation.people();
     let here = || (0..people.len()).filter(|&i| people.plans[i].here as usize == region);
     let farmers = here()
@@ -34,20 +34,21 @@ pub fn describe(simulation: &Simulation, seed: u64, region: usize) -> Option<Str
         format!(r#"{{"spot":{spot},"name":{name},"worth":{worth:.0}}}"#)
     });
     let (founded, band) = if site.is_settlement() {
-        let band = band_name(seed, band_of(site.founder));
+        let band = simulation.band_name(band_of(site.founder));
         (tell.day(site.founded).to_string(), format!(r#""{band}""#))
     } else {
         ("null".into(), "null".into())
     };
     Some(format!(
         concat!(
-            r#"{{"region":{},"name":{},"founded":{},"founder":{},"band":{},"people":{},"#,
+            r#"{{"region":{},"name":{},"firstName":{},"founded":{},"founder":{},"band":{},"people":{},"#,
             r#""farmers":{},"elder":{},"homes":{:.2},"fields":{:.1},"sown":{:.1},"#,
             r#""growth":{:.3},"wear":{:.3},"store":{:.1},"market":{},"partners":{},"#,
             r#""realm":{},"leader":{},"unrest":{:.3},"ideas":{},"tribute":{:.1},"civics":{}}}"#
         ),
         region,
         tell.settlement(region),
+        speech::first_name(simulation, region).map_or("null".into(), |name| format!(r#""{name}""#)),
         founded,
         tell.who(site.founder),
         band,

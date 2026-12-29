@@ -7,21 +7,22 @@
 use std::fmt::Write;
 
 use genesis_sim::Simulation;
+use genesis_sim::people::Sickness;
 use genesis_sim::people::record::{
     Activity, Body, Choice, Event, Id, Moment, NOBODY, Place, band_of,
 };
-use genesis_sim::people::{Sickness, band_name, name, place_name};
 use genesis_sim::sea::Vessel;
+
+use crate::speech;
 
 pub struct Teller<'a> {
     pub simulation: &'a Simulation,
-    pub seed: u64,
 }
 
-pub fn describe(simulation: &Simulation, seed: u64, id: Id) -> Option<String> {
+pub fn describe(simulation: &Simulation, id: Id) -> Option<String> {
     let people = simulation.people();
     let i = people.find(id)?;
-    let tell = Teller { simulation, seed };
+    let tell = Teller { simulation };
     let (family, plan, decision) = (&people.families[i], &people.plans[i], &people.decisions[i]);
     let living = &people.livings[i];
     let options = decision.options[..decision.count as usize].iter().map(|o| tell.option(o));
@@ -39,10 +40,10 @@ pub fn describe(simulation: &Simulation, seed: u64, id: Id) -> Option<String> {
             r#"{{"who":{},"band":"{}","age":{},"activity":{},"aboard":{},"goal":{},"since":{},"#,
             r#""needs":{},"stock":{:.2},"health":{:.3},"sick":{},"traits":{},"children":{},"carer":{},"#,
             r#""home":{},"farming":{:.3},"taughtBy":{},"crafts":{},"cargo":{},"#,
-            r#""decided":{},"options":{},"places":{},"bonds":{},"events":{}}}"#
+            r#""decided":{},"options":{},"places":{},"bonds":{},"events":{},"speech":{}}}"#
         ),
         tell.who(id),
-        band_name(seed, band_of(id)),
+        simulation.band_name(band_of(id)),
         people.age_in_days(i, simulation.today()) / 360,
         plan.activity as u8,
         aboard(simulation, i),
@@ -67,6 +68,7 @@ pub fn describe(simulation: &Simulation, seed: u64, id: Id) -> Option<String> {
         list(known.into_iter().map(|place| tell.place(place))),
         list(bonds),
         list(people.stories[i].iter().map(|event| tell.event(event))),
+        speech::of_person(simulation, i),
     ))
 }
 
@@ -87,7 +89,7 @@ impl Teller<'_> {
         if id == NOBODY {
             return "null".into();
         }
-        format!(r#"{{"id":{id},"name":"{}"}}"#, name(self.seed, id))
+        format!(r#"{{"id":{id},"name":"{}"}}"#, self.simulation.name(id))
     }
 
     /// Days since the beginning. Negative for founders' births.
@@ -113,9 +115,7 @@ impl Teller<'_> {
         if !site.is_settlement() {
             return "null".into();
         }
-        // A river that somebody moved does not rename the places beside it.
-        let land = self.simulation.first_land();
-        format!(r#""{}""#, place_name(self.seed, land, region, band_of(site.founder)))
+        format!(r#""{}""#, self.simulation.place_name(region, band_of(site.founder)))
     }
 
     fn option(&self, option: &Choice) -> String {
