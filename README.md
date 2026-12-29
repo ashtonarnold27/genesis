@@ -27,7 +27,7 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **An economy without a price list.** Each village values goods by what it has and lacks. News of a market travels by word of mouth, and traders walk after it.
 - **Ships, once somebody thinks of them.** A person who fishes invents the boat, and a weaver the sail. Trade finds the sea lanes, families settle islands nobody could walk to, and storms take some of them.
 - **Languages that nobody designed.** Children learn from their parents and get a little wrong. Peoples who lose touch stop understanding each other, neighbours borrow words, and towns are named in what is spoken there.
-- **Realms that rise and fall.** Leaders weigh trust, need and ambition before they make a pact or go to war. Twelve ideas, from pottery to coinage, are thought of at work and spread with travellers.
+- **Realms that rise and fall.** Leaders weigh trust, need and ambition before they make a pact or go to war. Twelve ideas, from pottery to coinage, are thought of at work and spread with travellers. Each realm's banner is worked out from where it began, who founded it and how it is ruled.
 - **Worlds with causes.** Plates raise mountains, rivers carve them down, and deserts lie where the air arrives dry.
 - **Time travel and branches.** Go to any day that has passed and see it exactly as it was. Change something, and compare the two histories.
 - **Questions put to many worlds.** One history proves nothing, so ask what islands, warmth or a plague do in up to 48 worlds. An exact test says whether the difference is more than luck.
@@ -50,7 +50,7 @@ There is no server, no account and no paid service. The engine is written in Rus
 
 ![Two pages of a history book: a map above the title and contents, and a chapter called The first war with its map, its numbers and its events](docs/images/book.jpg)
 
-![A map of realms in their own colours, beside a kingdom's panel: its ruler and heir, its neighbours, and the reasons behind its latest pact](docs/images/realms.jpg)
+![Nine realms in their own colours on a dark map. Over each name hangs its banner: a pick, an ear of grain, the sun, a stag and a fish](docs/images/realms.jpg)
 
 ![Nine charts that compare a world with the same world after the rain failed, above its turning points and causes of death](docs/images/analytics.jpg)
 
