@@ -29,6 +29,7 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **Realms that rise and fall.** Leaders weigh trust, need and ambition before they make a pact or go to war. Twelve ideas, from pottery to coinage, are thought of at work and spread with travellers.
 - **Worlds with causes.** Plates raise mountains, rivers carve them down, and deserts lie where the air arrives dry.
 - **Time travel and branches.** Go to any day that has passed and see it exactly as it was. Change something, and compare the two histories.
+- **Questions put to many worlds.** One history proves nothing, so ask what islands, warmth or a plague do in up to 48 worlds. An exact test says whether the difference is more than luck.
 - **God mode.** Raise mountains, flood valleys, or send drought, plague, fire and volcanoes. Rivers find new beds, and people cope or move away.
 - **Ways to look closer.** Eleven map layers, a night view, charts over all of history, a chronicle that every world writes, and a film of any timeline.
 - **Yours to keep.** Links recreate a world, saves stay in your browser, and a world file carries a whole history to somebody else.
@@ -46,6 +47,8 @@ There is no server, no account and no paid service. The engine is written in Rus
 ![A map of realms in their own colours, beside a kingdom's panel: its ruler and heir, its neighbours, and the reasons behind its latest pact](docs/images/realms.jpg)
 
 ![Nine charts that compare a world with the same world after the rain failed, above its turning points and causes of death](docs/images/analytics.jpg)
+
+![Eight measures compared between continents and islands over a dozen worlds, each world a dot, with a verdict on every row](docs/images/experiments.jpg)
 
 ![Three timelines of one world: the original, one with less rain and one that is warmer, each with its own population curve](docs/images/timelines.jpg)
 
@@ -112,6 +115,7 @@ Then open <http://localhost:5173>.
 | `npm run build`                                    | Builds the engine and the app                                                   |
 | `npm test`                                         | Tests the TypeScript parts                                                      |
 | `npm run measure -- aurora 250`                    | Times the engine in WebAssembly as a world grows old                            |
+| `npm run ask -- islands 24 100`                    | Puts a question to many worlds, as Experiments does in the page                 |
 | `npm run showcase`                                 | Grows the old world that the tour opens (about three minutes)                   |
 | `npm run test:parity`                              | Checks WebAssembly against native, bit for bit                                  |
 | `npm run test:browser`                             | Tests the built app in a real browser (`npx playwright install chromium` first) |
