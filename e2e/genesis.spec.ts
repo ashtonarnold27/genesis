@@ -353,7 +353,9 @@ test('a disaster in the past starts a timeline of its own', async ({ page }) => 
 });
 
 test('a film can be made of a timeline', async ({ page }) => {
-  test.slow();
+  // It shares the machine with a test that keeps every core busy. Below, a film
+  // that gets stuck is noticed long before this.
+  test.setTimeout(600_000);
   const problems = await open(page, '/#seed=genesis&land=0.3');
   await page.getByRole('radio', { name: '1 year a second' }).click();
   await expect(year(page)).toHaveText(from(2));
