@@ -374,9 +374,8 @@ test('two timelines can be compared on the same day', async ({ page }) => {
 
   const dialog = page.getByRole('dialog', { name: 'Two timelines' });
   await expect(dialog).toBeVisible({ timeout: 120_000 });
-  await expect(
-    dialog.getByText(/^The same land in year \d+.* after the two parted\.$/),
-  ).toBeVisible();
+  // Whichever stopped earlier has lived on until this day.
+  await expect(dialog.getByText(`The same land in ${stopped.toLowerCase()},`)).toBeVisible();
   await expect(dialog.getByRole('columnheader')).toHaveText(['Original', '0.5° warmer']);
   await expect(dialog.getByRole('row', { name: /^People \d+ \d+$/ })).toBeVisible();
 

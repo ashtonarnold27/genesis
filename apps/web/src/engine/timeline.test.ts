@@ -100,6 +100,22 @@ function dice(seed: number) {
 const meteor: Act = { kind: 'meteor', x: 10, y: 20, radius: 15, strength: 1 };
 
 describe('Timeline', () => {
+  it('goes beyond the end of a branch only if it may grow', () => {
+    const timeline = new Timeline(new ToyEngine());
+    timeline.advance(500);
+    timeline.seek(0, 200);
+    arrive(timeline);
+    timeline.act(meteor);
+    timeline.advance(700);
+    visit(timeline, 0, 900);
+    expect(timeline.engine.tick()).toBe(500);
+    timeline.seek(0, 900, true);
+    arrive(timeline);
+    expect(timeline.engine.tick()).toBe(900);
+    expect(timeline.branches().map(({ end }) => end)).toEqual([900, 900]);
+    expect(snapshotOf(timeline)).toEqual(expected(timeline, 0, 900));
+  });
+
   it('repeats a history that somebody else has made', () => {
     const first = new Timeline(new ToyEngine());
     first.setClimate(3, 1);

@@ -62,17 +62,16 @@ export function sharedUntil(branches: Branch[], a: number, b: number): number {
 }
 
 /**
- * The day to compare two timelines on: the one being watched, if both have got
- * there and are no longer the same. Otherwise the last that both have lived.
+ * The day to compare two timelines on: the one being watched, unless they were
+ * still the same then. In that case it is the latest that either has lived.
  */
 export function dayFor(
   { branches, frame }: { branches: Branch[]; frame: Frame },
   a: Branch,
   b: Branch,
 ): number {
-  const last = Math.min(endOf(a, frame), endOf(b, frame));
   const apart = frame.tick > sharedUntil(branches, a.id, b.id);
-  return apart && frame.tick <= last ? frame.tick : last;
+  return apart ? frame.tick : Math.max(endOf(a, frame), endOf(b, frame));
 }
 
 /** Which timeline to hold against this one: the one it left, or its latest offshoot. */

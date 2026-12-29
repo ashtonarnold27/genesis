@@ -119,7 +119,10 @@ export function App({ session }: { session: Session }) {
 const MADE = {
   film: { name: 'Film', hint: 'Move the map while it runs, and the film moves along.' },
   book: { name: 'Book', hint: 'It visits the end of every chapter to take a picture.' },
-  comparison: { name: 'Comparison', hint: 'It visits the same day in both timelines.' },
+  comparison: {
+    name: 'Comparison',
+    hint: 'It goes to the same day in both timelines. One that stopped earlier lives on until then.',
+  },
 } as const;
 
 /** Shown while history is travelled through to make something. */

@@ -711,8 +711,11 @@ export type ToWorker =
   /** The brush was lifted: work out where the water goes now. */
   | { type: 'settle' }
   | { type: 'undo' }
-  /** Travels to a day of a branch. A later request overtakes an earlier one. */
-  | { type: 'seek'; request: number; branch: number; tick: number }
+  /**
+   * Travels to a day of a branch. A later request overtakes an earlier one.
+   * With `grow`, that may be a day which the branch has not lived yet.
+   */
+  | { type: 'seek'; request: number; branch: number; tick: number; grow: boolean }
   /** Starts a new branch at the present moment and moves to it. */
   | { type: 'fork' }
   | { type: 'rename'; branch: number; name: string | null }

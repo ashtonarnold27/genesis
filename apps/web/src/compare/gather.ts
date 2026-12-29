@@ -66,8 +66,16 @@ export async function gather({
   stopped,
 }: Guide): Promise<Comparison | null> {
   const { branches } = useStore.getState();
-  const look = async (branch: Branch): Promise<Side | null> => {
-    await arrive({ branch: branch.id, tick });
+  const look = async (branch: Branch, done: number): Promise<Side | null> => {
+    // One of them may have to live through many years yet.
+    let start: number | null = null;
+    const unsubscribe = useStore.subscribe(({ frame }, before) => {
+      if (!frame || frame === before.frame || frame.heading !== tick || frame.branch !== branch.id)
+        return;
+      start ??= frame.tick;
+      report(done + ((frame.tick - start) / Math.max(1, tick - start)) * 0.5);
+    });
+    await arrive({ branch: branch.id, tick }).finally(unsubscribe);
     const { frame, realms, languages } = useStore.getState();
     if (stopped() || !frame) return null;
     view.camera?.fit();
@@ -86,8 +94,8 @@ export async function gather({
     };
   };
   // The second is where the person came from, so that the way back is short.
-  const b = await look(pair[1]);
+  const b = await look(pair[1], 0);
   report(0.5);
-  const a = b && (await look(pair[0]));
+  const a = b && (await look(pair[0], 0.5));
   return a && { tick, split: sharedUntil(branches, a.branch, b.branch), sides: [a, b] };
 }

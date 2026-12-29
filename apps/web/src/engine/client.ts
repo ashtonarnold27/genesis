@@ -89,9 +89,9 @@ export class EngineClient {
   }
 
   /** Returns the number that `Frame.seek` will have once this is under way. */
-  seek(branch: number, tick: number): number {
+  seek(branch: number, tick: number, grow = false): number {
     const request = this.#nextRequest++;
-    this.#send({ type: 'seek', request, branch, tick });
+    this.#send({ type: 'seek', request, branch, tick, grow });
     return request;
   }
 

@@ -112,17 +112,14 @@ describe('comparing two timelines', () => {
     frame: { branch: line.id, tick } as Frame,
   });
 
-  it('keeps the day being watched if both have lived it', () => {
+  it('keeps the day being watched, even if one of them is not there yet', () => {
     expect(dayFor(watching(colder, 650), colder, original)).toBe(650);
-  });
-
-  it('takes the last common day if one is not there yet', () => {
-    expect(dayFor(watching(wetter, 1100), wetter, colder)).toBe(900);
+    expect(dayFor(watching(wetter, 1100), wetter, colder)).toBe(1100);
   });
 
   it('does not take a day from before they parted', () => {
-    expect(dayFor(watching(colder, 300), colder, original)).toBe(900);
-    expect(dayFor(watching(wetter, 400), wetter, colder)).toBe(900);
+    expect(dayFor(watching(colder, 300), colder, original)).toBe(1000);
+    expect(dayFor(watching(wetter, 400), wetter, colder)).toBe(1200);
   });
 
   it('starts with the timeline it came from, or its latest offshoot', () => {

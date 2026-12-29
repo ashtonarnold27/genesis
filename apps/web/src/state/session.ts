@@ -299,13 +299,14 @@ export class Session {
     set({ timelineOpen: !get().timelineOpen });
   }
 
-  /** Travels to a day of a branch. */
-  goTo({ branch, tick }: Moment): void {
+  /** Travels to a day of a branch. With `grow`, it lives on until then if it has to. */
+  goTo({ branch, tick }: Moment, grow = false): void {
     const { branches, frame } = get();
     const line = branches.find(({ id }) => id === branch);
     if (!line) return;
-    set({ destination: null, bound: { branch, tick: Math.min(tick, endOf(line, frame)) } });
-    this.#lastSeek = this.#engine.seek(branch, tick);
+    const until = grow ? tick : Math.min(tick, endOf(line, frame));
+    set({ destination: null, bound: { branch, tick: until } });
+    this.#lastSeek = this.#engine.seek(branch, tick, grow);
   }
 
   /** Moves the playhead by whole years, from where it is or is heading. */
@@ -882,7 +883,7 @@ export class Session {
     const pair = other.id < line.id ? ([other, line] as const) : ([line, other] as const);
     const tick = dayFor({ branches, frame }, line, other);
     await this.#travel('comparison', async (view, journey) => {
-      const arrive = (moment: Moment) => this.#arrive(moment);
+      const arrive = (moment: Moment) => this.#arrive(moment, true);
       const comparison = await compare({ ...journey, world, view, tick, pair, arrive });
       if (comparison) set({ comparison, dialog: 'compare' });
     });
@@ -944,14 +945,18 @@ export class Session {
   }
 
   stopMaking(): void {
+    const { frame } = get();
     set({ making: null });
+    // Whoever waits to arrive somewhere looks up now, and sees that it is over.
+    if (frame) this.#arrived?.(frame);
+    this.#arrived = null;
   }
 
   /** Travels to a day, and waits until it is on the map. */
-  #arrive(moment: Moment): Promise<Frame> {
+  #arrive(moment: Moment, grow = false): Promise<Frame> {
     return new Promise((resolve) => {
       this.#arrived = resolve;
-      this.goTo(moment);
+      this.goTo(moment, grow);
     });
   }
 }

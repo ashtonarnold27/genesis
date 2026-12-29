@@ -16,7 +16,7 @@ The slider is an ordinary range input lying invisibly over the pictures. This wa
 
 ## Which day, and which history
 
-- **Which day:** the one being watched. If one of the two has not got there, or if it lies before the split, where both are the same, the last day that both have lived.
+- **Which day:** the one being watched. If the other history has not got there yet, it lives on until then. That can take a minute for an old world, so there is a progress bar and a way to cancel. A day before the split would show the same map twice, so then it is the latest day that either has lived.
 - **Which history:** the one that this branch left. For the original, it is the branch made last. Any other can be picked in the dialog.
 
 ## Which realms are the same

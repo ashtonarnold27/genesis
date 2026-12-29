@@ -387,7 +387,7 @@ self.onmessage = async ({ data: message }: MessageEvent<ToWorker>) => {
         lastRoads.tick = -1;
         lastFamily.tick = -1;
         lastSeek = message.request;
-        timeline?.seek(message.branch, message.tick);
+        timeline?.seek(message.branch, message.tick, message.grow);
         sendFrame();
         await travel();
         break;
