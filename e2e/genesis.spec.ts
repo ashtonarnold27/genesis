@@ -429,7 +429,10 @@ test('a book can be written about a timeline', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(year(page)).toHaveText(stopped);
-  expect(problems).toEqual([]);
+  // The book holds no scripts, as checked above. When Playwright records a
+  // trace it puts one of its own into every frame, and this frame refuses it.
+  const refused = /^Blocked script execution in 'about:srcdoc'/;
+  expect(problems.filter((problem) => !refused.test(problem))).toEqual([]);
 });
 
 test('a family can be followed through its generations and seen on the map', async ({ page }) => {
