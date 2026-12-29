@@ -30,7 +30,7 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **Realms that rise and fall.** Leaders weigh trust, need and ambition before they make a pact or go to war. Twelve ideas, from pottery to coinage, are thought of at work and spread with travellers. Each realm's banner is worked out from where it began, who founded it and how it is ruled.
 - **Worlds with causes.** Plates raise mountains, rivers carve them down, and deserts lie where the air arrives dry.
 - **Time travel and branches.** Go to any day that has passed and see it exactly as it was. Change something, and compare the two histories.
-- **Questions put to many worlds.** One history proves nothing, so ask what islands, warmth or a plague do in up to 48 worlds. An exact test says whether the difference is more than luck.
+- **Questions put to many worlds.** One history proves nothing, so ask what islands, warmth or a plague do in up to 48 worlds. An exact test says whether the difference is more than luck, and a second round in fresh worlds whether it holds up. [What came out](docs/findings.md).
 - **A history book of any world.** One click cuts the past into chapters where it changed course, and sets them in one printable file with a map of every era. Each sentence follows from the record.
 - **God mode.** Raise mountains, flood valleys, or send drought, plague, fire and volcanoes. Rivers find new beds, and people cope or move away.
 - **Ways to look closer.** Twelve map layers, a night view, charts over all of history, a chronicle that every world writes, and a film of any timeline.
@@ -122,6 +122,7 @@ Then open <http://localhost:5173>.
 | `npm test`                                         | Tests the TypeScript parts                                                      |
 | `npm run measure -- aurora 250`                    | Times the engine in WebAssembly as a world grows old                            |
 | `npm run ask -- islands 24 100`                    | Puts a question to many worlds, as Experiments does in the page                 |
+| `npm run ask -- islands 24 100 24`                 | The same in 24 worlds that had no part in the first answer                      |
 | `npm run showcase`                                 | Grows the old world that the tour opens (about three minutes)                   |
 | `npm run test:parity`                              | Checks WebAssembly against native, bit for bit                                  |
 | `npm run test:browser`                             | Tests the built app in a real browser (`npx playwright install chromium` first) |
