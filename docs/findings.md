@@ -47,6 +47,8 @@ This is why the page has a button that says "Check in fresh worlds".
 
 Drought also shows the opposite mistake. The first forty worlds saw no clear loss of people: 24 fewer, from 54 fewer to 8 more. The others had 77 fewer (43 to 110). So the first look missed something. Strictly, that is now a new finding, and it would need fresh worlds of its own.
 
+So here is the prediction, written down before worlds 81 to 120 were run: after 100 years with a third less rain, fewer people are alive. One measure, one direction, and it holds up if the one-sided p is below 0.05.
+
 **A plague is forgotten.** It kills in the year it comes. Seventy years later, no number stands out.
 
 ## What the second look says about the first
