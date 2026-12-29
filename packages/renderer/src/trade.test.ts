@@ -11,6 +11,7 @@ test('only roads and lanes that carry goods are drawn as trade', () => {
     names: new Map(),
     realms: [],
     annals: [],
+    speech: { places: new Float32Array(), languages: [] },
   });
   expect([...routes.lengths]).toEqual([3, 2]);
   // The worth of the goods takes the place of how worn the road is.

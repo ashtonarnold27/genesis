@@ -9,6 +9,7 @@ export {
   rampColour,
 } from './layers';
 export { realmColour } from './realms';
+export { tongueColour } from './tongues';
 export {
   type Brush,
   type Marks,

@@ -41,6 +41,7 @@ import {
 import { Strikes } from './strikes';
 import { softenBorders } from './terrain/ground';
 import { TERRAIN_FRAGMENT, TERRAIN_VERTEX } from './terrain/shader';
+import { drawTongues } from './tongues';
 import { TRADE_FRAGMENT, TRADE_VERTEX, tradeRoutes } from './trade';
 import {
   FIELD_FRAGMENT,
@@ -60,6 +61,7 @@ import {
 const AMBER = 0xf0b35a;
 const TRADE_LAYER = LAYERS.findIndex((layer) => layer.id === 'trade');
 const REALMS_LAYER = LAYERS.findIndex((layer) => layer.id === 'realms');
+const TONGUES_LAYER = LAYERS.findIndex((layer) => layer.id === 'tongues');
 /** How long night takes to fall. */
 const DUSK_SECONDS = 1.4;
 const LAYER_FADE_SECONDS = 0.35;
@@ -141,6 +143,7 @@ interface Scene {
   climate: BufferImageSource;
   life: BufferImageSource;
   territory: BufferImageSource;
+  tongues: BufferImageSource;
   crowd: Crowd;
   people: Instances;
   ships: Instances;
@@ -213,6 +216,7 @@ export class WorldView {
     uNatural: { value: 1, type: 'f32' },
     uFamily: { value: 0, type: 'f32' },
     uRealmsShown: { value: 0, type: 'f32' },
+    uTonguesShown: { value: 0, type: 'f32' },
     uTrade: { value: 0, type: 'f32' },
     uProgress: { value: 1, type: 'f32' },
     uDust: { value: 0, type: 'f32' },
@@ -345,6 +349,7 @@ export class WorldView {
     const wide = Math.ceil(width / TERRITORY_CELLS);
     const high = Math.ceil(height / TERRITORY_CELLS);
     const territory = texture(new Uint8Array(wide * high * 4), wide, high);
+    const tongues = texture(new Uint8Array(wide * high * 4), wide, high);
     const hazard = texture(frame.hazards.slice(), frame.regionsWide, frame.regionsHigh);
     const terrain = texture(world.terrain);
     const sources = {
@@ -356,6 +361,7 @@ export class WorldView {
       uWeather: weather,
       uLife: life,
       uRealms: territory,
+      uTongues: tongues,
       uHazard: hazard,
     };
 
@@ -424,6 +430,7 @@ export class WorldView {
       climate,
       life,
       territory,
+      tongues,
       crowd,
       people,
       ships,
@@ -539,10 +546,13 @@ export class WorldView {
       layOutHomes(sites, (x, y) => isWet(scene.world, x, y)),
     );
     if (!roads) return;
-    scene.labels.update(sites, roads.names, roads.realms);
+    scene.labels.update(sites, roads.names, roads.realms, roads.speech);
     const { territory } = scene;
     drawTerritory(sites, territory.width, territory.height, territory.resource as Uint8Array);
     territory.update();
+    const { tongues } = scene;
+    drawTongues(roads.speech.places, tongues.width, tongues.height, tongues.resource as Uint8Array);
+    tongues.update();
     for (const old of [scene.roads, scene.trade, scene.lanes]) {
       old?.geometry.destroy(true);
       old?.shader?.destroy();
@@ -889,7 +899,8 @@ export class WorldView {
     if (!scene) return;
     const { camera } = scene;
     this.#drawMarks(scene);
-    scene.labels.place(camera, this.#layerTo === REALMS_LAYER);
+    const naming = { [REALMS_LAYER]: 'realms', [TONGUES_LAYER]: 'tongues' } as const;
+    scene.labels.place(camera, naming[this.#layerTo] ?? null);
     const { width, height } = camera.viewport;
     const uniforms = this.#uniforms.uniforms;
     const [shakeX, shakeY] = this.#strikes.shake();
@@ -915,6 +926,7 @@ export class WorldView {
     uniforms.uNatural = showing(0);
     uniforms.uTrade = showing(TRADE_LAYER);
     uniforms.uRealmsShown = showing(REALMS_LAYER);
+    uniforms.uTonguesShown = showing(TONGUES_LAYER);
     this.#uniforms.update();
 
     this.#marker.visible = this.#marked !== null;

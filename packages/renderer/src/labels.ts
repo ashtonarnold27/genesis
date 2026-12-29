@@ -1,4 +1,4 @@
-import { type Realm, SITE_FIELDS } from '@genesis/protocol';
+import { type Realm, SITE_FIELDS, SPEECH_FIELDS, type Speech } from '@genesis/protocol';
 import type { Camera } from './camera';
 
 const MOST = 26;
@@ -27,18 +27,21 @@ export interface Box {
 interface Label extends Box {
   name: string;
   size: number;
-  /** Names of realms are spaced out, and lie across their land. */
-  isRealm: boolean;
+  /** Names of realms and languages are spaced out, and lie across their land. */
+  isWide: boolean;
 }
 
-interface RealmName {
+interface WideName {
   name: string;
   x: number;
   y: number;
   people: number;
 }
 
-/** Space between the letters of a realm's name, for each pixel of font size. */
+/** What the wide names stand for, if there are any. */
+export type Naming = 'realms' | 'tongues' | null;
+
+/** Space between the letters of a wide name, for each pixel of font size. */
 const SPREAD = 0.22;
 
 /**
@@ -50,7 +53,7 @@ const SPREAD = 0.22;
 export class Labels {
   #layer = document.createElement('div');
   #towns: Town[] = [];
-  #realms: RealmName[] = [];
+  #wide: Record<'realms' | 'tongues', WideName[]> = { realms: [], tongues: [] };
   #shown: Label[] = [];
   #pool: HTMLElement[] = [];
   #widths = new Map<string, number>();
@@ -63,7 +66,12 @@ export class Labels {
     host.append(this.#layer);
   }
 
-  update(sites: Float32Array, names: ReadonlyMap<number, string>, realms: Realm[]): void {
+  update(
+    sites: Float32Array,
+    names: ReadonlyMap<number, string>,
+    realms: Realm[],
+    { places, languages }: Speech,
+  ): void {
     this.#towns = [];
     for (let i = 0; i < sites.length; i += SITE_FIELDS) {
       const [region = 0, x = 0, y = 0, people = 0] = sites.subarray(i, i + 4);
@@ -71,28 +79,32 @@ export class Labels {
       if (name) this.#towns.push({ region, realm: sites[i + 9] ?? 0, name, x, y, people });
     }
     this.#towns.sort((a, b) => b.people - a.people || a.region - b.region);
-    this.#realms = realms.flatMap(({ id, name }) => {
-      let [x, y, people] = [0, 0, 0];
-      for (const town of this.#towns) {
-        if (town.realm !== id) continue;
-        x += town.x * town.people;
-        y += town.y * town.people;
-        people += town.people;
+    this.#wide.realms = realms.flatMap(({ id, name }) =>
+      middleOf(
+        name,
+        this.#towns.filter((town) => town.realm === id),
+      ),
+    );
+    this.#wide.tongues = languages.flatMap(({ name }, k) => {
+      const spoken = [];
+      for (let i = 0; i < places.length; i += SPEECH_FIELDS) {
+        const [, x = 0, y = 0, people = 0, language] = places.subarray(i, i + SPEECH_FIELDS);
+        if (language === k + 1) spoken.push({ x, y, people });
       }
-      return people > 0 ? [{ name, x: x / people, y: y / people, people }] : [];
+      return middleOf(name, spoken);
     });
-    this.#realms.sort((a, b) => b.people - a.people);
+    for (const names of Object.values(this.#wide)) names.sort((a, b) => b.people - a.people);
   }
 
   /** Puts names where they belong for this view. */
-  place(camera: Camera, withRealms: boolean): void {
-    this.#shown = this.#choose(camera, withRealms);
-    this.#shown.forEach(({ name, size, left, top, isRealm }, i) => {
+  place(camera: Camera, naming: Naming): void {
+    this.#shown = this.#choose(camera, naming);
+    this.#shown.forEach(({ name, size, left, top, isWide }, i) => {
       const element = this.#elementAt(i);
       if (element.textContent !== name) element.textContent = name;
       element.style.fontSize = `${size}px`;
-      element.style.letterSpacing = isRealm ? `${SPREAD}em` : '0';
-      element.style.opacity = isRealm ? '0.92' : '1';
+      element.style.letterSpacing = isWide ? `${SPREAD}em` : '0';
+      element.style.opacity = isWide ? '0.92' : '1';
       element.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
       element.hidden = false;
     });
@@ -106,8 +118,8 @@ export class Labels {
     pen.scale(scale, scale);
     pen.textBaseline = 'top';
     pen.lineJoin = 'round';
-    for (const { name, size, left, top, isRealm } of this.#shown) {
-      pen.letterSpacing = isRealm ? `${SPREAD * size}px` : '0px';
+    for (const { name, size, left, top, isWide } of this.#shown) {
+      pen.letterSpacing = isWide ? `${SPREAD * size}px` : '0px';
       pen.font = `600 ${size}px ${FONT}`;
       pen.strokeStyle = SHADE;
       pen.lineWidth = 3;
@@ -121,19 +133,19 @@ export class Labels {
     this.#layer.remove();
   }
 
-  #choose(camera: Camera, withRealms: boolean): Label[] {
+  #choose(camera: Camera, naming: Naming): Label[] {
     const { width, height } = camera.viewport;
     const labels: Label[] = [];
-    for (const realm of withRealms ? this.#realms : []) {
-      const name = realm.name.toUpperCase();
-      const at = camera.toScreen(realm);
-      const size = Math.min(26, 11 + Math.sqrt(realm.people) * 0.55);
+    for (const wideName of naming ? this.#wide[naming] : []) {
+      const name = wideName.name.toUpperCase();
+      const at = camera.toScreen(wideName);
+      const size = Math.min(26, 11 + Math.sqrt(wideName.people) * 0.55);
       const wide = (this.#measure(name) + name.length * SPREAD) * size;
       const [left, top] = [at.x - wide / 2, at.y - size * 0.6];
       const label = { name, size, left, top, right: left + wide, bottom: top + size * 1.2 };
       if (label.right < 0 || left > width || label.bottom < 0 || top > height) continue;
       if (labels.some((other) => touches(label, other))) continue;
-      labels.push({ ...label, isRealm: true });
+      labels.push({ ...label, isWide: true });
     }
     // From afar only towns are named, and hamlets appear on the way in.
     const { scale } = camera;
@@ -148,7 +160,7 @@ export class Labels {
       const left = at.x - (this.#measure(name) * size) / 2;
       const top = at.y - lift - size * 1.2;
       const right = left + this.#measure(name) * size;
-      const label = { name, size, left, top, right, bottom: at.y - lift, isRealm: false };
+      const label = { name, size, left, top, right, bottom: at.y - lift, isWide: false };
       if (!labels.some((other) => touches(label, other))) labels.push(label);
     }
     return labels;
@@ -185,4 +197,18 @@ export function touches(a: Box, b: Box): boolean {
     a.top < b.bottom + MARGIN / 2 &&
     b.top < a.bottom + MARGIN / 2
   );
+}
+
+/** Puts a name in the middle of the people it is about. */
+function middleOf(
+  name: string,
+  places: readonly { x: number; y: number; people: number }[],
+): WideName[] {
+  let [x, y, people] = [0, 0, 0];
+  for (const place of places) {
+    x += place.x * place.people;
+    y += place.y * place.people;
+    people += place.people;
+  }
+  return people > 0 ? [{ name, x: x / people, y: y / people, people }] : [];
 }

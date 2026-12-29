@@ -40,6 +40,7 @@ uniform sampler2D uLife;    // wild food, people, fields, trade
 uniform sampler2D uHazard;  // fire, burnt ground, people ill with the plague, gales
 
 uniform sampler2D uRealms;  // colour of the realm, lead over its rivals
+uniform sampler2D uTongues; // the same for what people speak
 
 uniform vec2 uWorld;
 uniform vec2 uCentre;
@@ -49,6 +50,7 @@ uniform float uTime;
 uniform float uClouds;
 uniform float uNatural; // 1 on the terrain layer, 0 on data layers
 uniform float uRealmsShown; // 1 on the realms layer, 0 elsewhere
+uniform float uTonguesShown; // the same for languages
 uniform float uLayerFrom;
 uniform float uLayerTo;
 uniform float uLayerMix;
@@ -354,18 +356,21 @@ void main() {
     display = mix(from, to, uLayerMix);
   }
 
-  // Whose land it is: a line along each border, and a tint within it.
-  float ruled = max(uRealmsShown, 0.55 * uNatural);
+  // Whose land it is, or what is spoken there: a line along each border, and
+  // a tint within it.
+  float told = max(uRealmsShown, uTonguesShown);
+  float ruled = max(told, 0.55 * uNatural);
   if (ruled > 0.01 && !water) {
-    vec4 realm = texture(uRealms, (cell + vec2(wander.x, wander2.x) * 0.9 + vec2(broad.x, broad2.x) * 0.8) / uWorld);
+    vec2 ragged = (cell + vec2(wander.x, wander2.x) * 0.9 + vec2(broad.x, broad2.x) * 0.8) / uWorld;
+    vec4 realm = mix(texture(uRealms, ragged), texture(uTongues, ragged), uTonguesShown);
     // Drawn about two pixels wide, whatever the zoom.
     float width = clamp(uPixel * 0.09, 0.025, 0.16);
     float inside = smoothstep(0.0, 0.02, realm.a);
     float line = inside * smoothstep(0.03 + width * 2.0, 0.03 + width, realm.a);
-    float tint = inside * mix(0.05 * smoothstep(0.05, 0.3, uPixel), mix(0.24, 0.48, smoothstep(0.04, 0.3, uPixel)), uRealmsShown);
+    float tint = inside * mix(0.05 * smoothstep(0.05, 0.3, uPixel), mix(0.24, 0.48, smoothstep(0.04, 0.3, uPixel)), told);
     vec3 tone = realm.rgb * mix(1.0, 0.6 + 0.7 * shade, 0.7);
     display = mix(display, tone, tint);
-    display = mix(display, min(realm.rgb * 1.25, 1.0), line * ruled * mix(0.75, 0.95, uRealmsShown));
+    display = mix(display, min(realm.rgb * 1.25, 1.0), line * ruled * mix(0.75, 0.95, told));
   }
 
   float natural = 0.35 + 0.65 * uNatural;
