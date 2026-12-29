@@ -50,7 +50,7 @@ It takes one to two seconds. The result is called `World`, and never changes unl
 | Hardship     | Plague spreads and fire hurts those in its way                                                                 | `ordeal.rs`      |
 | Places       | Crops grow, stores spoil, prices drift                                                                         | `works.rs`       |
 | Roads        | Paths that nobody walks grow over                                                                              | `roads.rs`       |
-| Realms       | Once a month: allegiance, tribute, pacts, wars and revolts                                                     | `realms.rs`      |
+| Realms       | Once a month: allegiance, tribute, pacts, wars and revolts                                                     | `realms`         |
 | People       | Storms take boats. Then one after another: needs rise, the current task goes on, and now and then a new choice | `people`         |
 
 People come last and one at a time, so each sees what those before them did that morning. The one who takes the last berries leaves none for the next.
