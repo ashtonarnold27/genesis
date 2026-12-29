@@ -17,7 +17,9 @@ To repeat any of it: `npm run ask -- islands 40 100`. The worlds are fixed, so t
 | What if a third of the rain failed? | More hunger, yearly per 1,000 | +1.37 (0.94 to 1.81) | <0.0001 |
 |                                     | Fewer realms                  | −0.5 (−1 to −0.5)    |   0.028 |
 | Does a plague leave a mark?         | Nothing that lasts            |                      |         |
-| What do two dozen newcomers change? | PENDING                       |                      |         |
+| What do two dozen newcomers change? | More people                   | +73 (47 to 100)      | <0.0001 |
+|                                     | More languages                | +1.5 (1 to 2)        | <0.0001 |
+|                                     | More settlements              | +4.5 (2 to 7.5)      |   0.007 |
 | What does a passing shower change?  | PENDING                       |                      |         |
 
 ## What I expected, and got wrong
@@ -40,6 +42,8 @@ On continents, one people often splits into two languages, with 5.4 languages fr
 
 **Drought is the clearest result of all.** There are not clearly fewer people: 24 fewer, with a range from 54 fewer to 8 more.
 
+**Two dozen strangers matter more than anything else I tried.** They arrive in year 30. Seventy years later there are three people for each newcomer who would not have been there, and one or two more languages. A plague takes people away and the rest fill the gap. My reading is that newcomers bring a way of speaking and families of their own, and that both stay.
+
 **A plague is forgotten.** It kills in the year it comes. Seventy years later, no number stands out.
 
 ## What not to read into this
@@ -55,5 +59,6 @@ Three results were worth testing again, in worlds 41 to 80, which had no part in
 1. Islands have fewer languages.
 2. High mountains bring more hunger, and more settlements.
 3. Less rain brings more hunger. It also leaves fewer realms, though I would not bet on that one.
+4. Newcomers bring more people, more languages and more settlements. (Added later, and also before its run.)
 
 The run had not finished when this was written.
