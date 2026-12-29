@@ -315,14 +315,27 @@ test('a disaster in the past starts a timeline of its own', async ({ page }) => 
 });
 
 test('a film can be made of a timeline', async ({ page }) => {
+  test.slow();
   const problems = await open(page, '/#seed=genesis&land=0.3');
   await page.getByRole('radio', { name: '1 year a second' }).click();
   await expect(year(page)).toHaveText(from(2));
   await pause(page);
   const stopped = (await year(page).textContent()) ?? '';
-  const film = page.waitForEvent('download');
+  const film = page.waitForEvent('download', { timeout: 0 });
   await page.getByRole('button', { name: 'Make a film of this timeline' }).click();
-  await expect(page.getByRole('progressbar', { name: 'Film' })).toBeVisible();
+  const progress = page.getByRole('progressbar', { name: 'Film' });
+  await expect(progress).toBeVisible();
+  // Over a hundred pictures take a while without a graphics card. That is fine
+  // as long as there are always more of them.
+  for (let before: string | null = null; await progress.isVisible(); ) {
+    await expect
+      .poll(async () => {
+        const all = await progress.evaluateAll((bars) => bars.map((bar) => bar.ariaValueNow));
+        return all[0] ?? 'done';
+      })
+      .not.toBe(before);
+    before = await progress.evaluateAll((bars) => bars[0]?.ariaValueNow ?? 'done');
+  }
   const file = await film;
   expect(file.suggestedFilename()).toBe('genesis-genesis.webm');
   const bytes = await readFile(await file.path());
