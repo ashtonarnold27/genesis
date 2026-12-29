@@ -39,6 +39,7 @@ export type Dialog =
   | 'experiments'
   | 'family'
   | 'languages'
+  | 'book'
   | null;
 
 export const SPEEDS = [
@@ -98,8 +99,13 @@ interface State {
   dialog: Dialog;
   /** The latest question put to many worlds. It goes on while the map is used. */
   experiment: Experiment | null;
-  /** How much of a film is done, from 0 to 1. Null while none is being made. */
-  filming: number | null;
+  /**
+   * The film or book being made, and how much of it is done, from 0 to 1. The
+   * map travels through history meanwhile, so everything else has to wait.
+   */
+  making: { what: 'film' | 'book'; done: number } | null;
+  /** The book that was made last. */
+  book: { pages: string; name: string } | null;
   /** The step of the guided tour. Null while there is none. */
   tour: number | null;
   /** Whether a newcomer is offered the tour. */
@@ -149,7 +155,8 @@ export const useStore = create<State>()(() => ({
   painting: false,
   dialog: null,
   experiment: null,
-  filming: null,
+  making: null,
+  book: null,
   tour: null,
   invited: false,
   showcase: false,

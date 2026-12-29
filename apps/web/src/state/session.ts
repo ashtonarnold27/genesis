@@ -2,6 +2,7 @@ import {
   ACTIVITIES,
   type Act,
   type Change,
+  type Citizen,
   DAYS_PER_YEAR,
   type Deed,
   dateFromTick,
@@ -16,6 +17,8 @@ import {
   type WorldSettings,
 } from '@genesis/protocol';
 import { type LayerId, WorldView } from '@genesis/renderer';
+import { gather } from '../book/gather';
+import { toPages } from '../book/pages';
 import { EngineClient } from '../engine/client';
 import { planFilm } from '../film/plan';
 import { Recorder } from '../film/recorder';
@@ -711,10 +714,10 @@ export class Session {
    * the film runs smoothly even where the simulation does not.
    */
   async makeFilm(): Promise<void> {
-    const { world, frame, branches, filming } = get();
+    const { world, frame, branches, making } = get();
     const view = this.#view;
     const line = branches.find(({ id }) => id === frame?.branch);
-    if (!world || !frame || !view || !line || !this.#host || filming !== null) return;
+    if (!world || !frame || !view || !line || !this.#host || making) return;
     const from: Moment = { branch: line.id, tick: frame.tick };
     const last = endOf(line, frame);
     if (last < DAYS_PER_YEAR) {
@@ -729,7 +732,13 @@ export class Session {
     const even = (length: number) => 2 * Math.round((length * share) / 2);
     const picture = document.createElement('canvas');
     [picture.width, picture.height] = [even(box.width), even(box.height)];
-    set({ filming: 0, selection: null, person: null, realm: null, following: false });
+    set({
+      making: { what: 'film', done: 0 },
+      selection: null,
+      person: null,
+      realm: null,
+      following: false,
+    });
     view.setOptions({ still: true });
     view.camera?.keepInside();
     let recorder: Recorder | null = null;
@@ -737,11 +746,11 @@ export class Session {
       recorder = await Recorder.open(picture.width, picture.height, pace);
       for (const [i, tick] of ticks.entries()) {
         const shown = await this.#arrive({ branch: line.id, tick });
-        if (get().filming === null) return;
+        if (!get().making) return;
         view.paint(picture);
         caption(picture, world.settings.seed, shown);
         await recorder.add(picture);
-        set({ filming: (i + 1) / ticks.length });
+        set({ making: { what: 'film', done: (i + 1) / ticks.length } });
       }
       const film = await recorder.finish();
       download(film, `${fileName(world.settings.seed)}.webm`);
@@ -750,14 +759,80 @@ export class Session {
       notify(error instanceof Error ? error.message : 'The film could not be made.');
     } finally {
       recorder?.cancel();
-      set({ filming: null });
+      set({ making: null });
       view.setOptions({ still: this.#still || this.#reducedMotion });
       this.goTo(from);
     }
   }
 
-  stopFilm(): void {
-    set({ filming: null });
+  /**
+   * Writes a book about this timeline. Like a film, it is made by travelling
+   * through history, but it only stops once for each chapter.
+   */
+  async makeBook(): Promise<void> {
+    const { world, frame, branches, making, layer, clouds, night } = get();
+    const view = this.#view;
+    const camera = view?.camera;
+    const line = branches.find(({ id }) => id === frame?.branch);
+    if (!world || !frame || !view || !camera || !line || making) return;
+    const from: Moment = { branch: line.id, tick: frame.tick };
+    const last = endOf(line, frame);
+    if (last < DAYS_PER_YEAR) {
+      notify('Let a year or more go by first.');
+      return;
+    }
+    this.setPlaying(false);
+    const { x, y, scale } = camera;
+    set({
+      making: { what: 'book', done: 0 },
+      dialog: null,
+      ...{ selection: null, person: null, realm: null, following: false },
+    });
+    this.#view?.markPerson(null);
+    view.setOptions({ still: true, clouds: false, night: false });
+    try {
+      const material = await gather({
+        world,
+        view,
+        last,
+        arrive: (tick) => this.#arrive({ branch: line.id, tick }),
+        meet: (id) => this.#lookInto(id),
+        report: (done) => get().making && set({ making: { what: 'book', done } }),
+        stopped: () => get().making === null,
+      });
+      if (!material) return;
+      const name = `${fileName(world.settings.seed)}-history.html`;
+      set({ book: { pages: toPages(material), name }, dialog: 'book' });
+    } catch {
+      notify('The book could not be made.');
+    } finally {
+      set({ making: null });
+      this.#engine.watch(null);
+      view.setOptions({ still: this.#still || this.#reducedMotion, clouds, night });
+      view.setLayer(layer);
+      view.camera?.moveTo(x, y, scale);
+      this.goTo(from);
+    }
+  }
+
+  downloadBook(): void {
+    const { book } = get();
+    if (book) download(new Blob([book.pages], { type: 'text/html' }), book.name);
+  }
+
+  /** Waits until the engine has told what is on somebody's mind. */
+  async #lookInto(id: number): Promise<Citizen | null> {
+    this.#engine.watch(id);
+    for (let tries = 0; tries < 60; tries++) {
+      const citizen = get().frame?.citizen;
+      if (citizen?.who.id === id) return citizen;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return null;
+  }
+
+  stopMaking(): void {
+    set({ making: null });
   }
 
   /** Travels to a day, and waits until it is on the map. */

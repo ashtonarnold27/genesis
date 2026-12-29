@@ -5,6 +5,7 @@ import type { Session } from '../state/session';
 import { useStore } from '../state/store';
 import { AnalyticsDialog } from './analytics';
 import css from './app.module.css';
+import { BookDialog } from './book';
 import { ChronicleDialog, HelpDialog, NewWorldDialog, SavesDialog } from './dialogs';
 import { ExperimentsDialog } from './experiments';
 import { FamilyDialog, KinBanner } from './family';
@@ -38,7 +39,7 @@ export function App({ session }: { session: Session }) {
   const dialog = useStore((s) => s.dialog);
   const toolsOpen = useStore((s) => s.toolsOpen);
   const notice = useStore((s) => s.notice);
-  const filming = useStore((s) => s.filming !== null);
+  const making = useStore((s) => s.making !== null);
 
   useEffect(() => (host.current ? session.attach(host.current) : undefined), [session]);
   useShortcuts(session);
@@ -55,7 +56,7 @@ export function App({ session }: { session: Session }) {
         tabIndex={0}
       />
       {hasWorld && !building && !failure && (
-        <div className={css.interface} data-tools={toolsOpen || undefined} inert={filming}>
+        <div className={css.interface} data-tools={toolsOpen || undefined} inert={making}>
           <TopBar session={session} />
           <LayerPanel session={session} />
           <Inspector session={session} />
@@ -72,7 +73,7 @@ export function App({ session }: { session: Session }) {
         </div>
       )}
       {hasWorld && !building && !failure && <Tour session={session} />}
-      {filming && <Filming session={session} />}
+      {making && <Making session={session} />}
       {building && !failure && <Building />}
       {failure && (
         <div className={css.building} role="alert">
@@ -95,6 +96,7 @@ export function App({ session }: { session: Session }) {
       {dialog === 'analytics' && <AnalyticsDialog session={session} />}
       {dialog === 'experiments' && <ExperimentsDialog session={session} />}
       {dialog === 'languages' && <LanguagesDialog session={session} />}
+      {dialog === 'book' && <BookDialog session={session} />}
       {dialog === 'family' && <FamilyDialog session={session} />}
       {dialog === 'help' && <HelpDialog session={session} />}
       <div role="status">
@@ -108,26 +110,30 @@ export function App({ session }: { session: Session }) {
   );
 }
 
-/** Shown while a film is made. The map can still be moved, and the film follows. */
-function Filming({ session }: { session: Session }) {
-  const done = useStore((s) => s.filming) ?? 0;
+/** Shown while history is travelled through for a film or a book. */
+function Making({ session }: { session: Session }) {
+  const { what, done } = useStore((s) => s.making) ?? { what: 'film', done: 0 };
   return (
-    <section className={`${css.panel} ${css.filming}`} aria-label="Making a film">
+    <section className={`${css.panel} ${css.making}`} aria-label={`Making a ${what}`}>
       <p>
-        <strong>Making a film</strong> <span>{Math.floor(done * 100)}%</span>
+        <strong>Making a {what}</strong> <span>{Math.floor(done * 100)}%</span>
       </p>
       <div
         className={css.progress}
         role="progressbar"
-        aria-label="Film"
+        aria-label={what === 'film' ? 'Film' : 'Book'}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.floor(done * 100)}
       >
         <i style={{ transform: `scaleX(${done})` }} />
       </div>
-      <p className={css.note}>Move the map while it runs, and the film moves along.</p>
-      <button type="button" className={css.button} onClick={() => session.stopFilm()}>
+      <p className={css.note}>
+        {what === 'film'
+          ? 'Move the map while it runs, and the film moves along.'
+          : 'It visits the end of every chapter to take a picture.'}
+      </p>
+      <button type="button" className={css.button} onClick={() => session.stopMaking()}>
         Cancel
       </button>
     </section>
@@ -160,9 +166,9 @@ function useShortcuts(session: Session): void {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
-      const { playing, world, tool, filming } = useStore.getState();
-      if (filming !== null) {
-        if (event.key === 'Escape') session.stopFilm();
+      const { playing, world, tool, making } = useStore.getState();
+      if (making) {
+        if (event.key === 'Escape') session.stopMaking();
         return;
       }
       // The page itself knows first when a dialog has closed. The store only

@@ -6,6 +6,7 @@ import {
   seasonName,
 } from '@genesis/protocol';
 import {
+  BookOpen,
   Clapperboard,
   GitBranchPlus,
   Pencil,
@@ -146,6 +147,12 @@ function Panel({ session }: { session: Session }) {
               text="Film"
             />
           )}
+          <Tool
+            name="Write a book about this timeline"
+            icon={BookOpen}
+            run={() => void session.makeBook()}
+            text="Book"
+          />
           <Tool
             name="Start a new timeline here"
             icon={GitBranchPlus}

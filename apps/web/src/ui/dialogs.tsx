@@ -1,5 +1,5 @@
 import { type Annal, dateFromTick, type WorldSettings } from '@genesis/protocol';
-import { Dices, Download, FolderOpen, Landmark, Signpost, Trash2, X } from 'lucide-react';
+import { BookOpen, Dices, Download, FolderOpen, Landmark, Signpost, Trash2, X } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Save } from '../saves/store';
 import { MAX_SEED_LENGTH, RANGES, randomSeed, SHAPES, type Tunable } from '../state/link';
@@ -157,6 +157,10 @@ export function ChronicleDialog({ session }: { session: Session }) {
           ? 'Choose a line to travel to that day.'
           : 'Nothing worth telling has happened yet. Realms form once settlements grow.'}
       </p>
+      <button type="button" className={css.meet} onClick={() => void session.makeBook()}>
+        <BookOpen aria-hidden />
+        Turn it into a book
+      </button>
       <fieldset className={css.chapters} aria-label="Show">
         {Object.keys(CHAPTERS).map((name) => (
           <button

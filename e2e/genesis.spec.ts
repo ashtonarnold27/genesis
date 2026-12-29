@@ -399,6 +399,39 @@ test('a film can be made of a timeline', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test('a book can be written about a timeline', async ({ page }) => {
+  test.slow();
+  const problems = await open(page, '/#seed=ember-coast');
+  await page.getByRole('radio', { name: '1 year a second' }).click();
+  await expect(year(page)).toHaveText(from(3));
+  await pause(page);
+  const stopped = (await year(page).textContent()) ?? '';
+  await page.getByRole('button', { name: 'Write a book about this timeline' }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Book' });
+  await expect(dialog).toBeVisible({ timeout: 120_000 });
+  const pages = dialog.frameLocator('iframe');
+  await expect(pages.getByRole('heading', { name: 'A history of ember-coast' })).toBeVisible();
+  await expect(
+    pages.getByText(/^At the end of the first year, \d+ people were alive\./),
+  ).toBeVisible();
+  await expect(pages.getByRole('heading', { name: /^One of them: / })).toBeVisible();
+  // The pictures are in the book itself, and they are pictures.
+  const wide = await pages
+    .locator('header img')
+    .evaluate((image: HTMLImageElement) => image.naturalWidth);
+  expect(wide).toBeGreaterThan(300);
+
+  const file = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Save as a file' }).click();
+  expect((await file).suggestedFilename()).toBe('genesis-ember-coast-history.html');
+  expect(await readFile(await (await file).path(), 'utf8')).not.toMatch(/<script|src="http/);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(year(page)).toHaveText(stopped);
+  expect(problems).toEqual([]);
+});
+
 test('a family can be followed through its generations and seen on the map', async ({ page }) => {
   const problems = await open(page, '/#seed=ember-coast');
   await page.getByRole('button', { name: 'Meet someone' }).click();

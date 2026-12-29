@@ -578,7 +578,7 @@
   margin-top: 18px;
 }
 
-.filming {
+.making {
   position: absolute;
   left: 50%;
   top: 78px;
@@ -590,16 +590,16 @@
   transform: translateX(-50%);
 }
 
-.filming strong {
+.making strong {
   font-weight: 600;
 }
 
-.filming span {
+.making span {
   color: var(--quiet);
   font-variant-numeric: tabular-nums;
 }
 
-.filming .progress {
+.making .progress {
   width: 100%;
   margin: 12px 0 10px;
 }

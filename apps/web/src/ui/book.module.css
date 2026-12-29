@@ -1,0 +1,14 @@
+.actions {
+  display: flex;
+  gap: 8px;
+  margin: 4px 0 14px;
+}
+
+.pages {
+  display: block;
+  width: 100%;
+  height: calc(100dvh - 190px);
+  background: #fff;
+  border: 0;
+  border-radius: 8px;
+}
