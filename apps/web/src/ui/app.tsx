@@ -35,6 +35,7 @@ export function App({ session }: { session: Session }) {
   const dialog = useStore((s) => s.dialog);
   const toolsOpen = useStore((s) => s.toolsOpen);
   const notice = useStore((s) => s.notice);
+  const filming = useStore((s) => s.filming !== null);
 
   useEffect(() => (host.current ? session.attach(host.current) : undefined), [session]);
   useShortcuts(session);
@@ -51,7 +52,7 @@ export function App({ session }: { session: Session }) {
         tabIndex={0}
       />
       {hasWorld && !building && !failure && (
-        <div className={css.interface} data-tools={toolsOpen || undefined}>
+        <div className={css.interface} data-tools={toolsOpen || undefined} inert={filming}>
           <TopBar session={session} />
           <LayerPanel session={session} />
           <Inspector session={session} />
@@ -67,6 +68,7 @@ export function App({ session }: { session: Session }) {
         </div>
       )}
       {hasWorld && !building && !failure && <Tour session={session} />}
+      {filming && <Filming session={session} />}
       {building && !failure && <Building />}
       {failure && (
         <div className={css.building} role="alert">
@@ -99,6 +101,32 @@ export function App({ session }: { session: Session }) {
   );
 }
 
+/** Shown while a film is made. The map can still be moved, and the film follows. */
+function Filming({ session }: { session: Session }) {
+  const done = useStore((s) => s.filming) ?? 0;
+  return (
+    <section className={`${css.panel} ${css.filming}`} aria-label="Making a film">
+      <p>
+        <strong>Making a film</strong> <span>{Math.floor(done * 100)}%</span>
+      </p>
+      <div
+        className={css.progress}
+        role="progressbar"
+        aria-label="Film"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.floor(done * 100)}
+      >
+        <i style={{ transform: `scaleX(${done})` }} />
+      </div>
+      <p className={css.note}>Move the map while it runs, and the film moves along.</p>
+      <button type="button" className={css.button} onClick={() => session.stopFilm()}>
+        Cancel
+      </button>
+    </section>
+  );
+}
+
 function Building() {
   const building = useStore((s) => s.building);
   if (!building) return null;
@@ -125,7 +153,11 @@ function useShortcuts(session: Session): void {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
-      const { dialog, playing, world, tool } = useStore.getState();
+      const { dialog, playing, world, tool, filming } = useStore.getState();
+      if (filming !== null) {
+        if (event.key === 'Escape') session.stopFilm();
+        return;
+      }
       if (dialog || !world || target.closest('input:not([type="range"]), textarea')) return;
       if ((event.ctrlKey || event.metaKey) && event.key === 'z' && !event.shiftKey) {
         event.preventDefault();
@@ -141,6 +173,7 @@ function useShortcuts(session: Session): void {
       else if (event.key === 't') session.toggleTimeline();
       else if (event.key === '[') session.stepYears(-1);
       else if (event.key === ']') session.stepYears(1);
+      else if (event.key === 'l') session.setNight(!useStore.getState().night);
       else if (event.key === 'n') useStore.setState({ dialog: 'new' });
       else if (event.key === '?') useStore.setState({ dialog: 'help' });
       else if (layer) session.setLayer(layer.id);

@@ -15,12 +15,15 @@ export interface InputHandlers {
 
 /** Movement below this many pixels still counts as a tap. */
 const TAP_SLOP = 5;
+/** Fingers are less steady than mice. */
+const FINGER_SLOP = 12;
 const KEY_SPEED = 620;
 
 /** Connects mouse, trackpad, touch and keyboard to a camera. */
 export class CameraInput {
   #pointers = new Map<number, Point>();
   #travel = 0;
+  #slop = TAP_SLOP;
   /** The pointer that holds the brush. */
   #brush: number | null = null;
   #samples: { time: number; x: number; y: number }[] = [];
@@ -71,7 +74,10 @@ export class CameraInput {
     this.element.setPointerCapture(event.pointerId);
     this.element.focus({ preventScroll: true });
     this.#pointers.set(event.pointerId, this.#point(event));
-    if (this.#pointers.size === 1) this.#travel = 0;
+    if (this.#pointers.size === 1) {
+      this.#travel = 0;
+      this.#slop = event.pointerType === 'touch' ? FINGER_SLOP : TAP_SLOP;
+    }
     this.#samples = [];
     this.camera()?.stop();
     if (this.#pointers.size > 1) {
@@ -104,7 +110,7 @@ export class CameraInput {
 
     if (this.#pointers.size === 1) {
       this.#travel += Math.hypot(point.x - before.x, point.y - before.y);
-      if (this.#travel > TAP_SLOP) {
+      if (this.#travel > this.#slop) {
         camera.dragBy(point.x - before.x, point.y - before.y);
         this.handlers.onPan();
       }
@@ -116,8 +122,9 @@ export class CameraInput {
       if (other) {
         const spread = (p: Point) => Math.max(1, Math.hypot(p.x - other.x, p.y - other.y));
         const middle = { x: (point.x + other.x) / 2, y: (point.y + other.y) / 2 };
-        camera.dragBy((point.x - before.x) / 2, (point.y - before.y) / 2);
-        camera.zoomAt(middle, spread(point) / spread(before));
+        const factor = spread(point) / spread(before);
+        camera.pinch((point.x - before.x) / 2, (point.y - before.y) / 2, middle, factor);
+        this.handlers.onPan();
       }
     }
     this.#pointers.set(event.pointerId, point);
@@ -131,7 +138,7 @@ export class CameraInput {
       return;
     }
     if (!this.#pointers.delete(event.pointerId) || this.#pointers.size > 0) return;
-    if (this.#travel <= TAP_SLOP) {
+    if (this.#travel <= this.#slop) {
       this.handlers.onTap(this.#point(event));
       return;
     }

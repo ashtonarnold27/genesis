@@ -121,6 +121,14 @@ export class Camera {
     if (this.reducedMotion) this.#applyScale(this.#targetScale);
   }
 
+  /** Moves and zooms at once, without easing: the map stays under the fingers. */
+  pinch(dx: number, dy: number, middle: Point, factor: number): void {
+    this.dragBy(dx, dy);
+    this.#anchor = { screen: middle, world: this.toWorld(middle) };
+    this.#targetScale = this.#clampScale(this.scale * factor);
+    this.#applyScale(this.#targetScale);
+  }
+
   zoomBy(factor: number): void {
     this.zoomAt({ x: this.#viewport.width / 2, y: this.#viewport.height / 2 }, factor);
   }

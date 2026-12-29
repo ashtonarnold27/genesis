@@ -6,6 +6,7 @@ import {
   seasonName,
 } from '@genesis/protocol';
 import {
+  Clapperboard,
   GitBranchPlus,
   Pencil,
   RotateCcw,
@@ -24,6 +25,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { canFilm } from '../film/recorder';
 import type { Session } from '../state/session';
 import { useStore } from '../state/store';
 import {
@@ -136,6 +138,14 @@ function Panel({ session }: { session: Session }) {
             run={() => session.replay()}
             text="Replay"
           />
+          {canFilm() && (
+            <Tool
+              name="Make a film of this timeline"
+              icon={Clapperboard}
+              run={() => void session.makeFilm()}
+              text="Film"
+            />
+          )}
           <Tool
             name="Start a new timeline here"
             icon={GitBranchPlus}

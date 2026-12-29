@@ -128,6 +128,10 @@ in float vCore;
 in float vNear;
 in float vSoft;
 flat in float vTrader;
+
+uniform float uNight;
+uniform float uNatural;
+
 out vec4 outColour;
 
 void main() {
@@ -143,6 +147,8 @@ void main() {
   // Traders carry a light load on their backs.
   float pack = 1.0 - smoothstep(vCore * 0.42, vCore * 0.42 + vSoft, r);
   body = mix(body, vec3(0.80, 1.0, 0.92), pack * vTrader * vNear);
+  // By night they are seen by the light they carry.
+  body *= mix(1.0, 0.82, uNight * uNatural);
   float alpha = max(core, rim * 0.62 * vNear);
   vec3 colour = mix(vec3(0.09, 0.06, 0.04), body, core) * alpha;
   outColour = vec4(colour + light * (1.0 - alpha), alpha);

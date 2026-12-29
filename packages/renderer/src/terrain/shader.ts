@@ -1,4 +1,5 @@
 import { LAYERS, rampToGlsl } from '../layers';
+import { NIGHT } from './night.glsl';
 import { NOISE } from './noise.glsl';
 
 const ramps = LAYERS.flatMap((layer) =>
@@ -58,6 +59,7 @@ uniform vec4 uStrikeAt[4];   // centre, radius, seconds since, or less than none
 uniform vec4 uStrikeKind[4]; // colour of a pulse, and which of the kinds below
 
 ${NOISE}
+${NIGHT}
 ${ramps}
 
 // Smooth interpolation from four bilinear reads. Plain bilinear filtering
@@ -363,6 +365,15 @@ void main() {
     display = mix(display, display * 0.55 + vec3(0.30, 0.13, 0.36), ill * pulse * 0.6);
   }
 
+  display = moonlit(display);
+  float dark = uNight * uNatural;
+  if (dark > 0.0) {
+    // From afar, towns are a warm haze over the land around them.
+    float people = texture(uLife, cell / uWorld).g;
+    display += vec3(1.0, 0.56, 0.20) * smoothstep(0.0, 1.6, people) * 0.34 * land * dark
+      * smoothstep(0.03, 0.12, uPixel);
+  }
+
   // Fire burns in tongues along the ground, under smoke that the wind takes.
   float smoke = 0.0;
   for (int i = 1; i <= 4; i++) {
@@ -377,7 +388,7 @@ void main() {
     vec3 flame = vec3(0.98, 0.33, 0.09) + vec3(0.02, 0.44, 0.24) * smoothstep(0.15, 1.0, lick * 0.9 + 0.6 * tongue + 0.35 * burning);
     display = mix(display, flame, land * natural * burning * 0.88);
     float drift = 0.6 + 0.6 * billows(cell * 0.11 + vec2(-uTime * 0.16, uTime * 0.05));
-    display = mix(display, vec3(0.40, 0.37, 0.36), clamp(smoke * drift, 0.0, 1.0) * 0.42 * natural);
+    display = mix(display, moonlit(vec3(0.40, 0.37, 0.36)), clamp(smoke * drift, 0.0, 1.0) * 0.42 * natural);
   }
 
   display = underSpells(display, cell);
@@ -403,7 +414,7 @@ void main() {
     cloud = smoothstep(0.10, 0.62, cloud);
     shadow = smoothstep(0.10, 0.62, shadow);
     display *= 1.0 - 0.22 * shadow * high;
-    display = mix(display, vec3(0.86, 0.89, 0.92), cloud * 0.36 * high);
+    display = mix(display, moonlit(vec3(0.86, 0.89, 0.92)), cloud * mix(0.36, 0.24, dark) * high);
   }
 
   display = underStrikes(display, cell);

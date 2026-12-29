@@ -1,32 +1,6 @@
-import { expect, type Page, test } from '@playwright/test';
-
-async function open(page: Page, address: string) {
-  const problems: string[] = [];
-  page.on('pageerror', (error) => problems.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') problems.push(message.text());
-  });
-  await page.goto(address);
-  await expect(page.getByRole('region', { name: 'Map layers' })).toBeVisible();
-  return problems;
-}
-
-const map = (page: Page) => page.getByRole('application');
-const year = (page: Page) => page.getByRole('region', { name: 'Time' }).getByText(/^Year \d+$/);
-
-// A slow machine may not see every year go by, so tests wait for "at least".
-const from = (first: number) => new RegExp(`^Year ([${first}-9]|\\d{2,})$`);
-
-/** Stops time. Days already under way still arrive after the click. */
-async function pause(page: Page) {
-  const time = page.getByRole('region', { name: 'Time', exact: true });
-  await page.getByRole('button', { name: 'Pause' }).click();
-  let before: string | null;
-  do {
-    before = await time.textContent();
-    await page.waitForTimeout(500);
-  } while ((await time.textContent()) !== before);
-}
+import { readFile } from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+import { from, map, open, pause, year } from './page';
 
 test.describe('pictures of fixed worlds', () => {
   test.use({ deviceScaleFactor: 1 });
@@ -41,6 +15,14 @@ test.describe('pictures of fixed worlds', () => {
       expect(problems).toEqual([]);
     });
   }
+
+  test('Night', async ({ page }) => {
+    const problems = await open(page, '/?still#seed=ember-coast');
+    await page.getByRole('switch', { name: 'Night' }).click();
+    await page.addStyleTag({ content: '[class*="interface"] { visibility: hidden }' });
+    await expect(map(page)).toHaveScreenshot('night.png');
+    expect(problems).toEqual([]);
+  });
 });
 
 test('inspecting a place describes it and traces its water', async ({ page }) => {
@@ -329,5 +311,50 @@ test('a disaster in the past starts a timeline of its own', async ({ page }) => 
   );
   await timeline.getByRole('button', { name: 'Watch Original' }).click();
   await expect(page.getByText('Ash and dust darken the sky.')).toBeHidden();
+  expect(problems).toEqual([]);
+});
+
+test('a film can be made of a timeline', async ({ page }) => {
+  test.slow();
+  const problems = await open(page, '/#seed=genesis&land=0.3');
+  await page.getByRole('radio', { name: '1 year a second' }).click();
+  await expect(year(page)).toHaveText(from(2));
+  await pause(page);
+  const stopped = (await year(page).textContent()) ?? '';
+  const film = page.waitForEvent('download', { timeout: 0 });
+  await page.getByRole('button', { name: 'Make a film of this timeline' }).click();
+  const progress = page.getByRole('progressbar', { name: 'Film' });
+  await expect(progress).toBeVisible();
+  // Over a hundred pictures take a while without a graphics card. That is fine
+  // as long as there are always more of them.
+  for (let before: string | null = null; await progress.isVisible(); ) {
+    await expect
+      .poll(async () => {
+        const all = await progress.evaluateAll((bars) => bars.map((bar) => bar.ariaValueNow));
+        return all[0] ?? 'done';
+      })
+      .not.toBe(before);
+    before = await progress.evaluateAll((bars) => bars[0]?.ariaValueNow ?? 'done');
+  }
+  const file = await film;
+  expect(file.suggestedFilename()).toBe('genesis-genesis.webm');
+  const bytes = await readFile(await file.path());
+  // It has to play, and to last as long as it says.
+  const played = await page.evaluate(async (source) => {
+    const video = document.createElement('video');
+    video.src = `data:video/webm;base64,${source}`;
+    await new Promise((resolve, reject) => {
+      video.onloadeddata = resolve;
+      video.onerror = () => reject(new Error(video.error?.message));
+    });
+    video.currentTime = video.duration * 0.9;
+    await new Promise((resolve) => {
+      video.onseeked = resolve;
+    });
+    return { width: video.videoWidth, duration: video.duration };
+  }, bytes.toString('base64'));
+  expect(played.width).toBe(1280);
+  expect(played.duration).toBeGreaterThan(1);
+  await expect(year(page)).toHaveText(stopped);
   expect(problems).toEqual([]);
 });

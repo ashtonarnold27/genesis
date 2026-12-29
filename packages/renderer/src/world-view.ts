@@ -50,6 +50,8 @@ import {
 const AMBER = 0xf0b35a;
 const TRADE_LAYER = LAYERS.findIndex((layer) => layer.id === 'trade');
 const REALMS_LAYER = LAYERS.findIndex((layer) => layer.id === 'realms');
+/** How long night takes to fall. */
+const DUSK_SECONDS = 1.4;
 const LAYER_FADE_SECONDS = 0.35;
 /** How quickly drawn weather catches up with the simulation, per second. */
 const WEATHER_RATE = 7;
@@ -77,6 +79,8 @@ export interface WorldViewEvents {
 
 export interface WorldViewOptions {
   clouds: boolean;
+  /** Shows the land by moonlight, with lights in the windows. */
+  night: boolean;
   /** Stops all ambient movement, for screenshots and reduced motion. */
   still: boolean;
 }
@@ -166,7 +170,9 @@ export class WorldView {
   #frame = 0;
   #last = 0;
   #seconds = 0;
-  #options: WorldViewOptions = { clouds: true, still: false };
+  #options: WorldViewOptions = { clouds: true, night: false, still: false };
+  /** How far night has fallen, from 0 to 1. */
+  #night = 0;
   #layerFrom = 0;
   #layerTo = 0;
   #layerMix = 1;
@@ -185,6 +191,7 @@ export class WorldView {
     uPixel: { value: 1, type: 'f32' },
     uTime: { value: 0, type: 'f32' },
     uClouds: { value: 1, type: 'f32' },
+    uNight: { value: 0, type: 'f32' },
     uLayerFrom: { value: 0, type: 'f32' },
     uLayerTo: { value: 0, type: 'f32' },
     uLayerMix: { value: 1, type: 'f32' },
@@ -669,18 +676,37 @@ export class WorldView {
 
   /** Draws one frame now and returns it as a PNG. */
   async capture(): Promise<Blob> {
-    this.#draw();
+    const picture = document.createElement('canvas');
+    const map = this.#renderer.canvas as HTMLCanvasElement;
+    picture.width = map.width;
+    picture.height = map.height;
+    this.paint(picture);
     return new Promise((resolve, reject) => {
       const done = (blob: Blob | null) =>
         blob ? resolve(blob) : reject(new Error('The picture could not be made'));
-      const map = this.#renderer.canvas as HTMLCanvasElement;
-      const picture = document.createElement('canvas');
-      picture.width = map.width;
-      picture.height = map.height;
-      picture.getContext('2d')?.drawImage(map, 0, 0);
-      this.#scene?.labels.drawOn(picture, map.width / this.#viewport().width);
       picture.toBlob(done, 'image/png');
     });
+  }
+
+  /** Draws the map as it is now onto a canvas, names included. */
+  paint(picture: HTMLCanvasElement): void {
+    if (this.#options.still) this.#arrive();
+    this.#draw();
+    const pen = picture.getContext('2d');
+    if (!pen) return;
+    pen.setTransform(1, 0, 0, 1, 0, 0);
+    pen.drawImage(this.#renderer.canvas as HTMLCanvasElement, 0, 0, picture.width, picture.height);
+    this.#scene?.labels.drawOn(picture, picture.width / this.#viewport().width);
+    pen.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  /** Skips to where everything is heading, instead of easing there. */
+  #arrive(): void {
+    const scene = this.#scene;
+    if (!scene) return;
+    this.#progress = 1;
+    blend(scene.weather, scene.weatherFade, 1);
+    blend(scene.hazard, scene.hazardFade, 1);
   }
 
   #ribbonMesh(ribbon: Ribbon, kind: 'river' | 'route' | 'road' | 'trade'): Mesh<Geometry, Shader> {
@@ -783,6 +809,10 @@ export class WorldView {
     this.#input.update(seconds);
     scene.camera.update(seconds);
     this.#layerMix = Math.min(1, this.#layerMix + seconds / LAYER_FADE_SECONDS);
+    // Night falls and lifts slowly, unless nothing is to move.
+    const dusk =
+      (this.#options.still ? 1 : seconds / DUSK_SECONDS) * (this.#options.night ? 1 : -1);
+    this.#night = Math.max(0, Math.min(1, this.#night + dusk));
     this.#sinceFrame += elapsed / 1000;
     this.#progress = Math.min(1, this.#progress + seconds / Math.max(this.#interval, 0.03));
     const share = this.#options.still ? 1 : 1 - Math.exp(-WEATHER_RATE * seconds);
@@ -829,6 +859,7 @@ export class WorldView {
     // Wrapped well before 32-bit floats lose the fraction that moves water.
     uniforms.uTime = this.#seconds % 7200;
     uniforms.uClouds = this.#options.clouds ? 1 : 0;
+    uniforms.uNight = this.#night;
     uniforms.uLayerFrom = this.#layerFrom;
     uniforms.uLayerTo = this.#layerTo;
     uniforms.uLayerMix = this.#layerMix;

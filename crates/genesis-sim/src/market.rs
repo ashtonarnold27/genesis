@@ -5,6 +5,8 @@
 //! much its people could use. Two places that value things differently are a
 //! reason for somebody to load up and walk.
 
+use std::sync::LazyLock;
+
 use genesis_core::math::{exp, ln};
 
 use crate::codec::Fields;
@@ -179,10 +181,14 @@ impl Prices {
     }
 
     pub fn unpack(self) -> [f32; GOODS] {
-        std::array::from_fn(|good| {
-            let step = (self.0 >> (6 * good)) & 63;
-            Good::ALL[good].usual_worth() * exp2(step as f32 / STEPS - RANGE)
-        })
+        /// A price is one of 64 steps, so there are few enough to know by heart.
+        static WORTHS: LazyLock<[[f32; 64]; GOODS]> = LazyLock::new(|| {
+            Good::ALL.map(|good| {
+                std::array::from_fn(|step| good.usual_worth() * exp2(step as f32 / STEPS - RANGE))
+            })
+        });
+        let worths = &*WORTHS;
+        std::array::from_fn(|good| worths[good][(self.0 >> (6 * good)) as usize & 63])
     }
 }
 
@@ -207,8 +213,8 @@ pub fn best_deal(
     carts: f32,
 ) -> Option<Deal> {
     // How much further each good goes in one place than in the other.
-    let ratio = |g: usize| there[g] / home[g];
-    let fetch = (0..GOODS).min_by(|&a, &b| ratio(a).total_cmp(&ratio(b)))?;
+    let ratios: [f32; GOODS] = std::array::from_fn(|g| there[g] / home[g]);
+    let fetch = (0..GOODS).min_by(|&a, &b| ratios[a].total_cmp(&ratios[b]))?;
     let mut best: Option<Deal> = None;
     for bring in (0..GOODS).filter(|&g| g != fetch) {
         let load = (Good::ALL[bring].load() * carts).min(spare[bring]);

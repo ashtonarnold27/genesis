@@ -13,6 +13,8 @@ import {
 } from '@genesis/protocol';
 import { type LayerId, WorldView } from '@genesis/renderer';
 import { EngineClient } from '../engine/client';
+import { planFilm } from '../film/plan';
+import { Recorder } from '../film/recorder';
 import { loadShowcase } from '../saves/showcase';
 import { type Save, SaveStore } from '../saves/store';
 import { positionOf } from '../ui/person';
@@ -49,6 +51,8 @@ export class Session {
   readonly saves = new SaveStore();
   #engine: EngineClient;
   #view: WorldView | null = null;
+  /** Why there is no map, which no other world can change. */
+  #mapless: string | null = null;
   #host: HTMLElement | null = null;
   #pendingCamera: Save['camera'] | null = null;
   #still: boolean;
@@ -59,6 +63,8 @@ export class Session {
   /** The next place to scrub to. At most one request goes out per picture. */
   #scrubFrame: number | null = null;
   #lastSeek = 0;
+  /** Who waits for the day that was asked for last. */
+  #arrived: ((frame: Frame) => void) | null = null;
   /** Numbers the strokes of the brush, and every other act. */
   #stroke = 0;
   #timelineWasOpen = false;
@@ -81,7 +87,7 @@ export class Session {
           world,
           frame,
           building: null,
-          failure: null,
+          failure: this.#mapless,
           selection: null,
           person: null,
           realm: null,
@@ -114,6 +120,10 @@ export class Session {
         if (frame.roads) set({ realms: frame.roads.realms, annals: frame.roads.annals });
         if (this.#newLand) this.#showLand(this.#newLand, frame);
         else this.#view?.setFrame(frame);
+        if (frame.seek === this.#lastSeek && frame.heading === null) {
+          this.#arrived?.(frame);
+          this.#arrived = null;
+        }
         this.#replayActs(frame, previous);
         this.#attend(frame, previous);
       },
@@ -146,7 +156,7 @@ export class Session {
           set({ scale: camera.scale });
       },
       onLost: () =>
-        set({ failure: 'The graphics card stopped responding. Reload the page to continue.' }),
+        this.#loseMap('The graphics card stopped responding. Reload the page to continue.'),
     };
     WorldView.create(host, events).then(
       (view) => {
@@ -155,13 +165,13 @@ export class Session {
           return;
         }
         this.#view = view;
-        const { world, frame, layer, clouds } = get();
-        view.setOptions({ still: this.#still || this.#reducedMotion, clouds });
+        const { world, frame, layer, clouds, night } = get();
+        view.setOptions({ still: this.#still || this.#reducedMotion, clouds, night });
         view.setLayer(layer);
         this.#showTool();
         if (world && frame) view.setWorld(world, frame);
       },
-      () => set({ failure: 'This browser cannot draw the map. Genesis needs WebGL 2.' }),
+      () => this.#loseMap('This browser cannot draw the map. Genesis needs WebGL 2.'),
     );
     return () => {
       current = false;
@@ -171,13 +181,22 @@ export class Session {
     };
   }
 
+  #loseMap(why: string): void {
+    this.#mapless = why;
+    set({ failure: why });
+  }
+
   destroy(): void {
     this.#engine.destroy();
   }
 
   open(settings: WorldSettings, from: Save | null = null): void {
     this.#pendingCamera = from?.camera ?? null;
-    set({ building: { stage: 'plates', fraction: 0, settings }, failure: null, dialog: null });
+    set({
+      building: { stage: 'plates', fraction: 0, settings },
+      failure: this.#mapless,
+      dialog: null,
+    });
     history.replaceState(null, '', `#${toLink(settings)}`);
     this.#engine.setSpeed(0);
     this.#engine.generate(settings, from?.snapshot ?? null, from?.timeline ?? null);
@@ -203,6 +222,11 @@ export class Session {
   setClouds(clouds: boolean): void {
     set({ clouds });
     this.#view?.setOptions({ clouds });
+  }
+
+  setNight(night: boolean): void {
+    set({ night });
+    this.#view?.setOptions({ night });
   }
 
   setPlaying(playing: boolean): void {
@@ -567,7 +591,7 @@ export class Session {
         snapshot: bytes,
         timeline,
         camera: { x: camera.x, y: camera.y, scale: camera.scale },
-        thumbnail: picture ? await shrink(picture, 480) : null,
+        thumbnail: picture ? await (await shrink(picture, 480)).arrayBuffer() : null,
       });
       notify('World saved in this browser.');
     } catch {
@@ -587,12 +611,70 @@ export class Session {
   async downloadPicture(): Promise<void> {
     const { world } = get();
     const picture = await this.#view?.capture();
-    if (!world || !picture) return;
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(picture);
-    link.download = `genesis-${world.settings.seed.replace(/[^\p{L}\p{N}]+/gu, '-')}.png`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+    if (world && picture) download(picture, `${fileName(world.settings.seed)}.png`);
+  }
+
+  /**
+   * Makes a film of this timeline, from its first day to its last.
+   *
+   * The engine lives through it again, and every picture waits for its day. So
+   * the film runs smoothly even where the simulation does not.
+   */
+  async makeFilm(): Promise<void> {
+    const { world, frame, branches, filming } = get();
+    const view = this.#view;
+    const line = branches.find(({ id }) => id === frame?.branch);
+    if (!world || !frame || !view || !line || !this.#host || filming !== null) return;
+    const from: Moment = { branch: line.id, tick: frame.tick };
+    const last = endOf(line, frame);
+    if (last < DAYS_PER_YEAR) {
+      notify('Let a year or more go by first.');
+      return;
+    }
+    this.setPlaying(false);
+    const { ticks, pace } = planFilm(0, last);
+    const box = this.#host.getBoundingClientRect();
+    // Encoders want even numbers, and nobody needs more than this.
+    const share = Math.min(1920, Math.max(1280, box.width)) / box.width;
+    const even = (length: number) => 2 * Math.round((length * share) / 2);
+    const picture = document.createElement('canvas');
+    [picture.width, picture.height] = [even(box.width), even(box.height)];
+    set({ filming: 0, selection: null, person: null, realm: null, following: false });
+    view.setOptions({ still: true });
+    let recorder: Recorder | null = null;
+    try {
+      recorder = await Recorder.open(picture.width, picture.height, pace);
+      for (const [i, tick] of ticks.entries()) {
+        const shown = await this.#arrive({ branch: line.id, tick });
+        if (get().filming === null) return;
+        view.paint(picture);
+        caption(picture, world.settings.seed, shown);
+        await recorder.add(picture);
+        set({ filming: (i + 1) / ticks.length });
+      }
+      const film = await recorder.finish();
+      download(film, `${fileName(world.settings.seed)}.webm`);
+      notify(`Film saved. It lasts ${Math.round(ticks.length / pace)} seconds.`);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'The film could not be made.');
+    } finally {
+      recorder?.cancel();
+      set({ filming: null });
+      view.setOptions({ still: this.#still || this.#reducedMotion });
+      this.goTo(from);
+    }
+  }
+
+  stopFilm(): void {
+    set({ filming: null });
+  }
+
+  /** Travels to a day, and waits until it is on the map. */
+  #arrive(moment: Moment): Promise<Frame> {
+    return new Promise((resolve) => {
+      this.#arrived = resolve;
+      this.goTo(moment);
+    });
   }
 }
 
@@ -611,4 +693,37 @@ async function shrink(picture: Blob, width: number): Promise<Blob> {
   canvas.getContext('2d')?.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
   return canvas.convertToBlob({ type: 'image/webp', quality: 0.8 });
+}
+
+const fileName = (seed: string) => `genesis-${seed.replace(/[^\p{L}\p{N}]+/gu, '-')}`;
+
+function download(file: Blob, name: string): void {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(file);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}
+
+/** Writes which world this is, and when, into the corner of a picture. */
+function caption(picture: HTMLCanvasElement, seed: string, frame: Frame): void {
+  const pen = picture.getContext('2d');
+  if (!pen) return;
+  const size = picture.height / 26;
+  const left = size * 1.1;
+  const bottom = picture.height - size * 1.2;
+  const shade = pen.createLinearGradient(0, picture.height - size * 6, 0, picture.height);
+  shade.addColorStop(0, 'rgb(4 7 10 / 0)');
+  shade.addColorStop(1, 'rgb(4 7 10 / 0.72)');
+  pen.fillStyle = shade;
+  pen.fillRect(0, picture.height - size * 6, picture.width, size * 6);
+  pen.textBaseline = 'alphabetic';
+  pen.letterSpacing = '0px';
+  pen.fillStyle = '#eef2f6';
+  pen.font = `600 ${size * 1.25}px "Hanken Grotesk Variable", sans-serif`;
+  pen.fillText(`Year ${Math.floor(frame.tick / DAYS_PER_YEAR) + 1}`, left, bottom - size * 1.05);
+  pen.fillStyle = '#c3ccd7';
+  pen.font = `400 ${size * 0.62}px "Hanken Grotesk Variable", sans-serif`;
+  const people = frame.people.length / 4;
+  pen.fillText(`${people.toLocaleString()} people in ${seed}`, left, bottom);
 }

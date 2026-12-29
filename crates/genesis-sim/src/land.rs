@@ -76,6 +76,11 @@ pub struct Land {
     pub width: usize,
     pub height: usize,
     pub regions: Vec<Region>,
+    /// Column and row of every region.
+    spots: Vec<[f32; 2]>,
+    /// The neighbours of every region, in the order of `NEIGHBOURS`. The map's
+    /// edge counts as the region itself, and no way leads there.
+    beside: Vec<[u32; 8]>,
     cells_wide: usize,
     cells_high: usize,
     dry: Vec<bool>,
@@ -88,7 +93,12 @@ impl Land {
             (cells_wide.div_ceil(REGION_CELLS), cells_high.div_ceil(REGION_CELLS));
         let dry = world.biome.data().iter().map(|&b| b > Biome::Lake as u8).collect();
         let regions = (0..width * height).map(|i| survey(world, i % width, i / width)).collect();
-        let mut land = Self { width, height, regions, cells_wide, cells_high, dry };
+        let spots = (0..width * height).map(|i| [(i % width) as f32, (i / width) as f32]).collect();
+        let beside = Vec::new();
+        let mut land = Self { width, height, regions, spots, beside, cells_wide, cells_high, dry };
+        land.beside = (0..width * height)
+            .map(|i| std::array::from_fn(|k| land.neighbour(i, k).unwrap_or(i) as u32))
+            .collect();
         land.find_ways(world);
         land
     }
@@ -103,10 +113,8 @@ impl Land {
 
     /// Regions that can be walked to from here, with the days it takes.
     pub fn ways(&self, region: usize) -> impl Iterator<Item = (usize, f32)> + '_ {
-        self.regions[region].walk.iter().enumerate().filter_map(move |(k, &days)| {
-            let next = (days > 0.0).then(|| self.neighbour(region, k))??;
-            Some((next, days))
-        })
+        let ways = self.regions[region].walk.iter().zip(&self.beside[region]);
+        ways.filter(|(days, _)| **days > 0.0).map(|(&days, &next)| (next as usize, days))
     }
 
     /// The region and direction under which the way between two neighbours is
@@ -126,7 +134,7 @@ impl Land {
 
     /// Column and row of a region.
     pub fn spot(&self, region: usize) -> [f32; 2] {
-        [(region % self.width) as f32, (region / self.width) as f32]
+        self.spots[region]
     }
 
     pub fn is_dry(&self, x: f32, y: f32) -> bool {

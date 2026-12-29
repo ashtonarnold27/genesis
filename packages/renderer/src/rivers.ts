@@ -1,3 +1,4 @@
+import { NIGHT } from './terrain/night.glsl';
 import { NOISE } from './terrain/noise.glsl';
 
 /** Values per vertex: x, y, normal x, normal y, side, discharge, distance. */
@@ -132,6 +133,7 @@ uniform float uDust;
 uniform float uNatural; // 1 on the terrain layer, 0 on data layers
 
 ${NOISE}
+${NIGHT}
 
 void main() {
   float edge = clamp((1.0 - abs(vSide)) * vHalfWidth + 0.5, 0.0, 1.0);
@@ -156,6 +158,7 @@ void main() {
   colour = mix(colour, vec3(0.74, 0.81, 0.86), smoothstep(-3.0, -9.0, now) * 0.75);
   colour = mix(vec3(0.17, 0.28, 0.36), colour, uNatural);
   colour = mix(colour, dot(colour, vec3(0.3, 0.6, 0.1)) * vec3(0.84, 0.74, 0.65), uDust * 0.6);
+  colour = moonlit(colour);
   float alpha = edge * vAlpha * mix(0.45, 0.94, uNatural);
   outColour = vec4(colour * alpha, alpha);
 }`;
