@@ -92,11 +92,17 @@ test('nothing on the page shuts anybody out', async ({ page }) => {
   await expect(page.getByRole('dialog')).toBeVisible();
   await check();
   await page.keyboard.press('Escape');
-  for (const name of ['New world', 'Analytics', 'Experiments', 'Saved worlds', 'Help']) {
+  for (const name of ['New world', 'Analytics', 'Experiments', 'Saved worlds', 'Share', 'Help']) {
     await page.getByRole('button', { name, exact: true }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await check();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toBeHidden();
   }
+  const timeline = page.getByRole('region', { name: 'Timeline' });
+  if (await timeline.isHidden()) await page.getByRole('button', { name: 'Timeline' }).click();
+  await timeline.getByRole('button', { name: 'Start a new timeline here' }).click();
+  await timeline.getByRole('button', { name: 'Compare this timeline with another' }).click();
+  await expect(page.getByRole('dialog', { name: 'Two timelines' })).toBeVisible();
+  await check();
 });
