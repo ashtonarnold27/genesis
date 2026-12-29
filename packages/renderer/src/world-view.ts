@@ -3,6 +3,7 @@ import 'pixi.js/unsafe-eval';
 import {
   type Act,
   type Frame,
+  HARBOUR_FIELDS,
   type LandPatch,
   SITE_FIELDS,
   type WorldData,
@@ -28,6 +29,15 @@ import { BIOME_COLOURS, GROUND, LAYERS, type LayerId, plateColour } from './laye
 import { QualityGovernor } from './quality';
 import { drawTerritory, TERRITORY_CELLS } from './realms';
 import { buildRibbons, RIVER_FRAGMENT, RIVER_STRIDE, RIVER_VERTEX, type Ribbon } from './rivers';
+import {
+  HARBOUR_FRAGMENT,
+  HARBOUR_VERTEX,
+  LANE_FRAGMENT,
+  LANE_VERTEX,
+  laneRibbons,
+  SHIP_FRAGMENT,
+  SHIP_VERTEX,
+} from './ships';
 import { Strikes } from './strikes';
 import { softenBorders } from './terrain/ground';
 import { TERRAIN_FRAGMENT, TERRAIN_VERTEX } from './terrain/shader';
@@ -133,6 +143,8 @@ interface Scene {
   territory: BufferImageSource;
   crowd: Crowd;
   people: Instances;
+  ships: Instances;
+  harbours: Instances;
   fields: Instances;
   /** Trodden ground and walls. */
   towns: Instances;
@@ -140,6 +152,8 @@ interface Scene {
   roads: Mesh<Geometry, Shader> | null;
   /** Goods on the move, drawn over the roads. */
   trade: Mesh<Geometry, Shader> | null;
+  /** Lines that boats follow over the water. */
+  lanes: Mesh<Geometry, Shader> | null;
   labels: Labels;
   root: Container;
   highlight: Mesh<Geometry, Shader> | null;
@@ -370,9 +384,20 @@ export class WorldView {
     const crowd = new Crowd();
     const people = this.#instances(
       CROWD_STRIDE,
-      { aMove: ['float32x4', 0], aWho: ['float32x2', 4] },
+      { aMove: ['float32x4', 0], aWho: ['float32x4', 4] },
       { vertex: CROWD_VERTEX, fragment: CROWD_FRAGMENT, name: 'crowd' },
     );
+    const ships = this.#instances(
+      CROWD_STRIDE,
+      { aMove: ['float32x4', 0], aWho: ['float32x4', 4] },
+      { vertex: SHIP_VERTEX, fragment: SHIP_FRAGMENT, name: 'ships' },
+    );
+    const harbours = this.#instances(
+      HARBOUR_FIELDS,
+      { aShore: ['float32x4', 0], aPort: ['float32x2', 4] },
+      { vertex: HARBOUR_VERTEX, fragment: HARBOUR_FRAGMENT, name: 'harbours' },
+    );
+    fill(harbours, new Float32Array(0));
     const fields = this.#instances(
       SITE_FIELDS,
       { aPlace: ['float32x4', 0], aWork: ['float32x4', 4] },
@@ -399,11 +424,14 @@ export class WorldView {
       territory,
       crowd,
       people,
+      ships,
+      harbours,
       fields,
       towns,
       homes,
       roads: null,
       trade: null,
+      lanes: null,
       labels: new Labels(this.host),
       weather,
       weatherFade: fadeTo(frame.weather, before?.weatherFade),
@@ -416,8 +444,10 @@ export class WorldView {
     };
     root.addChild(fields.mesh);
     root.addChild(this.#ribbonMesh(buildRibbons(world.riverPoints, world.riverLengths), 'river'));
+    root.addChild(harbours.mesh);
     root.addChild(towns.mesh);
     root.addChild(homes.mesh);
+    root.addChild(ships.mesh);
     root.addChild(people.mesh);
     root.addChild(this.#sketch);
     root.addChild(this.#marker);
@@ -511,18 +541,21 @@ export class WorldView {
     const { territory } = scene;
     drawTerritory(sites, territory.width, territory.height, territory.resource as Uint8Array);
     territory.update();
-    for (const old of [scene.roads, scene.trade]) {
+    for (const old of [scene.roads, scene.trade, scene.lanes]) {
       old?.geometry.destroy(true);
       old?.shader?.destroy();
       old?.destroy();
     }
-    const draw = (points: Float32Array, lengths: Uint32Array, kind: 'road' | 'trade') => {
+    const draw = (points: Float32Array, lengths: Uint32Array, kind: 'road' | 'trade' | 'lane') => {
       if (lengths.length === 0) return null;
       const mesh = this.#ribbonMesh(buildRibbons(points, lengths), kind);
       // Above fields and rivers, which it bridges, and under homes and people.
       scene.root.addChildAt(mesh, scene.root.getChildIndex(scene.towns.mesh));
       return mesh;
     };
+    const lanes = laneRibbons(roads.lanes);
+    scene.lanes = draw(lanes.points, lanes.lengths, 'lane');
+    fill(scene.harbours, roads.harbours);
     scene.roads = draw(roads.points, roads.lengths, 'road');
     const routes = tradeRoutes(roads);
     scene.trade = draw(routes.points, routes.lengths, 'trade');
@@ -532,6 +565,7 @@ export class WorldView {
     scene.crowd.update(people, this.#progress);
     this.#progress = this.#options.still ? 1 : 0;
     fill(scene.people, scene.crowd.data);
+    fill(scene.ships, scene.crowd.sailors());
   }
 
   /** A mesh that draws one rectangle for each record in a buffer. */
@@ -709,7 +743,10 @@ export class WorldView {
     blend(scene.hazard, scene.hazardFade, 1);
   }
 
-  #ribbonMesh(ribbon: Ribbon, kind: 'river' | 'route' | 'road' | 'trade'): Mesh<Geometry, Shader> {
+  #ribbonMesh(
+    ribbon: Ribbon,
+    kind: 'river' | 'route' | 'road' | 'trade' | 'lane',
+  ): Mesh<Geometry, Shader> {
     const scene = this.#scene;
     if (!scene) throw new Error('Ribbons need a world');
     const buffer = new GpuBuffer({
@@ -737,6 +774,7 @@ export class WorldView {
       river,
       route: river,
       road: { vertex: ROAD_VERTEX, fragment: ROAD_FRAGMENT, name: 'roads' },
+      lane: { vertex: LANE_VERTEX, fragment: LANE_FRAGMENT, name: 'lanes' },
       trade: { vertex: TRADE_VERTEX, fragment: TRADE_FRAGMENT, name: 'trade' },
     };
     return new Mesh({

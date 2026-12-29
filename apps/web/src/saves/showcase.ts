@@ -1,4 +1,4 @@
-import { type Branch, DEFAULT_SETTINGS, YEAR_FIELDS } from '@genesis/protocol';
+import { type Branch, DEFAULT_SETTINGS, type WorldSettings, YEAR_FIELDS } from '@genesis/protocol';
 import type { Save } from './store';
 
 /** Written by `scripts/make-showcase.mjs`. Not every copy of the page has it. */
@@ -6,6 +6,8 @@ const ADDRESS = 'worlds/showcase.bin';
 
 interface Header {
   seed: string;
+  /** Settings that are not the usual ones. */
+  settings: Partial<WorldSettings>;
   /** See `YEAR_FIELDS`. */
   years: number[];
   /** Moments of its history, and then the present. */
@@ -33,7 +35,7 @@ export async function loadShowcase(): Promise<Save> {
 export function unpack(file: ArrayBuffer): Save {
   const length = new DataView(file).getUint32(0, true);
   const text = new TextDecoder().decode(new Uint8Array(file, 4, length));
-  const { seed, years, parts } = JSON.parse(text) as Header;
+  const { seed, settings, years, parts } = JSON.parse(text) as Header;
   let from = 4 + length;
   const moments = parts.map(({ tick, length }) => {
     const bytes = new Uint8Array(file.slice(from, from + length));
@@ -56,7 +58,7 @@ export function unpack(file: ArrayBuffer): Save {
     id: 'showcase',
     savedAt: 0,
     tick: present.tick,
-    settings: { seed, ...DEFAULT_SETTINGS },
+    settings: { ...DEFAULT_SETTINGS, ...settings, seed },
     snapshot: present.bytes,
     timeline: { current: 0, branches: [branch], keyframes: moments },
     camera: null,

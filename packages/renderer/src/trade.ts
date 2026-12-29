@@ -1,13 +1,13 @@
-import type { RoadMap } from '@genesis/protocol';
+import { LANE_FIELDS, type RoadMap } from '@genesis/protocol';
 
 /** Trade fainter than this, in days of food, is a single trip. */
 const LEAST = 12;
 
 /**
- * Picks the roads that goods travel on, with the worth of the goods in place
+ * Picks the roads and sea lanes that goods travel on, with the worth of the goods in place
  * of how worn the road is.
  */
-export function tradeRoutes({ points, lengths, freight }: RoadMap): {
+export function tradeRoutes({ points, lengths, freight, lanes }: RoadMap): {
   points: Float32Array<ArrayBuffer>;
   lengths: Uint32Array<ArrayBuffer>;
 } {
@@ -24,6 +24,12 @@ export function tradeRoutes({ points, lengths, freight }: RoadMap): {
     }
     start += length;
   });
+  for (let i = 0; i < lanes.length; i += LANE_FIELDS) {
+    const [ax = 0, ay = 0, bx = 0, by = 0, , worth = 0] = lanes.subarray(i, i + LANE_FIELDS);
+    if (worth < LEAST) continue;
+    kept.push(ax, ay, worth, bx, by, worth);
+    sizes.push(2);
+  }
   return { points: Float32Array.from(kept), lengths: Uint32Array.from(sizes) };
 }
 

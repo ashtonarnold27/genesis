@@ -1,10 +1,11 @@
 // Lets one world grow old, and packs it for the page to open.
-// Usage: npm run showcase -- [seed] [years]
+// Usage: npm run showcase -- [seed] [years] [islands] [land]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { initSync, WorldBuilder } from '../packages/engine/pkg/genesis_wasm.js';
 
-const [seed = 'aurora', years = '270'] = process.argv.slice(2);
+const [seed = 'atoll', years = '270', islands = '0.9', land = '0.33'] = process.argv.slice(2);
+const settings = { islands: Number(islands), land: Number(land) };
 const YEAR = 360;
 /** Early summer, when the land looks its best. */
 const present = (Number(years) - 1) * YEAR + 100;
@@ -14,19 +15,20 @@ const stops = [0.4, 0.6, 0.76, 0.9].map((share) => Math.round((share * present) 
 initSync({
   module: readFileSync(new URL('../packages/engine/pkg/genesis_wasm_bg.wasm', import.meta.url)),
 });
-// The same numbers as `DEFAULT_SETTINGS` in the protocol.
-const builder = new WorldBuilder(seed, 1024, 640, 13, 0.4, 0, 1, 1);
+// Otherwise the same numbers as `DEFAULT_SETTINGS` in the protocol.
+const builder = new WorldBuilder(seed, 1024, 640, 13, settings.land, 0, 1, 1, settings.islands);
 while (!builder.advance());
 const engine = builder.finish();
 
 const parts = [...stops, present].map((tick) => {
   engine.advance(tick - engine.tick());
-  console.log(`Year ${Math.floor(tick / YEAR) + 1}: ${engine.people().length / 4} people`);
+  console.log(`Year ${Math.floor(tick / YEAR) + 1}: ${engine.people().length / 5} people`);
   return { tick, bytes: engine.snapshot() };
 });
 const header = Buffer.from(
   JSON.stringify({
     seed,
+    settings,
     years: Array.from(engine.history()),
     parts: parts.map(({ tick, bytes }) => ({ tick, length: bytes.length })),
   }),

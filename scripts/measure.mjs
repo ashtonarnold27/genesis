@@ -1,9 +1,9 @@
 // Measures the WebAssembly engine as a world grows old.
-// Usage: npm run measure -- [seed] [years]
+// Usage: npm run measure -- [seed] [years] [islands] [land]
 import { readFileSync } from 'node:fs';
 import { initSync, WorldBuilder } from '../packages/engine/pkg/genesis_wasm.js';
 
-const [seed = 'aurora', years = '250'] = process.argv.slice(2);
+const [seed = 'aurora', years = '250', islands = '0', land = '0.4'] = process.argv.slice(2);
 const wasm = new URL('../packages/engine/pkg/genesis_wasm_bg.wasm', import.meta.url);
 
 /** How long something takes in milliseconds: the median of several goes. */
@@ -21,7 +21,7 @@ const { memory } = initSync({ module: readFileSync(wasm) });
 console.log(`Load the engine: ${Math.round(performance.now() - loading)} ms`);
 
 const building = performance.now();
-const builder = new WorldBuilder(seed, 1024, 640, 13, 0.4, 0, 1, 1);
+const builder = new WorldBuilder(seed, 1024, 640, 13, Number(land), 0, 1, 1, Number(islands));
 while (!builder.advance());
 const engine = builder.finish();
 console.log(`Generate "${seed}": ${Math.round(performance.now() - building)} ms\n`);
@@ -40,12 +40,12 @@ const realms = () => [JSON.parse(engine.realms()), JSON.parse(engine.annals())];
 
 const YEAR = 360;
 /** Places from the end of `YEAR_FIELDS` in the protocol. */
-const SETTLEMENTS = 6;
+const SETTLEMENTS = 7;
 const rows = [];
 for (let year = 10; year <= Number(years); year += year < 50 ? 40 : 50) {
   engine.advance(YEAR * year - engine.tick() - 2 * YEAR);
   const pace = median(2, () => engine.advance(YEAR));
-  const people = engine.people().length / 4;
+  const people = engine.people().length / 5;
   let snapshot = new Uint8Array();
   rows.push({
     Year: year,

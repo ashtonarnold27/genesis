@@ -37,7 +37,7 @@ uniform sampler2D uPlates;  // plate layer colour
 uniform sampler2D uWeather; // snow, greenness, soil water, temperature departure
 
 uniform sampler2D uLife;    // wild food, people, fields, trade
-uniform sampler2D uHazard;  // fire, burnt ground, people ill with the plague
+uniform sampler2D uHazard;  // fire, burnt ground, people ill with the plague, gales
 
 uniform sampler2D uRealms;  // colour of the realm, lead over its rivals
 
@@ -87,7 +87,7 @@ float visible(float frequency) {
   return 1.0 - smoothstep(0.18, 0.5, frequency * uPixel);
 }
 
-vec3 waterColour(vec2 cell, float depth, float shore, float bed, vec3 light, float cold) {
+vec3 waterColour(vec2 cell, float depth, float shore, float bed, vec3 light, float cold, float gale) {
   vec3 deep = vec3(0.020, 0.062, 0.102);
   vec3 middle = vec3(0.036, 0.150, 0.215);
   vec3 shelf = vec3(0.105, 0.335, 0.385);
@@ -109,6 +109,16 @@ vec3 waterColour(vec2 cell, float depth, float shore, float bed, vec3 light, flo
     vec3 normal = normalize(vec3(-slope * 0.22, 1.0));
     float glint = pow(max(dot(normal, normalize(light + vec3(0.0, 0.0, 1.0))), 0.0), 90.0);
     colour += near * (0.011 * dot(slope, light.xy) + 0.035 * glint * vec3(1.0, 0.95, 0.82));
+  }
+
+  // A gale darkens the sea and tears the tops off the waves.
+  if (gale > 0.01) {
+    colour *= 1.0 - 0.38 * gale;
+    vec2 wind = mat2(0.94, 0.34, -0.34, 0.94) * cell;
+    float crest = noised(vec2(wind.x * 0.55 - uTime * 0.5, wind.y * 1.9)).x * 0.6
+                + noised(TURN * vec2(wind.x * 1.3 - uTime * 0.9, wind.y * 3.1)).x * 0.5 * visible(3.1);
+    float torn = smoothstep(0.30, 0.62, crest) * visible(1.9);
+    colour = mix(colour, vec3(0.62, 0.74, 0.76), torn * gale * 0.55);
   }
 
   // Swell runs along the coast and fades out to sea.
@@ -329,7 +339,7 @@ void main() {
     // Faint relief on the sea floor.
     float across = texture(uTerrain, (cell + light.xy * 1.6) / uWorld).r - elevation;
     float bed = lake ? 0.0 : clamp(-across * 0.9, -0.22, 0.22);
-    vec3 sea = waterColour(cell, depth, min(shore, 0.0), bed, light, now);
+    vec3 sea = waterColour(cell, depth, min(shore, 0.0), bed, light, now, hazard.a * uNatural);
     colour = mix(sea, colour, land);
   }
 
@@ -389,6 +399,18 @@ void main() {
     display = mix(display, flame, land * natural * burning * 0.88);
     float drift = 0.6 + 0.6 * billows(cell * 0.11 + vec2(-uTime * 0.16, uTime * 0.05));
     display = mix(display, moonlit(vec3(0.40, 0.37, 0.36)), clamp(smoke * drift, 0.0, 1.0) * 0.42 * natural);
+  }
+
+  // Storm clouds, torn into streaks by the wind they bring.
+  float storm = hazard.a * uNatural * uClouds;
+  if (storm > 0.02) {
+    vec2 q = mat2(0.94, 0.34, -0.34, 0.94) * cell;
+    float bank = billows(vec2(q.x * 0.045 - uTime * 0.05, q.y * 0.075)) + 0.35 * billows(vec2(q.x * 0.16 - uTime * 0.12, q.y * 0.30));
+    float cover = smoothstep(0.75, 1.55, storm * 1.5 + 0.75 * bank + 0.25) * storm;
+    display *= 1.0 - 0.30 * storm;
+    display = mix(display, moonlit(vec3(0.44, 0.49, 0.55) + 0.12 * bank), cover * mix(0.40, 0.72, smoothstep(0.06, 0.4, uPixel)));
+    float streak = noised(vec2(q.x * 1.2 + q.y * 2.0 - uTime * 7.0, q.y * 0.6 - uTime * 3.0) * 1.5).x;
+    display += 0.05 * smoothstep(0.35, 0.8, streak) * storm * visible(3.0);
   }
 
   display = underSpells(display, cell);

@@ -17,6 +17,8 @@ export interface WorldSettings {
   rainfall: number;
   /** Multiplier on mountain building. */
   mountains: number;
+  /** How far the land is broken up, from 0 (continents) to 1 (islands). */
+  islands: number;
 }
 
 /** Matches `WorldParams::new` in crates/genesis-worldgen/src/params.rs. */
@@ -28,6 +30,7 @@ export const DEFAULT_SETTINGS: Omit<WorldSettings, 'seed'> = {
   warmth: 0,
   rainfall: 1,
   mountains: 1,
+  islands: 0,
 };
 
 /** Length of one cell, matching `CELL_KM` in the engine. */
@@ -154,7 +157,7 @@ export interface Frame {
   weather: Uint8Array<ArrayBuffer>;
   /** Bytes per region: wild food, people, fields, trade. */
   life: Uint8Array<ArrayBuffer>;
-  /** Bytes per region: fire, burnt ground, people ill with the plague. */
+  /** Bytes per region: fire, burnt ground, people ill with the plague, gales. */
   hazards: Uint8Array<ArrayBuffer>;
   /** `x, y, radius, days left, warmth, rain` for each spell of weather, in cells. */
   spells: Float32Array<ArrayBuffer>;
@@ -164,7 +167,10 @@ export interface Frame {
   ill: number;
   /** Whether the last thing done today can still be undone. */
   undo: boolean;
-  /** `id, x, y, activity` for everyone alive, ordered by id. */
+  /**
+   * `id, x, y, activity, aboard` for everyone alive, ordered by id. The last is
+   * 0 on land, 1 in a boat, 2 in a ship and 3 for a child on board.
+   */
   people: Float32Array<ArrayBuffer>;
   /**
    * `region, x, y, people, homes, fields, sown, growth, named, realm` for each place
@@ -226,6 +232,12 @@ export interface SavedTimeline {
   keyframes: { branch: number; tick: number; bytes: Uint8Array<ArrayBuffer> }[];
 }
 
+/** Numbers for each person in `Frame.people`. */
+export const PERSON_FIELDS = 5;
+/** Numbers for each lane in `RoadMap.lanes`. */
+export const LANE_FIELDS = 6;
+/** Numbers for each harbour in `RoadMap.harbours`. */
+export const HARBOUR_FIELDS = 6;
 /** Numbers for each place in `Frame.sites`. */
 export const SITE_FIELDS = 11;
 
@@ -237,6 +249,10 @@ export interface RoadMap {
   lengths: Uint32Array<ArrayBuffer>;
   /** Worth of the goods carried along each road lately, in days of food. */
   freight: Float32Array<ArrayBuffer>;
+  /** `x, y, x, y, quality, freight` for each lane over water, shore to shore. */
+  lanes: Float32Array<ArrayBuffer>;
+  /** `x, y, towards x, towards y, people, ships` for each harbour. */
+  harbours: Float32Array<ArrayBuffer>;
   /** Names of settlements by region. */
   names: ReadonlyMap<number, string>;
   realms: Realm[];
@@ -300,6 +316,8 @@ export const IDEAS = [
   'Writing',
   'Medicine',
   'Coinage',
+  'Boats',
+  'Sails',
 ] as const;
 
 /** Order matches `Form` in the engine. */
@@ -373,6 +391,7 @@ export const NEWS = [
   'fell',
   'idea',
   'raised',
+  'landfall',
 ] as const;
 
 /** One line of the annals. Realms are named, because they may be gone. */
@@ -414,6 +433,7 @@ export const YEAR_FIELDS = [
   'plague',
   'disaster',
   'war',
+  'sea',
   'regions',
   'settlements',
   'farmers',
@@ -421,6 +441,7 @@ export const YEAR_FIELDS = [
   'crafters',
   'realms',
   'ideas',
+  'voyages',
 ] as const;
 export type YearField = (typeof YEAR_FIELDS)[number];
 
@@ -491,6 +512,8 @@ export interface Citizen {
   band: string;
   age: number;
   activity: number;
+  /** What they are in, as in `Frame.people`. */
+  aboard: number;
   goal: Spot;
   since: number;
   /** One level for each of `NEEDS`, from 0 (fine) to 1 (desperate). */

@@ -110,6 +110,8 @@ function roadsOf(from: Engine, sites: Float32Array): RoadMap | null {
     points: own(from.roadPoints()) as Float32Array<ArrayBuffer>,
     lengths: own(from.roadLengths()) as Uint32Array<ArrayBuffer>,
     freight: own(from.roadFreight()) as Float32Array<ArrayBuffer>,
+    lanes: own(from.lanes()) as Float32Array<ArrayBuffer>,
+    harbours: own(from.harbours()) as Float32Array<ArrayBuffer>,
     names,
     realms: JSON.parse(from.realms()) as Realm[],
     annals: JSON.parse(from.annals()) as Annal[],
@@ -190,7 +192,9 @@ function perform(act: Act, stroke: number): void {
 
 function buffersOf(frame: Frame): ArrayBuffer[] {
   const { weather, life, hazards, spells, people, sites, roads, history } = frame;
-  const network = roads ? [roads.points, roads.lengths, roads.freight] : [];
+  const network = roads
+    ? [roads.points, roads.lengths, roads.freight, roads.lanes, roads.harbours]
+    : [];
   return [weather, life, hazards, spells, people, sites, ...network, history].flatMap((array) =>
     array ? [array.buffer] : [],
   );
@@ -240,6 +244,7 @@ async function generate(message: Extract<ToWorker, { type: 'generate' }>): Promi
     settings.warmth,
     settings.rainfall,
     settings.mountains,
+    settings.islands,
   );
   while (!builder.advance()) {
     send({

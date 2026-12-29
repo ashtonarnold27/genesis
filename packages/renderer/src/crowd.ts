@@ -1,11 +1,12 @@
+import { PERSON_FIELDS as STRIDE } from '@genesis/protocol';
 import type { Point } from './camera';
 
-/** Numbers per person in `Frame.people`: id, x, y, activity. */
-const STRIDE = 4;
-/** Numbers per person sent to the graphics card: from, to, id, activity. */
-export const CROWD_STRIDE = 6;
+/** Numbers per person sent to the graphics card. See `Crowd.data`. */
+export const CROWD_STRIDE = 8;
 /** Someone this far away, in cells, has not walked there: do not animate it. */
 const LEAP = 24;
+/** The same for boats, which are quicker. */
+const LEAP_AT_SEA = 90;
 
 /**
  * Where everyone is, between one simulation frame and the next.
@@ -15,7 +16,7 @@ const LEAP = 24;
  * new one, and no per-person work happens in the frame loop.
  */
 export class Crowd {
-  /** For the graphics card: from x, from y, to x, to y, id, activity. */
+  /** For the graphics card: from x, from y, to x, to y, id, activity, aboard, heading. */
   data = new Float32Array(0);
   count = 0;
 
@@ -29,24 +30,45 @@ export class Crowd {
     for (let i = 0; i < count; i++) {
       const id = people[i * STRIDE] ?? 0;
       // Everyone at a camp stands a little apart.
+      const aboard = people[i * STRIDE + 4] ?? 0;
       const turn = id * 2.39996;
       const ring = 0.1 + 0.34 * ((id * 0.137) % 1);
       const x = (people[i * STRIDE + 1] ?? 0) + Math.cos(turn) * ring;
       const y = (people[i * STRIDE + 2] ?? 0) + Math.sin(turn) * ring;
       while (j < beforeCount && (before[j * CROWD_STRIDE + 4] ?? 0) < id) j++;
+      let heading = turn;
       let fromX = x;
       let fromY = y;
       if (j < beforeCount && before[j * CROWD_STRIDE + 4] === id) {
         const at = blend(before, j, progress);
-        if (Math.hypot(at.x - x, at.y - y) < LEAP) {
+        const wasAboard = before[j * CROWD_STRIDE + 6] ?? 0;
+        const leap = aboard > 0 || wasAboard > 0 ? LEAP_AT_SEA : LEAP;
+        // Boats keep pointing where they were going while time stands still.
+        heading = before[j * CROWD_STRIDE + 7] ?? turn;
+        const far = Math.hypot(at.x - x, at.y - y);
+        if (far > 0.02 && far < leap) heading = Math.atan2(y - at.y, x - at.x);
+        if (far < leap) {
           fromX = at.x;
           fromY = at.y;
         }
       }
-      next.set([fromX, fromY, x, y, id, people[i * STRIDE + 3] ?? 0], i * CROWD_STRIDE);
+      next.set(
+        [fromX, fromY, x, y, id, people[i * STRIDE + 3] ?? 0, aboard, heading],
+        i * CROWD_STRIDE,
+      );
     }
     this.data = next;
     this.count = count;
+  }
+
+  /** The rows of `data` for everyone who sails a boat, children left out. */
+  sailors(): Float32Array<ArrayBuffer> {
+    const rows: number[] = [];
+    for (let i = 0; i < this.data.length; i += CROWD_STRIDE) {
+      const aboard = this.data[i + 6] ?? 0;
+      if (aboard === 1 || aboard === 2) rows.push(...this.data.subarray(i, i + CROWD_STRIDE));
+    }
+    return Float32Array.from(rows);
   }
 
   /** Where a person is now, in cells. Null if they are not alive. */
@@ -90,7 +112,7 @@ function blend(data: Float32Array, i: number, t: number): Point {
 export const CROWD_VERTEX = /* glsl */ `#version 300 es
 in vec2 aCorner;
 in vec4 aMove; // from, to
-in vec2 aWho;  // id, activity
+in vec4 aWho;  // id, activity, aboard, heading
 
 uniform vec2 uCentre;
 uniform vec2 uHalfView;
@@ -117,7 +139,8 @@ void main() {
   vSoft = 1.0 / size;
   vCorner = aCorner;
   vec2 clip = (cell + aCorner * size * uPixel - uCentre) / uHalfView;
-  gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+  // Whoever is out on the water is drawn as a boat.
+  gl_Position = aWho.z > 0.5 ? vec4(2.0, 2.0, 0.0, 1.0) : vec4(clip.x, -clip.y, 0.0, 1.0);
 }`;
 
 export const CROWD_FRAGMENT = /* glsl */ `#version 300 es
