@@ -10,7 +10,7 @@ _270 years of one world. Nobody drew any of it. The film was made with the butto
 
 Genesis grows whole worlds from a few words. Plates collide and raise mountains, rivers carve them down, winds carry rain, and snow comes and goes with the seasons. Then people arrive: five small bands who gather, hunt, make friends, raise children and spread across the land. In time somebody works out how to grow food, and camps turn into villages. Nobody scripts what they do. You can click any of them and see why they did it.
 
-There is no server, no account and no paid service. The engine is written in Rust, compiled to about 190 KB of compressed WebAssembly, and runs on your own machine.
+There is no server, no account and no paid service. The engine is written in Rust, compiled to about 220 KB of compressed WebAssembly, and runs on your own machine.
 
 ## If you have five minutes
 
