@@ -284,6 +284,24 @@ export class Timeline {
     this.#heading = this.engine.tick() < target ? target : null;
   }
 
+  /**
+   * Gives a world that has not begun a history to repeat, and sets off for a
+   * day of it. As with `seek`, `approach` does the rest.
+   */
+  foretell(changes: Change[], day: number): void {
+    const line = this.#line;
+    if (line.end > 0 || line.parent !== null) return;
+    line.changes = changes;
+    this.#settle();
+    this.#heading = day > 0 ? day : null;
+    this.#revision += 1;
+  }
+
+  /** Everything done to this world up to today. */
+  done(): Change[] {
+    return readLog(this.engine);
+  }
+
   /** Travels on for at most this many days. */
   approach(days: number): void {
     if (this.#heading === null) return;

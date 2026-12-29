@@ -1,0 +1,30 @@
+.choice {
+  margin-top: 18px;
+}
+
+.choice h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.choice p {
+  margin: 4px 0 10px;
+  color: var(--quiet);
+}
+
+.choice div {
+  display: flex;
+  gap: 8px;
+}
+
+.choice input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}

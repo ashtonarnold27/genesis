@@ -25,3 +25,4 @@ One page per decision that would be expensive to reverse: what was chosen, why, 
 21. [Write history books from the record alone](0021-books.md)
 22. [Derive a realm's banner from where it began](0022-banners.md)
 23. [Compare two histories as maps of the same day](0023-comparing.md)
+24. [Put a whole history into a link](0024-moment-links.md)

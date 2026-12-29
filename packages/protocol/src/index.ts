@@ -240,6 +240,14 @@ export interface SavedTimeline {
   keyframes: { branch: number; tick: number; bytes: Uint8Array<ArrayBuffer> }[];
 }
 
+/** A day to grow to, with everything that is done to the world on the way. */
+export interface Destination {
+  tick: number;
+  changes: Change[];
+  /** Fingerprint of everything as it is then. */
+  hash: string;
+}
+
 /** Numbers for each person in `Frame.people`. */
 export const PERSON_FIELDS = 5;
 /** Numbers for each lane in `RoadMap.lanes`. */
@@ -687,6 +695,8 @@ export type ToWorker =
       settings: WorldSettings;
       snapshot: Uint8Array<ArrayBuffer> | null;
       timeline: SavedTimeline | null;
+      /** Where a world without a snapshot should go at once. */
+      destination: Destination | null;
     }
   | { type: 'speed'; daysPerSecond: number }
   /** Asks for details of one person in every frame. Null stops that. */
@@ -708,6 +718,8 @@ export type ToWorker =
   | { type: 'rename'; branch: number; name: string | null }
   | { type: 'remove'; branch: number }
   | { type: 'downstream'; request: number; cell: number }
+  /** Asks for what a link to this moment needs. */
+  | { type: 'moment'; request: number }
   | { type: 'snapshot'; request: number };
 
 export type FromWorker =
@@ -729,6 +741,9 @@ export type FromWorker =
   | { type: 'branches'; branches: Branch[] }
   /** `x, y` for each point of the way to the sea. */
   | { type: 'downstream'; request: number; route: Float32Array<ArrayBuffer> }
+  | { type: 'moment'; request: number; moment: Destination }
+  /** The destination was reached. Says whether everything is as it should be. */
+  | { type: 'arrived'; exact: boolean }
   | {
       type: 'snapshot';
       request: number;

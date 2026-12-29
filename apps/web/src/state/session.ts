@@ -21,6 +21,7 @@ import { gather } from '../book/gather';
 import { toPages } from '../book/pages';
 import { gather as compare } from '../compare/gather';
 import { EngineClient } from '../engine/client';
+import { workBy } from '../engine/timeline';
 import { planFilm } from '../film/plan';
 import { Recorder } from '../film/recorder';
 import { ENDING, packWorld, readWorld } from '../saves/file';
@@ -30,12 +31,18 @@ import { coveredByPanels } from '../ui/covered';
 import { positionOf } from '../ui/person';
 import { isJourney, tollText } from '../ui/words';
 import { toLink } from './link';
+import { fromMomentLink, type MomentLink, toMomentLink, toStep } from './moment-link';
 import { type Cell, type Making, type Moment, notify, SPEEDS, useStore } from './store';
 import { dayFor, endOf, playhead, rivalOf, sharedUntil } from './timeline';
 import { isBrush, toolFor } from './tools';
 
 const set = useStore.setState;
 const get = useStore.getState;
+
+/** Person-days that an ordinary computer gets through each second, travelling. */
+const WORK_PER_SECOND = 600_000;
+const DRIFTED =
+  'This is the day, but the link was made with other rules, so history went another way.';
 
 /** Time between touches of a brush that is held down. */
 const DAB_MS = 50;
@@ -162,6 +169,10 @@ export class Session {
         notify(tollText(act, toll));
       },
       onBranches: (branches) => set({ branches }),
+      onArrival: (exact) => {
+        set({ destination: null });
+        notify(exact ? 'You are there. Everything is as it was, to the last digit.' : DRIFTED);
+      },
       onFailure: (failure) => set({ failure, building: null }),
     });
   }
@@ -217,16 +228,26 @@ export class Session {
     this.#engine.destroy();
   }
 
-  open(settings: WorldSettings, from: Moored | null = null): void {
-    this.#pendingCamera = from?.camera ?? null;
+  open(settings: WorldSettings, from: Moored | null = null, link: MomentLink | null = null): void {
+    const destination = link?.destination ?? null;
+    this.#pendingCamera = from?.camera ?? link?.look ?? null;
     set({
       building: { stage: 'plates', fraction: 0, settings },
       failure: this.#mapless,
       dialog: null,
+      destination: destination && { tick: destination.tick, changes: destination.changes.length },
     });
-    history.replaceState(null, '', `#${toLink(settings)}`);
+    // Somebody who follows a link to a day wants to look around there first.
+    if (destination) set({ playing: false });
+    // The address keeps leading to the same place when the page is reloaded.
+    else history.replaceState(null, '', `#${toLink(settings)}`);
     this.#engine.setSpeed(0);
-    this.#engine.generate(settings, from?.snapshot ?? null, from?.timeline ?? null);
+    this.#engine.generate(
+      settings,
+      from?.snapshot ?? null,
+      from?.timeline ?? null,
+      link?.destination ?? null,
+    );
   }
 
   /** Opens a world that has grown old already. Returns whether that worked. */
@@ -281,7 +302,7 @@ export class Session {
     const { branches, frame } = get();
     const line = branches.find(({ id }) => id === branch);
     if (!line) return;
-    set({ bound: { branch, tick: Math.min(tick, endOf(line, frame)) } });
+    set({ destination: null, bound: { branch, tick: Math.min(tick, endOf(line, frame)) } });
     this.#lastSeek = this.#engine.seek(branch, tick);
   }
 
@@ -396,7 +417,10 @@ export class Session {
     this.#actedOn = frame.tick;
     const act: Act = {
       kind: tool,
-      ...{ x: spot.x, y: spot.y, radius: toolRadius, strength: toolStrength * share },
+      x: toStep('x', spot.x),
+      y: toStep('y', spot.y),
+      radius: toStep('radius', toolRadius),
+      strength: toStep('strength', toolStrength * share),
     };
     this.#engine.act(act, this.#stroke);
   }
@@ -695,13 +719,57 @@ export class Session {
     }
   }
 
+  /** Works out links to this day and to this world, and offers both. */
   async share(): Promise<void> {
+    const { world, layer, branches, frame } = get();
+    const line = branches.find(({ id }) => id === frame?.branch);
+    if (!world || !line) return;
+    const { settings } = world;
     try {
-      await navigator.clipboard.writeText(location.href);
-      notify('Link copied. It opens the same world at its beginning.');
+      const moment = await this.#engine.moment();
+      const camera = this.#view?.camera;
+      const look = camera ? { x: camera.x, y: camera.y, scale: camera.scale, layer } : null;
+      const at = (link: string) => `${location.href.split('#')[0]}#${link}`;
+      const link = toMomentLink(settings, moment, look);
+      set({
+        links: {
+          moment: link && at(link),
+          world: at(toLink(settings)),
+          tick: moment.tick,
+          changes: moment.changes.length,
+          wait: workBy(line, moment.tick) / WORK_PER_SECOND,
+        },
+        dialog: 'share',
+      });
     } catch {
-      notify('Copy the address of this page to share this world.');
+      notify('The link could not be made.');
     }
+  }
+
+  async copy(link: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(link);
+      notify('Link copied.');
+    } catch {
+      notify('The browser did not allow it. Select the link and copy it yourself.');
+    }
+  }
+
+  /** Opens whatever a link leads to. Returns whether that is a moment in history. */
+  follow(hash: string): boolean {
+    const link = fromMomentLink(hash);
+    if (!link) return false;
+    const { settings, destination, look, damaged } = link;
+    this.open(settings, null, link);
+    if (look) this.setLayer(look.layer);
+    if (damaged) notify('This link is damaged, so it only leads to the beginning of its world.');
+    return destination !== null;
+  }
+
+  /** Settles for the day that has been reached on the way. */
+  stopGrowing(): void {
+    set({ destination: null });
+    this.goToLatest();
   }
 
   async downloadPicture(): Promise<void> {

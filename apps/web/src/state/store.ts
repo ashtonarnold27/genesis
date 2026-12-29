@@ -32,6 +32,17 @@ export interface Making {
   done: number;
 }
 
+/** What the Share dialog offers. */
+export interface Links {
+  /** Leads to the day being shown. Null if too much was done to fit in a link. */
+  moment: string | null;
+  world: string;
+  tick: number;
+  changes: number;
+  /** Roughly how long the first takes to open, in seconds. */
+  wait: number;
+}
+
 /** A day on one branch of history. */
 export interface Moment {
   branch: number;
@@ -46,6 +57,7 @@ export type Dialog =
   | 'analytics'
   | 'experiments'
   | 'compare'
+  | 'share'
   | 'family'
   | 'languages'
   | 'book'
@@ -115,6 +127,10 @@ interface State {
   making: Making | null;
   /** The book that was made last. */
   book: { pages: string; name: string } | null;
+  /** The day that a link leads to, while the world is still growing towards it. */
+  destination: { tick: number; changes: number } | null;
+  /** Links to the day being shown and to the world alone. */
+  links: Links | null;
   /** The timelines that were compared last. */
   comparison: Comparison | null;
   /** The step of the guided tour. Null while there is none. */
@@ -169,6 +185,8 @@ export const useStore = create<State>()(() => ({
   making: null,
   book: null,
   comparison: null,
+  destination: null,
+  links: null,
   tour: null,
   invited: false,
   showcase: false,

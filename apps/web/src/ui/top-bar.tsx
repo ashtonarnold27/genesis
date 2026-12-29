@@ -32,7 +32,7 @@ export function TopBar({ session }: { session: Session }) {
     { name: 'Save', icon: Save, run: () => session.save() },
     { name: 'Saved worlds', icon: FolderOpen, run: () => useStore.setState({ dialog: 'saves' }) },
     { name: 'Picture', icon: Camera, run: () => session.downloadPicture() },
-    { name: 'Copy link', icon: Link, run: () => session.share() },
+    { name: 'Share', icon: Link, run: () => session.share() },
     { name: 'Help', icon: CircleHelp, run: () => useStore.setState({ dialog: 'help' }) },
   ];
   return (

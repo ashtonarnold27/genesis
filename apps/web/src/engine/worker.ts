@@ -6,6 +6,7 @@ import {
   type Annal,
   BRUSHES,
   type Citizen,
+  type Destination,
   dateFromTick,
   type Family,
   type Frame,
@@ -323,6 +324,17 @@ async function generate(message: Extract<ToWorker, { type: 'generate' }>): Promi
     // Time has stopped before the roads could catch up with it.
     else if (roadsAreStale() || familyIsStale()) sendFrame();
   }, FRAME_MS);
+  if (message.destination && !message.snapshot) await growTo(message.destination, turn);
+}
+
+/** Repeats a history that came with a link, and checks where it ends up. */
+async function growTo({ tick, changes, hash }: Destination, turn: number): Promise<void> {
+  timeline?.foretell(changes, tick);
+  sendFrame();
+  await travel();
+  // Somebody may have stopped on the way, or gone elsewhere.
+  if (turn !== generation || timeline?.branch !== 0 || engine?.tick() !== tick) return;
+  send({ type: 'arrived', exact: engine.stateHash() === hash });
 }
 
 self.onmessage = async ({ data: message }: MessageEvent<ToWorker>) => {
@@ -401,6 +413,15 @@ self.onmessage = async ({ data: message }: MessageEvent<ToWorker>) => {
           engine?.downstream(message.cell) ?? new Float32Array(),
         ) as Float32Array<ArrayBuffer>;
         send({ type: 'downstream', request: message.request, route }, [route.buffer]);
+        break;
+      }
+      case 'moment': {
+        await arrival();
+        if (!engine || !timeline) throw new Error('There is no world yet');
+        // Changes to the land count from when the rivers have found their way.
+        engine.refresh();
+        const moment = { tick: engine.tick(), changes: timeline.done(), hash: engine.stateHash() };
+        send({ type: 'moment', request: message.request, moment });
         break;
       }
       case 'snapshot': {

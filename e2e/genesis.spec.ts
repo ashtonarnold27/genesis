@@ -403,6 +403,46 @@ test('two timelines can be compared on the same day', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test('a link leads to the same day of the same history', async ({ page, context }) => {
+  test.slow();
+  const problems = await open(page, '/#seed=genesis&land=0.3');
+  await page.getByRole('radio', { name: '1 year a second' }).click();
+  await expect(year(page)).toHaveText(from(3));
+  await pause(page);
+  await page.getByRole('button', { name: 'Shape the world' }).click();
+  await page.getByRole('button', { name: 'Meteor' }).click();
+  await map(page).click({ position: { x: 640, y: 300 } });
+  await page.getByRole('button', { name: 'Close tools' }).click();
+  await page.getByRole('radio', { name: '1 year a second' }).click();
+  await expect(year(page)).toHaveText(from(5));
+  await pause(page);
+  const stopped = (await year(page).textContent()) ?? '';
+  await page.getByRole('radio', { name: 'Realms' }).click();
+
+  await page.getByRole('button', { name: 'Share' }).click();
+  const link = page.getByRole('dialog', { name: 'Share' }).getByLabel('Link to this day');
+  const address = await link.inputValue();
+  expect(address.length).toBeLessThan(300);
+
+  // Somebody else opens it. The engine compares fingerprints on arrival.
+  const visitor = await context.newPage();
+  const theirs = await open(visitor, address.slice(address.indexOf('/#')));
+  await expect(visitor.getByText('Everything is as it was, to the last digit.')).toBeVisible({
+    timeout: 120_000,
+  });
+  await expect(year(visitor)).toHaveText(stopped);
+  await expect(visitor.getByRole('radio', { name: 'Realms' })).toBeChecked();
+
+  // On the way to a day that is far off, one may stop anywhere.
+  await visitor.goto('/#seed=genesis&land=0.3&day=70000');
+  await expect(visitor.getByRole('progressbar', { name: 'Way to the day' })).toBeVisible({
+    timeout: 60_000,
+  });
+  await visitor.getByRole('button', { name: 'Stop here' }).click();
+  await expect(visitor.getByText('Latest day')).toBeVisible();
+  expect([...problems, ...theirs]).toEqual([]);
+});
+
 test('a film can be made of a timeline', async ({ page }) => {
   // It shares the machine with a test that keeps every core busy. Below, a film
   // that gets stuck is noticed long before this.

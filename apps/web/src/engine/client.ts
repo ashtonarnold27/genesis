@@ -1,6 +1,7 @@
 import type {
   Act,
   Branch,
+  Destination,
   Frame,
   FromWorker,
   LandPatch,
@@ -25,6 +26,7 @@ export interface EngineEvents {
   onPatch(patch: LandPatch): void;
   onToll(act: Act, toll: Toll): void;
   onFrame(frame: Frame): void;
+  onArrival(exact: boolean): void;
   onFailure(message: string): void;
 }
 
@@ -49,8 +51,9 @@ export class EngineClient {
     settings: WorldSettings,
     snapshot: Uint8Array<ArrayBuffer> | null = null,
     timeline: SavedTimeline | null = null,
+    destination: Destination | null = null,
   ): void {
-    this.#send({ type: 'generate', settings, snapshot, timeline });
+    this.#send({ type: 'generate', settings, snapshot, timeline, destination });
   }
 
   setSpeed(daysPerSecond: number): void {
@@ -109,6 +112,13 @@ export class EngineClient {
     return reply.type === 'downstream' ? reply.route : new Float32Array();
   }
 
+  /** The day being shown, and all it takes to come back to it. */
+  async moment(): Promise<Destination> {
+    const reply = await this.#ask((request) => ({ type: 'moment', request }));
+    if (reply.type !== 'moment') throw new Error('The day could not be read');
+    return reply.moment;
+  }
+
   async snapshot(): Promise<{ bytes: Uint8Array<ArrayBuffer>; timeline: SavedTimeline }> {
     const reply = await this.#ask((request) => ({ type: 'snapshot', request }));
     if (reply.type !== 'snapshot') throw new Error('The world could not be read');
@@ -154,6 +164,9 @@ export class EngineClient {
         break;
       case 'branches':
         this.events.onBranches(message.branches);
+        break;
+      case 'arrived':
+        this.events.onArrival(message.exact);
         break;
       case 'failed':
         for (const waiting of this.#requests.values()) waiting.reject(new Error(message.message));

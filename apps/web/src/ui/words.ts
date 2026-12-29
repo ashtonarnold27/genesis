@@ -619,6 +619,21 @@ export function shiftText(
   return `${text(shift)}, between ${text(low)} and ${text(high)}`;
 }
 
+/** What happens while a world grows up to the day that a link leads to. */
+export function growingText(changes: number): string {
+  if (changes === 0) return 'The world lives through every day again.';
+  const what = changes === 1 ? 'one change' : `${changes} changes`;
+  return `The world lives through every day again, with ${what} made to it.`;
+}
+
+/** How long something takes, as roughly as it is known. */
+export function waitText(seconds: number): string {
+  if (seconds < 8) return 'a few seconds';
+  if (seconds < 50) return `about ${Math.ceil(seconds / 10) * 10} seconds`;
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  return minutes === 1 ? 'about a minute' : `about ${minutes} minutes`;
+}
+
 /** When two timelines parted, and when they are looked at. */
 export function compareText({ tick, split, sides: [a, b] }: Timelines): string {
   const years = Math.floor((tick - split) / DAYS_PER_YEAR);

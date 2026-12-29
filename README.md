@@ -34,7 +34,7 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **A history book of any world.** One click cuts the past into chapters where it changed course, and sets them in one printable file with a map of every era. Each sentence follows from the record.
 - **God mode.** Raise mountains, flood valleys, or send drought, plague, fire and volcanoes. Rivers find new beds, and people cope or move away.
 - **Ways to look closer.** Twelve map layers, a night view, charts over all of history, a chronicle that every world writes, and a film of any timeline.
-- **Yours to keep.** Links recreate a world, saves stay in your browser, and a world file carries a whole history to somebody else.
+- **Yours to keep.** A link leads to one day of a world, with everything you did to it, and checks on arrival that the history came out the same. Saves stay in your browser, and a world file carries all timelines.
 
 ![A bay between two shores, with ships on dotted lanes and jetties below a dozen towns, one of them walled](docs/images/sea.jpg)
 

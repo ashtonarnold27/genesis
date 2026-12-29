@@ -17,11 +17,13 @@ import { MapCorner } from './map-corner';
 import { PersonPanel } from './person';
 import { PopulationPanel } from './population';
 import { RealmPanel } from './realm';
+import { ShareDialog } from './share';
 import { TimeBar } from './time-bar';
 import { TimelinePanel } from './timeline';
 import { ToolsPanel } from './tools';
 import { TopBar } from './top-bar';
 import { Tour } from './tour';
+import { dayText, growingText } from './words';
 
 const STAGE_TEXT: Record<Stage, string> = {
   plates: 'Setting plates adrift',
@@ -75,6 +77,7 @@ export function App({ session }: { session: Session }) {
       )}
       {hasWorld && !building && !failure && <Tour session={session} />}
       {making && <Making session={session} />}
+      {hasWorld && !building && !failure && !making && <Growing session={session} />}
       {building && !failure && <Building />}
       {failure && (
         <div className={css.building} role="alert">
@@ -99,6 +102,7 @@ export function App({ session }: { session: Session }) {
       {dialog === 'languages' && <LanguagesDialog session={session} />}
       {dialog === 'book' && <BookDialog session={session} />}
       {dialog === 'compare' && <CompareDialog session={session} />}
+      {dialog === 'share' && <ShareDialog session={session} />}
       {dialog === 'family' && <FamilyDialog session={session} />}
       {dialog === 'help' && <HelpDialog session={session} />}
       <div role="status">
@@ -139,6 +143,36 @@ function Making({ session }: { session: Session }) {
       <p className={css.note}>{MADE[what].hint}</p>
       <button type="button" className={css.button} onClick={() => session.stopMaking()}>
         Cancel
+      </button>
+    </section>
+  );
+}
+
+/** Shown while a world grows up to the day that a link leads to. */
+function Growing({ session }: { session: Session }) {
+  const destination = useStore((s) => s.destination);
+  const tick = useStore((s) => s.frame?.tick ?? 0);
+  if (!destination) return null;
+  const done = Math.min(1, tick / Math.max(1, destination.tick));
+  return (
+    <section className={`${css.panel} ${css.making}`} aria-label="Following a link">
+      <p>
+        <strong>On the way to {dayText(destination.tick).toLowerCase()}</strong>{' '}
+        <span>{Math.floor(done * 100)}%</span>
+      </p>
+      <div
+        className={css.progress}
+        role="progressbar"
+        aria-label="Way to the day"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.floor(done * 100)}
+      >
+        <i style={{ transform: `scaleX(${done})` }} />
+      </div>
+      <p className={css.note}>{growingText(destination.changes)}</p>
+      <button type="button" className={css.button} onClick={() => session.stopGrowing()}>
+        Stop here
       </button>
     </section>
   );
