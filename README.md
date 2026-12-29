@@ -31,6 +31,7 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **Worlds with causes.** Plates raise mountains, rivers carve them down, and deserts lie where the air arrives dry.
 - **Time travel and branches.** Go to any day that has passed and see it exactly as it was. Change something, and compare the two histories.
 - **Questions put to many worlds.** One history proves nothing, so ask what islands, warmth or a plague do in up to 48 worlds. An exact test says whether the difference is more than luck.
+- **A history book of any world.** One click cuts the past into chapters where it changed course, and sets them in one printable file with a map of every era. Each sentence follows from the record.
 - **God mode.** Raise mountains, flood valleys, or send drought, plague, fire and volcanoes. Rivers find new beds, and people cope or move away.
 - **Ways to look closer.** Twelve map layers, a night view, charts over all of history, a chronicle that every world writes, and a film of any timeline.
 - **Yours to keep.** Links recreate a world, saves stay in your browser, and a world file carries a whole history to somebody else.
@@ -46,6 +47,8 @@ There is no server, no account and no paid service. The engine is written in Rus
 ![The family tree of a living ruler: three generations of ancestors, some of them rulers too, above the ruler's own children](docs/images/family.jpg)
 
 ![The same ten words in six languages, with a guessed family tree. Four have relatives, and one mixes the words of two others](docs/images/languages.jpg)
+
+![Two pages of a history book: a map above the title and contents, and a chapter called The first war with its map, its numbers and its events](docs/images/book.jpg)
 
 ![A map of realms in their own colours, beside a kingdom's panel: its ruler and heir, its neighbours, and the reasons behind its latest pact](docs/images/realms.jpg)
 
