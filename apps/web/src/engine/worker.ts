@@ -240,6 +240,8 @@ function travel(): Promise<void> {
     while (timeline && timeline.heading !== null) {
       const deadline = performance.now() + TRAVEL_MS;
       while (timeline.heading !== null && performance.now() < deadline) timeline.approach(5);
+      // On arrival, the roads and realms have to be of this day as well.
+      if (timeline.heading === null) lastRoads.at = -ROADS_MS;
       sendFrame();
       await breathe();
     }
