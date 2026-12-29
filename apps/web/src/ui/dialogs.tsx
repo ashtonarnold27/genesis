@@ -200,7 +200,7 @@ export function SavesDialog({ session }: { session: Session }) {
       {showcase && (
         <button type="button" className={css.meet} onClick={() => void session.openShowcase()}>
           <Landmark aria-hidden />
-          Visit a world that is 250 years old
+          Visit a world that is 270 years old
         </button>
       )}
       <ul className={css.saves}>

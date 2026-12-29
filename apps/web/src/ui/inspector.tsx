@@ -6,6 +6,7 @@ import css from './app.module.css';
 import { positionOf } from './person';
 import { toCss } from './realm';
 import {
+  civicsText,
   commerceText,
   cropText,
   dayText,
@@ -13,8 +14,10 @@ import {
   priceLevel,
   priceText,
   realmTitle,
+  sizeName,
   soilText,
   storeText,
+  tributeText,
   unrestText,
 } from './words';
 
@@ -46,7 +49,7 @@ export function Inspector({ session }: { session: Session }) {
         </button>
       </div>
       <p className={css.today}>
-        {site?.name && `${title}, `}
+        {site?.name && `${sizeName(site.people)}, ${title.toLowerCase()}, `}
         {today}
       </p>
       {site && <Settlement session={session} site={site} frame={frame} />}
@@ -75,10 +78,13 @@ function Settlement({ session, site, frame }: { session: Session; site: Site; fr
     facts.push(['Soil', soilText(site.wear)]);
     facts.push(['Food in store', storeText(site)]);
   }
+  const built = civicsText(site.civics);
+  if (built) facts.push(['For everyone', built]);
   if (leader) facts.push(['Led by', leader.name]);
   if (site.ideas.length > 0) {
     facts.push(['Known here', ideasText(site.ideas)]);
   }
+  const tribute = realm ? tributeText(site.tribute) : null;
   const alive = founder !== null && positionOf(frame.people, founder.id) !== null;
   return (
     <div className={css.settlement}>
@@ -92,6 +98,7 @@ function Settlement({ session, site, frame }: { session: Session; site: Site; fr
           {realmTitle(realm)}
         </button>
       )}
+      {tribute && <p className={css.note}>{tribute}</p>}
       {unrest && <p className={css.note}>{unrest}.</p>}
       <dl className={css.facts}>
         {facts.map(([name, value]) => (

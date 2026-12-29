@@ -5,6 +5,7 @@ import {
   annalText,
   cargoText,
   character,
+  civicsText,
   commerceText,
   considerations,
   cropText,
@@ -19,7 +20,9 @@ import {
   priceLevel,
   priceText,
   realmTitle,
+  sizeName,
   storeText,
+  tributeText,
   trustText,
   unrestText,
 } from './words';
@@ -50,6 +53,36 @@ const citizen = {
     { spot: [0, 10], seen: 0, bounty: 2, water: 1, people: 0, toldBy: null, name: 'Orrin' },
   ],
 } as unknown as Citizen;
+
+describe('words about towns', () => {
+  it('names a place by its size', () => {
+    expect([3, 40, 100, 300].map(sizeName)).toEqual(['Hamlet', 'Village', 'Town', 'City']);
+  });
+
+  it('says what stands and what is being built', () => {
+    expect(civicsText([0, 0, 0, 0, 0])).toBeNull();
+    expect(civicsText([0.4, 0, 0, 0, 0])).toBe('Granary 40% built');
+    expect(civicsText([1, 0, 1, 0, 0])).toBe('Granary and wells');
+    expect(civicsText([1, 1, 1, 0.134, 0])).toBe(
+      'Granary, market hall and wells. Temple 13% built',
+    );
+  });
+
+  it('says who feeds whom', () => {
+    expect(tributeText(0.3)).toBeNull();
+    expect(tributeText(1200)).toBe('Its realm sent it 1,200 days of food last month.');
+    expect(tributeText(-1)).toBe('Sent 1 day of food to its capital last month.');
+  });
+
+  it('tells of buildings in lives and in the annals', () => {
+    expect(momentText(22, null, 1)).toBe('Finished a market hall for the town');
+    const news = NEWS.indexOf('raised');
+    const annal = { day: 0, news, who: 'Orrin', whom: null, idea: 2, spot: [0, 0], place: 'Vale' };
+    expect(annalText(annal as Parameters<typeof annalText>[0])).toBe(
+      'Vale finished the wells, the first in the world.',
+    );
+  });
+});
 
 describe('words about people', () => {
   it('says where a journey leads and how they know of the place', () => {
