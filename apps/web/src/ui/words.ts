@@ -449,6 +449,11 @@ export function tributeText(tribute: number): string | null {
     : `Sent ${amount} to its capital last month.`;
 }
 
+function ideaBegan(idea: number | null): string {
+  const name = IDEAS[idea ?? 0] ?? 'Something new';
+  return `${name} ${name === 'Boats' || name === 'Sails' ? 'were' : 'was'}`;
+}
+
 /** One line of the annals, as a sentence. */
 export function annalText({ news, who, whom, idea, place }: Annal): string {
   const [one, two] = [who ?? 'A lone village', whom ?? 'a neighbour'];
@@ -474,7 +479,7 @@ export function annalText({ news, who, whom, idea, place }: Annal): string {
     case 'fell':
       return `${one} was no more.`;
     case 'idea':
-      return `${IDEAS[idea ?? 0] ?? 'Something new'} was thought of for the first time${place ? `, in ${place}` : ''}.`;
+      return `${ideaBegan(idea)} thought of for the first time${place ? `, in ${place}` : ''}.`;
     case 'landfall':
       return `${place ?? one} was founded by people who came over the sea.`;
     case 'raised':
