@@ -83,7 +83,7 @@ test('nothing on the page shuts anybody out', async ({ page }) => {
   await expect(page.getByRole('complementary', { name: 'Selected person' })).toBeVisible();
   await check();
   await page.keyboard.press('Escape');
-  for (const name of ['New world', 'Analytics', 'Saved worlds', 'Help']) {
+  for (const name of ['New world', 'Analytics', 'Experiments', 'Saved worlds', 'Help']) {
     await page.getByRole('button', { name, exact: true }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await check();

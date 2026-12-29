@@ -786,6 +786,11 @@
     gap: 0;
   }
 
+  /* There is no room for everything, and phones take pictures by themselves. */
+  .actions [aria-label="Picture"] {
+    display: none;
+  }
+
   /* A long season would wrap, and make the bar jump four times a year. */
   .date span {
     display: none;

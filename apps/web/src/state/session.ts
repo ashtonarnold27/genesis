@@ -51,6 +51,9 @@ const BRUSH_COLOURS: Partial<Record<Deed, number>> = {
  * Connects the engine, the map and the store, and carries out what a person
  * asks for. Components call these methods and never touch the parts directly.
  */
+/** What a world can be continued from. */
+export type Moored = Pick<Save, 'snapshot' | 'timeline'> & Partial<Pick<Save, 'camera'>>;
+
 export class Session {
   readonly saves = new SaveStore();
   #engine: EngineClient;
@@ -198,7 +201,7 @@ export class Session {
     this.#engine.destroy();
   }
 
-  open(settings: WorldSettings, from: Save | null = null): void {
+  open(settings: WorldSettings, from: Moored | null = null): void {
     this.#pendingCamera = from?.camera ?? null;
     set({
       building: { stage: 'plates', fraction: 0, settings },

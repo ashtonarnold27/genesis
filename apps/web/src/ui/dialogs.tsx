@@ -53,7 +53,7 @@ export function Dialog({
   );
 }
 
-const TUNING: { key: Tunable; label: string; text: (value: number) => string }[] = [
+export const TUNING: { key: Tunable; label: string; text: (value: number) => string }[] = [
   { key: 'land', label: 'Land', text: percent },
   { key: 'islands', label: 'Islands', text: percent },
   { key: 'plates', label: 'Tectonic plates', text: String },
@@ -308,6 +308,7 @@ const KEYS: [string, string][] = [
   ['Switch layer', `1 to ${LAYERS.length}`],
   ['Meet someone', 'M'],
   ['Night and day', 'L'],
+  ['Experiments', 'X'],
   ['New world', 'N'],
 ];
 

@@ -10,6 +10,7 @@ import type {
 } from '@genesis/protocol';
 import type { LayerId } from '@genesis/renderer';
 import { create } from 'zustand';
+import type { Experiment } from './lab';
 
 export interface Cell {
   x: number;
@@ -27,7 +28,7 @@ export interface Moment {
   tick: number;
 }
 
-export type Dialog = 'new' | 'saves' | 'help' | 'chronicle' | 'analytics' | null;
+export type Dialog = 'new' | 'saves' | 'help' | 'chronicle' | 'analytics' | 'experiments' | null;
 
 export const SPEEDS = [
   { days: 6, label: '1×', name: '6 days a second' },
@@ -76,6 +77,8 @@ interface State {
   /** Whether the brush is on the land. Time stands still meanwhile. */
   painting: boolean;
   dialog: Dialog;
+  /** The latest question put to many worlds. It goes on while the map is used. */
+  experiment: Experiment | null;
   /** How much of a film is done, from 0 to 1. Null while none is being made. */
   filming: number | null;
   /** The step of the guided tour. Null while there is none. */
@@ -122,6 +125,7 @@ export const useStore = create<State>()(() => ({
   toolStrength: 0.5,
   painting: false,
   dialog: null,
+  experiment: null,
   filming: null,
   tour: null,
   invited: false,

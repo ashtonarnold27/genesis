@@ -400,3 +400,34 @@ test('a film can be made of a timeline', async ({ page }) => {
   await expect(year(page)).toHaveText(stopped);
   expect(problems).toEqual([]);
 });
+
+test('a question can be put to many worlds, and one of them visited', async ({ page }) => {
+  test.setTimeout(240_000);
+  const problems = await open(page, '/#seed=ember-coast');
+  await pause(page);
+  await page.getByRole('button', { name: 'Experiments' }).click();
+  const lab = page.getByRole('dialog', { name: 'Experiments' });
+  await lab.getByRole('button', { name: 'Does a plague leave a mark?' }).click();
+  await expect(lab.getByText(/a plague breaks out where most people live/)).toBeVisible();
+  await lab.getByRole('button', { name: 'Run' }).click();
+  await expect(lab.getByRole('progressbar', { name: 'Experiment' })).toBeVisible();
+
+  // It goes on while nobody looks.
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Experiments' })).toHaveText(/\d+%/);
+  await page.getByRole('button', { name: 'Experiments' }).click();
+  await expect(lab.getByRole('img', { name: /^People over 60 years/ })).toBeVisible({
+    timeout: 200_000,
+  });
+  await lab.getByRole('button', { name: 'Stop' }).click();
+  await expect(lab.getByText(/^Stopped after \d+ of 12 worlds/)).toBeVisible();
+
+  await lab.getByRole('button', { name: 'Show table' }).click();
+  await lab
+    .getByRole('button', { name: /^Go to trial-\d+, Plague$/ })
+    .first()
+    .click();
+  await expect(page.getByRole('banner').getByText(/^trial-\d+$/)).toBeVisible();
+  await expect(year(page)).toHaveText('Year 61');
+  expect(problems).toEqual([]);
+});

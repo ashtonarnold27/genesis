@@ -27,7 +27,7 @@ const HEIGHT = 112;
 /** Room for the top label, the years below, and the dot at the end. */
 const [TOP, BOTTOM, RIGHT] = [16, 16, 8];
 /** Checked for contrast, and for telling them apart with colour blindness. */
-const COLOURS = ['#338ced', '#e76624', '#00a888'];
+export const COLOURS = ['#338ced', '#e76624', '#00a888'];
 
 interface Line {
   branch: Branch;
@@ -36,7 +36,7 @@ interface Line {
   years: Year[];
 }
 
-const short = (value: number) =>
+export const short = (value: number) =>
   value < 10_000
     ? Number(value.toFixed(value < 10 ? 1 : 0)).toLocaleString()
     : `${Number((value / 1000).toFixed(value < 100_000 ? 1 : 0)).toLocaleString()}K`;
@@ -396,10 +396,14 @@ function activities({ people }: Frame): [string, number][] {
 }
 
 function save({ name, years }: Line): void {
-  const url = URL.createObjectURL(new Blob([toCsv(years)], { type: 'text/csv' }));
+  saveText(toCsv(years), `genesis-${name.toLowerCase().replace(/[^\w]+/g, '-')}.csv`);
+}
+
+export function saveText(text: string, name: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = `genesis-${name.toLowerCase().replace(/[^\w]+/g, '-')}.csv`;
+  link.download = name;
   link.click();
   URL.revokeObjectURL(url);
 }

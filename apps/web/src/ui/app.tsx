@@ -6,6 +6,7 @@ import { useStore } from '../state/store';
 import { AnalyticsDialog } from './analytics';
 import css from './app.module.css';
 import { ChronicleDialog, HelpDialog, NewWorldDialog, SavesDialog } from './dialogs';
+import { ExperimentsDialog } from './experiments';
 import { Inspector } from './inspector';
 import { LayerPanel } from './layer-panel';
 import { MapCorner } from './map-corner';
@@ -89,6 +90,7 @@ export function App({ session }: { session: Session }) {
       {dialog === 'saves' && <SavesDialog session={session} />}
       {dialog === 'chronicle' && <ChronicleDialog session={session} />}
       {dialog === 'analytics' && <AnalyticsDialog session={session} />}
+      {dialog === 'experiments' && <ExperimentsDialog session={session} />}
       {dialog === 'help' && <HelpDialog session={session} />}
       <div role="status">
         {notice && (
@@ -175,6 +177,7 @@ function useShortcuts(session: Session): void {
       else if (event.key === ']') session.stepYears(1);
       else if (event.key === 'l') session.setNight(!useStore.getState().night);
       else if (event.key === 'n') useStore.setState({ dialog: 'new' });
+      else if (event.key === 'x') useStore.setState({ dialog: 'experiments' });
       else if (event.key === '?') useStore.setState({ dialog: 'help' });
       else if (layer) session.setLayer(layer.id);
       else return;
