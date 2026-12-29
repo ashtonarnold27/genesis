@@ -36,7 +36,7 @@ export function TopBar({ session }: { session: Session }) {
     { name: 'Help', icon: CircleHelp, run: () => useStore.setState({ dialog: 'help' }) },
   ];
   return (
-    <header className={`${css.panel} ${css.top}`}>
+    <header data-covers="top" className={`${css.panel} ${css.top}`}>
       <div className={css.brand}>
         <h1>GENESIS</h1>
         <span className={css.seed}>{seed}</span>

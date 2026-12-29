@@ -31,7 +31,11 @@ export function PersonPanel({ session }: { session: Session }) {
   const at = positionOf(people, person) ?? citizen.goal;
   const link = (who: Who) => <PersonLink session={session} who={who} />;
   return (
-    <aside className={`${css.panel} ${css.right} ${css.person}`} aria-label="Selected person">
+    <aside
+      data-covers="right"
+      className={`${css.panel} ${css.right} ${css.person}`}
+      aria-label="Selected person"
+    >
       <div className={css.placeHead}>
         <h2>{citizen.who.name}</h2>
         <button

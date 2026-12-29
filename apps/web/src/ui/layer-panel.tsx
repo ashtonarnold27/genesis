@@ -45,7 +45,7 @@ export function LayerPanel({ session }: { session: Session }) {
   const night = useStore((s) => s.night);
   const layer = LAYERS.find((item) => item.id === active);
   return (
-    <section className={`${css.panel} ${css.left}`} aria-label="Map layers">
+    <section data-covers="left" className={`${css.panel} ${css.left}`} aria-label="Map layers">
       <h2 className={css.panelTitle}>Layers</h2>
       <div role="radiogroup" aria-label="Map layer">
         {LAYERS.map(({ id, name }) => {

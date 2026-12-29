@@ -112,7 +112,11 @@ function Panel({ session }: { session: Session }) {
   };
 
   return (
-    <section className={`${shared.panel} ${css.timeline}`} aria-label="Timeline">
+    <section
+      data-covers="bottom"
+      className={`${shared.panel} ${css.timeline}`}
+      aria-label="Timeline"
+    >
       <div className={css.head}>
         <p className={css.when}>
           <strong>{when(looking)}</strong>{' '}

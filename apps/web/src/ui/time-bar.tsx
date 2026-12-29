@@ -19,7 +19,7 @@ export function TimeBar({ session }: { session: Session }) {
   const date = dateFromTick(tick);
 
   return (
-    <section className={`${css.panel} ${css.time}`} aria-label="Time">
+    <section data-covers="bottom" className={`${css.panel} ${css.time}`} aria-label="Time">
       <button
         type="button"
         className={`${css.button} ${css.play}`}

@@ -25,6 +25,7 @@ import { Recorder } from '../film/recorder';
 import { ENDING, packWorld, readWorld } from '../saves/file';
 import { loadShowcase } from '../saves/showcase';
 import { type Save, SaveStore } from '../saves/store';
+import { coveredByPanels } from '../ui/covered';
 import { positionOf } from '../ui/person';
 import { isJourney, tollText } from '../ui/words';
 import { toLink } from './link';
@@ -175,6 +176,7 @@ export class Session {
       onPaint: (spot: Cell) => this.#dab(spot),
       onPaintEnd: () => this.#endStroke(),
       onPan: () => this.setFollowing(false),
+      onFit: () => this.fit(),
       onCamera: (camera: { scale: number }) => {
         if (Math.abs(get().scale - camera.scale) > camera.scale * 0.01)
           set({ scale: camera.scale });
@@ -643,7 +645,7 @@ export class Session {
   }
 
   fit(): void {
-    this.#view?.camera?.fit();
+    this.#view?.camera?.fit(coveredByPanels());
   }
 
   focusMap(): void {

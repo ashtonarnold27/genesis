@@ -76,6 +76,8 @@ export interface WorldViewEvents {
   onPick(cell: { x: number; y: number } | null): void;
   /** The person picked someone. */
   onPerson(id: number): void;
+  /** The person asked for the whole map. */
+  onFit(): void;
   /** The person used a tool that acts at once. */
   onStrike(spot: Point): void;
   /** A brush is on the land. Called on every frame until it is lifted. */
@@ -240,6 +242,7 @@ export class WorldView {
       onPan: () => {
         if (this.#following) events.onPan();
       },
+      onFit: () => events.onFit(),
       tool: () => this.#brush && (this.#brush.paints ? 'brush' : 'other'),
       onPaint: (point) => this.#paint(point),
       onPaintEnd: () => this.#endPaint(),
