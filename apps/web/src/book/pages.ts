@@ -141,7 +141,7 @@ function chart(years: Year[], chapters: Chapter[]): string {
     .map(({ from, to }, i) => {
       const line = from > 0 ? `<path class="cut" d="M${at(from).toFixed(1)} 0V${height}"/>` : '';
       const middle = (at(from) + at(Math.min(to, years.length - 1))) / 2;
-      return `${line}<text x="${middle.toFixed(1)}" y="${height + 20}" text-anchor="middle">${i + 1}</text>`;
+      return `${line}<text x="${middle.toFixed(1)}" y="${height + 8}" text-anchor="middle">${i + 1}</text>`;
     })
     .join('');
   const line = curve(years, width, height, top);
@@ -149,7 +149,7 @@ function chart(years: Year[], chapters: Chapter[]): string {
 <path class="grid" d="M0 0H${width}M0 ${height / 2}H${width}M0 ${height}H${width}"/>
 ${marks}
 <path class="fill" d="${line}V${height}H0Z"/><path class="line" d="${line}"/>
-<text x="0" y="14">${top.toLocaleString('en')} people</text><text x="0" y="${height / 2 + 14}">${(top / 2).toLocaleString('en')}</text>
+<text x="0" y="4">${top.toLocaleString('en')} people</text><text x="0" y="${height / 2 + 4}">${(top / 2).toLocaleString('en')}</text>
 </svg><figcaption>People alive in each year. Chapters begin where the record changes course.</figcaption></figure>`;
 }
 
@@ -275,7 +275,7 @@ ol,ul{list-style:none;margin:0;padding:0}
 .contents span,.contents b,.head p{color:var(--quiet);font-weight:400}
 .contents b{width:28px}.contents span{margin-left:auto}
 svg{display:block;width:100%;height:auto;overflow:visible}
-svg text{font-size:14px;fill:var(--quiet);font-variant-numeric:lining-nums}
+svg text{font-size:14px;dominant-baseline:hanging;fill:var(--quiet);font-variant-numeric:lining-nums}
 .grid,.cut{stroke:var(--line);fill:none}
 .cut{stroke-dasharray:3 4;stroke:#aab1b8}
 .fill{fill:var(--soft)}.faint{fill:#16191d;fill-opacity:.16}
@@ -303,6 +303,6 @@ th i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:
 .why b{font-weight:400;text-align:right;font-variant-numeric:lining-nums tabular-nums}
 .causes{max-width:640px}
 footer{margin-top:96px;padding-top:20px;border-top:1px solid var(--line);color:var(--quiet);max-width:64ch}
-@media(max-width:640px){main{padding:0 18px 60px}body{font-size:17px}.told{grid-template-columns:1fr}.head{grid-template-columns:1fr 96px}section{margin-top:72px}}
+@media(max-width:640px){svg text{font-size:34px}.chart figcaption{margin-top:18px}main{padding:0 18px 60px}body{font-size:17px}.told{grid-template-columns:1fr}.head{grid-template-columns:1fr 96px}section{margin-top:72px}}
 @media print{body{font-size:11pt}main{max-width:none;padding:0}section{margin-top:0;padding-top:24pt}section:not(.contents){break-before:page}h2,h3,.head{break-after:avoid}h1{margin-top:20pt;font-size:40pt}.contents{margin-top:0;padding-top:16pt}.contents li{padding:2pt 0}.contents ol{margin-bottom:18pt}header{padding-top:0}.chart svg{height:92pt}th,td{padding:3.5pt 10pt 3.5pt 0;font-size:10pt}.told li{padding:3pt 0}figure,tr,li{break-inside:avoid}.fill,.faint,s,i{print-color-adjust:exact;-webkit-print-color-adjust:exact}@page{margin:16mm}}
 `;
