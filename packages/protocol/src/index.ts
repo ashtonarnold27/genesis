@@ -244,7 +244,7 @@ export interface SavedTimeline {
 export interface Destination {
   tick: number;
   changes: Change[];
-  /** Fingerprint of everything as it is then. */
+  /** Fingerprint of everything as it is then, or nothing if nobody knows. */
   hash: string;
 }
 
@@ -742,8 +742,8 @@ export type FromWorker =
   /** `x, y` for each point of the way to the sea. */
   | { type: 'downstream'; request: number; route: Float32Array<ArrayBuffer> }
   | { type: 'moment'; request: number; moment: Destination }
-  /** The destination was reached. Says whether everything is as it should be. */
-  | { type: 'arrived'; exact: boolean }
+  /** The destination was reached. Says if everything is as it was, if that is known. */
+  | { type: 'arrived'; exact: boolean | null }
   | {
       type: 'snapshot';
       request: number;

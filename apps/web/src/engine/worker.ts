@@ -334,7 +334,7 @@ async function growTo({ tick, changes, hash }: Destination, turn: number): Promi
   await travel();
   // Somebody may have stopped on the way, or gone elsewhere.
   if (turn !== generation || timeline?.branch !== 0 || engine?.tick() !== tick) return;
-  send({ type: 'arrived', exact: engine.stateHash() === hash });
+  send({ type: 'arrived', exact: hash ? engine.stateHash() === hash : null });
 }
 
 self.onmessage = async ({ data: message }: MessageEvent<ToWorker>) => {

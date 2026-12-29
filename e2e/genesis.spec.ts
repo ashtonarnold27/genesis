@@ -433,6 +433,12 @@ test('a link leads to the same day of the same history', async ({ page, context 
   await expect(year(visitor)).toHaveText(stopped);
   await expect(visitor.getByRole('radio', { name: 'Realms' })).toBeChecked();
 
+  // A day without a fingerprint can be written by hand.
+  await visitor.goto('/#seed=genesis&land=0.3&day=40');
+  await expect(visitor.getByText('You are there.', { exact: true })).toBeVisible({
+    timeout: 60_000,
+  });
+
   // On the way to a day that is far off, one may stop anywhere.
   await visitor.goto('/#seed=genesis&land=0.3&day=70000');
   await expect(visitor.getByRole('progressbar', { name: 'Way to the day' })).toBeVisible({

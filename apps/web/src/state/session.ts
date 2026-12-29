@@ -41,6 +41,7 @@ const get = useStore.getState;
 
 /** Person-days that an ordinary computer gets through each second, travelling. */
 const WORK_PER_SECOND = 600_000;
+const SAME = 'You are there. Everything is as it was, to the last digit.';
 const DRIFTED =
   'This is the day, but the link was made with other rules, so history went another way.';
 
@@ -171,7 +172,8 @@ export class Session {
       onBranches: (branches) => set({ branches }),
       onArrival: (exact) => {
         set({ destination: null });
-        notify(exact ? 'You are there. Everything is as it was, to the last digit.' : DRIFTED);
+        if (exact === null) notify('You are there.');
+        else notify(exact ? SAME : DRIFTED);
       },
       onFailure: (failure) => set({ failure, building: null }),
     });
@@ -721,9 +723,13 @@ export class Session {
 
   /** Works out links to this day and to this world, and offers both. */
   async share(): Promise<void> {
-    const { world, layer, branches, frame } = get();
+    const { world, layer, branches, frame, destination } = get();
     const line = branches.find(({ id }) => id === frame?.branch);
     if (!world || !line) return;
+    if (destination) {
+      notify('The world is still on its way. Wait for it, or stop it here.');
+      return;
+    }
     const { settings } = world;
     try {
       const moment = await this.#engine.moment();

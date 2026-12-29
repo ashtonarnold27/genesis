@@ -26,7 +26,7 @@ export interface EngineEvents {
   onPatch(patch: LandPatch): void;
   onToll(act: Act, toll: Toll): void;
   onFrame(frame: Frame): void;
-  onArrival(exact: boolean): void;
+  onArrival(exact: boolean | null): void;
   onFailure(message: string): void;
 }
 
