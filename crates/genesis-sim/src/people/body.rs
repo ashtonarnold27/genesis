@@ -5,7 +5,7 @@ use genesis_core::math::smoothstep;
 
 use super::mind::store_goal;
 use super::record::*;
-use super::{Cause, OLDEST, People, Surroundings, YEAR};
+use super::{Birth, Cause, OLDEST, People, Surroundings, YEAR};
 use crate::civics::Civic;
 use crate::ideas::Idea;
 use crate::works::Works;
@@ -220,6 +220,7 @@ impl People {
             carer: mother_id,
             last_birth: 0,
         };
+        self.lineage.add(id, Birth::new(mother_id, father_id, today, band_of(id)));
         let body = Body { x: place.x, y: place.y, health: 1.0, ..Body::default() };
         self.admit(id, body, traits, family, plan, bonds);
         let newest = self.len() - 1;
@@ -263,11 +264,21 @@ impl People {
     }
 
     /// Lets go of what a dying person carried and held.
-    pub(super) fn release(&mut self, i: usize) {
+    fn release(&mut self, i: usize) {
         let heir = self.neighbours_of(i).next();
         if let Some(heir) = heir {
             self.bodies[heir].stock += self.bodies[i].stock;
         }
+    }
+
+    /// Counts the dead, passes on what they had, and buries them.
+    pub(super) fn lose(&mut self, dead: &[(usize, Cause)], today: u32) {
+        for &(i, cause) in dead {
+            self.this_year.deaths[cause as usize] += 1;
+            self.lineage.end(self.ids[i], today, cause);
+            self.release(i);
+        }
+        self.bury(dead);
     }
 
     pub(super) fn bury(&mut self, leaving: &[(usize, Cause)]) {

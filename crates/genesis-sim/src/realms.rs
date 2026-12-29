@@ -458,6 +458,7 @@ impl Realms {
                     self.record(today, News::Crowned, realm.name, 0, seat.region);
                 }
                 realm.form = form as u32;
+                people.lineage.crown(realm.ruler, realm.name, realm.form);
                 let children = people.bonds[ruler].iter().filter(|bond| bond.tie == Tie::Child);
                 let living = children.filter(|child| people.find(child.id).is_some());
                 realm.heir = living.map(|child| child.id).min().unwrap_or(NOBODY);

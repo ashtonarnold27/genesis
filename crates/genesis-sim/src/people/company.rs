@@ -117,15 +117,11 @@ impl People {
     /// Whether these two could become a couple that raises children.
     pub(super) fn could_pair(&self, i: usize, other: usize, today: u32) -> bool {
         let ages = [self.age_in_days(i, today), self.age_in_days(other, today)];
-        let kin = |a: usize, b: usize| {
-            self.bonds[a].with(self.ids[b]).is_some_and(|bond| bond.tie != Tie::Friend)
-        };
         self.families[i].bearer != self.families[other].bearer
             && self.is_seeking(i, today)
             && self.is_seeking(other, today)
             && ages[0].abs_diff(ages[1]) < 15 * YEAR
-            && !kin(i, other)
-            && !kin(other, i)
+            && !self.lineage.are_close(self.ids[i], self.ids[other])
     }
 
     pub(super) fn has_prospect(&self, i: usize, today: u32) -> bool {

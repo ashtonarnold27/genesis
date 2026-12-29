@@ -5,7 +5,7 @@ use genesis_core::{Rng, Stream};
 
 use super::mind::Scene;
 use super::record::*;
-use super::{People, YEAR};
+use super::{Birth, People, YEAR};
 use crate::market::Prices;
 use crate::sea::Vessel;
 
@@ -126,6 +126,10 @@ impl People {
             next: home as u32,
             since: today,
         };
+        let parent = |n: usize| {
+            bonds.iter().filter(|b| b.tie == Tie::Parent).nth(n).map_or(NOBODY, |b| b.id)
+        };
+        self.lineage.add(id, Birth::new(parent(0), parent(1), family.born, band_of(id)));
         self.admit(id, body, traits, family, plan, bonds);
     }
 }

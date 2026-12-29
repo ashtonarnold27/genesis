@@ -10,9 +10,9 @@ use std::cell::Cell;
 
 use genesis_core::math::{length, smoothstep};
 
-use super::People;
 use super::record::*;
 use super::voyage::{guess_days, hold, nets};
+use super::{People, YEAR};
 use crate::ecology::Ecology;
 use crate::environment::Environment;
 use crate::ideas::Idea;
@@ -245,7 +245,9 @@ impl People {
         let most_company = (company.most() - near_here).max(0.0);
         // Someone single looks for people they might share a life with.
         let hopes = if self.is_seeking(i, scene.today) && !self.has_prospect(i, scene.today) {
-            0.6
+            // The longer it takes, the more it is worth leaving home for.
+            let grown = self.age_in_days(i, scene.today) as f32 / YEAR as f32;
+            0.6 + 0.8 * smoothstep(17.0, 25.0, grown)
         } else {
             0.0
         };

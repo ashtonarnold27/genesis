@@ -4,6 +4,7 @@ mod body;
 mod company;
 mod founding;
 mod journey;
+mod lineage;
 pub(crate) mod mind;
 mod names;
 mod ordeal;
@@ -25,6 +26,7 @@ use crate::roads::Roads;
 use crate::sea::Vessel;
 use crate::works::Works;
 use journey::Pathfinder;
+pub use lineage::{Birth, Lineage};
 use mind::Scene;
 pub use names::{band_name, name, place_name};
 pub use ordeal::Sickness;
@@ -131,6 +133,7 @@ pub struct People {
     pub history: Vec<Census>,
     pub this_year: Census,
     born_so_far: u32,
+    pub lineage: Lineage,
 
     /// Where to look for each person, by the order they were born in. It only
     /// saves a search: whoever is found there still has to show their id.
@@ -184,6 +187,7 @@ impl People {
             history: Vec::new(),
             this_year: Census::default(),
             born_so_far: 0,
+            lineage: Lineage::default(),
             seats: Vec::new(),
             dependents: Vec::new(),
             crowd: vec![0; regions],
@@ -292,12 +296,8 @@ impl People {
         for (mother, father) in arriving {
             self.bear(mother, father, today);
         }
-        for &(i, cause) in &leaving {
-            self.this_year.deaths[cause as usize] += 1;
-            self.release(i);
-        }
         if !leaving.is_empty() {
-            self.bury(&leaving);
+            self.lose(&leaving, today);
         }
         if (today + 2 * 30 + 1).is_multiple_of(YEAR) {
             self.this_year.alive = self.len() as u32;
@@ -612,6 +612,7 @@ impl People {
         f.number(&mut self.born_so_far);
         self.this_year.visit(f);
         self.history.iter_mut().for_each(|census| census.visit(f));
+        self.lineage.visit(f);
         for i in 0..self.len() {
             self.visit_person(i, f);
         }
@@ -632,6 +633,12 @@ impl People {
             census.visit(reader);
             reader.check()?;
             self.history.push(census);
+        }
+        self.lineage.clear(self.born_so_far);
+        self.lineage.visit(reader);
+        reader.check()?;
+        if !self.lineage.is_sound(regions) {
+            return Err(SnapshotError::Damaged);
         }
         for i in 0..people as usize {
             let (family, plan) = (Family::default(), Plan::default());
