@@ -20,7 +20,8 @@
     "showcase": "node scripts/make-showcase.mjs",
     "measure": "node scripts/measure.mjs",
     "test:parity": "node scripts/check-parity.mjs",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test --project=chromium --project=phone",
+    "test:browsers": "playwright test --project=firefox --project=webkit"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",

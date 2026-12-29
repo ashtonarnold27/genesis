@@ -1,32 +1,5 @@
-import { expect, type Page, test } from '@playwright/test';
-
-async function open(page: Page, address: string) {
-  const problems: string[] = [];
-  page.on('pageerror', (error) => problems.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') problems.push(message.text());
-  });
-  await page.goto(address);
-  await expect(page.getByRole('region', { name: 'Map layers' })).toBeVisible();
-  return problems;
-}
-
-const map = (page: Page) => page.getByRole('application');
-const year = (page: Page) => page.getByRole('region', { name: 'Time' }).getByText(/^Year \d+$/);
-
-// A slow machine may not see every year go by, so tests wait for "at least".
-const from = (first: number) => new RegExp(`^Year ([${first}-9]|\\d{2,})$`);
-
-/** Stops time. Days already under way still arrive after the click. */
-async function pause(page: Page) {
-  const time = page.getByRole('region', { name: 'Time', exact: true });
-  await page.getByRole('button', { name: 'Pause' }).click();
-  let before: string | null;
-  do {
-    before = await time.textContent();
-    await page.waitForTimeout(500);
-  } while ((await time.textContent()) !== before);
-}
+import { expect, test } from '@playwright/test';
+import { from, map, open, pause, year } from './page';
 
 test.describe('pictures of fixed worlds', () => {
   test.use({ deviceScaleFactor: 1 });

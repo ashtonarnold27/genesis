@@ -3,6 +3,12 @@ import { defineConfig } from '@playwright/test';
 // Set CHROME_PATH to test with a browser that is already installed.
 const executablePath = process.env.CHROME_PATH;
 
+const chromium = {
+  ...(executablePath ? { executablePath } : {}),
+  // Software rendering: slow, but the same on every machine.
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+};
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -22,12 +28,32 @@ export default defineConfig({
     // does not need every pixel. Tests that compare pictures ask for full scale.
     deviceScaleFactor: 0.5,
     trace: 'retain-on-failure',
-    launchOptions: {
-      ...(executablePath ? { executablePath } : {}),
-      // Software rendering: slow, but the same on every machine.
-      args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
-    },
   },
+  projects: [
+    { name: 'chromium', testMatch: 'genesis.spec.ts', use: { launchOptions: chromium } },
+    {
+      name: 'phone',
+      testMatch: ['everywhere.spec.ts', 'touch.spec.ts'],
+      use: {
+        launchOptions: chromium,
+        viewport: { width: 390, height: 664 },
+        hasTouch: true,
+        isMobile: true,
+        deviceScaleFactor: 1,
+      },
+    },
+    {
+      name: 'firefox',
+      testMatch: 'everywhere.spec.ts',
+      use: {
+        browserName: 'firefox',
+        // Headless Firefox refuses WebGL without a graphics card unless told.
+        launchOptions: { firefoxUserPrefs: { 'webgl.force-enabled': true } },
+      },
+    },
+    // The engine of Safari, in the version that runs on Linux.
+    { name: 'webkit', testMatch: 'everywhere.spec.ts', use: { browserName: 'webkit' } },
+  ],
   webServer: {
     command: 'npm run preview -w @genesis/web',
     port: 4173,
