@@ -48,7 +48,7 @@ Neither history is stored anywhere. Each link holds a seed, a day and a list of 
 
 ![A walled city of 307 people among a dozen towns, roads and fields, beside its panel: what stands there, who leads it and what it sent its capital](docs/images/city.jpg)
 
-![One world in year 270, twice. Left of a movable line it went on as it was, right of it the climate turned colder 60 years ago. Lists name the realms that exist in both or in one](docs/images/compare.jpg)
+![One world in year 303, twice. Left of a movable line it went on as it was, right of it the climate turned colder 92 years ago. Lists name the realms that exist in both or in one](docs/images/compare.jpg)
 
 ![Eight measures compared between continents and islands over a dozen worlds, each world a dot, with a verdict on every row](docs/images/experiments.jpg)
 

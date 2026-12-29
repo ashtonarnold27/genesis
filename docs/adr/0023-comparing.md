@@ -21,7 +21,7 @@ The slider is an ordinary range input lying invisibly over the pictures. This wa
 
 ## Which realms are the same
 
-A realm that began before the split is the same realm in both histories. Its name is no proof, because names follow the language, and that goes its own way in each. In the picture in the README, Watsiywood is called Latsiywood in the colder world.
+A realm that began before the split is the same realm in both histories. Its name is no proof, because names follow the language, and that goes its own way in each. In one try, sixty years after a split, the realm of Watsiywood was called Latsiywood in the colder world.
 
 Its number is no proof either. Realms are numbered in the order in which they begin, so after the split the same number can mean two different realms. A realm therefore counts as the same if it has the same number and began before the split.
 
