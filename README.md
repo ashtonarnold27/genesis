@@ -26,6 +26,7 @@ There is no server, no account and no paid service. The engine is written in Rus
 - **Populations that find their own level.** Bands form, split and migrate, and hunger and sickness hold numbers down. None of it is scripted.
 - **Worlds with causes.** Deserts lie behind mountains because the air arrives dry. Every river reaches the sea.
 - **Nights.** Switch to moonlight, and windows light up the lanes, torches burn on the town walls and cities glow from afar.
+- **Films.** Turn a whole timeline into a short video that flies through the centuries, made on your own machine.
 - **A living map.** Zoom from the whole continent to a single valley, with seasons, drifting clouds and moving water.
 - **Time.** Run history at up to a year per second, and change the climate while it runs.
 - **Time travel.** Drag the timeline to any day that has passed and watch it again, exactly as it was.
@@ -86,11 +87,11 @@ flowchart LR
 | `packages/renderer`       | Shaders, camera and input                        |
 | `apps/web`                | Interface, worker and saves                      |
 
-The same seed gives the same world to the last bit, in the browser and natively, and a test proves it on every change. The [decision records](docs/adr) explain why that matters, and the reasoning behind the other main choices.
+The same seed gives the same world to the last bit, in the browser and natively, and a test proves it on every change. [How Genesis is built](docs/architecture.md) is a tour of the code, and the [decision records](docs/adr) give the reasoning behind the main choices.
 
 ## How fast it is
 
-A year of simulated life takes about a third of a second with 600 people, and one second with 2,700, on one thread of a 2.3 GHz server processor. The page itself needs about 4 ms of script for a frame. The [performance report](docs/performance.md) has the whole table, what was done to get there, and how to repeat it.
+A year of simulated life takes about a third of a second with 600 people, and two seconds with 5,000, on one thread of a 2.3 GHz server processor. The page itself needs about 4 ms of script for a frame. The [performance report](docs/performance.md) has the whole table, what was done to get there, and how to repeat it.
 
 ## Run it
 
@@ -110,7 +111,7 @@ Then open <http://localhost:5173>.
 | `npm run build`                                    | Builds the engine and the app                                                   |
 | `npm test`                                         | Tests the TypeScript parts                                                      |
 | `npm run measure -- aurora 250`                    | Times the engine in WebAssembly as a world grows old                            |
-| `npm run showcase`                                 | Grows the old world that the tour opens (about two minutes)                     |
+| `npm run showcase`                                 | Grows the old world that the tour opens (about three minutes)                   |
 | `npm run test:parity`                              | Checks WebAssembly against native, bit for bit                                  |
 | `npm run test:browser`                             | Tests the built app in a real browser (`npx playwright install chromium` first) |
 | `cargo run --release -- time ember-coast`          | Times each stage of generation                                                  |
