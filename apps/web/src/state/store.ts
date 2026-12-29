@@ -74,6 +74,8 @@ interface State {
   /** Whether the brush is on the land. Time stands still meanwhile. */
   painting: boolean;
   dialog: Dialog;
+  /** How much of a film is done, from 0 to 1. Null while none is being made. */
+  filming: number | null;
   /** The step of the guided tour. Null while there is none. */
   tour: number | null;
   /** Whether a newcomer is offered the tour. */
@@ -117,6 +119,7 @@ export const useStore = create<State>()(() => ({
   toolStrength: 0.5,
   painting: false,
   dialog: null,
+  filming: null,
   tour: null,
   invited: false,
   showcase: false,

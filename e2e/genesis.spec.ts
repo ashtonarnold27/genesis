@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { from, map, open, pause, year } from './page';
 
@@ -310,5 +311,37 @@ test('a disaster in the past starts a timeline of its own', async ({ page }) => 
   );
   await timeline.getByRole('button', { name: 'Watch Original' }).click();
   await expect(page.getByText('Ash and dust darken the sky.')).toBeHidden();
+  expect(problems).toEqual([]);
+});
+
+test('a film can be made of a timeline', async ({ page }) => {
+  const problems = await open(page, '/#seed=genesis&land=0.3');
+  await page.getByRole('radio', { name: '1 year a second' }).click();
+  await expect(year(page)).toHaveText(from(2));
+  await pause(page);
+  const stopped = (await year(page).textContent()) ?? '';
+  const film = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Make a film of this timeline' }).click();
+  await expect(page.getByRole('progressbar', { name: 'Film' })).toBeVisible();
+  const file = await film;
+  expect(file.suggestedFilename()).toBe('genesis-genesis.webm');
+  const bytes = await readFile(await file.path());
+  // It has to play, and to last as long as it says.
+  const played = await page.evaluate(async (source) => {
+    const video = document.createElement('video');
+    video.src = `data:video/webm;base64,${source}`;
+    await new Promise((resolve, reject) => {
+      video.onloadeddata = resolve;
+      video.onerror = () => reject(new Error(video.error?.message));
+    });
+    video.currentTime = video.duration * 0.9;
+    await new Promise((resolve) => {
+      video.onseeked = resolve;
+    });
+    return { width: video.videoWidth, duration: video.duration };
+  }, bytes.toString('base64'));
+  expect(played.width).toBe(1280);
+  expect(played.duration).toBeGreaterThan(1);
+  await expect(year(page)).toHaveText(stopped);
   expect(problems).toEqual([]);
 });

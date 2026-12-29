@@ -571,6 +571,36 @@
   margin-top: 18px;
 }
 
+.filming {
+  position: absolute;
+  left: 50%;
+  top: 78px;
+  display: grid;
+  justify-items: center;
+  width: min(340px, calc(100vw - 32px));
+  padding: 14px 18px 10px;
+  background: var(--panel-solid);
+  transform: translateX(-50%);
+}
+
+.filming strong {
+  font-weight: 600;
+}
+
+.filming span {
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.filming .progress {
+  width: 100%;
+  margin: 12px 0 10px;
+}
+
+.interface[inert] {
+  opacity: 0.35;
+}
+
 .notice {
   position: absolute;
   left: 50%;

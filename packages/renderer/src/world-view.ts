@@ -676,18 +676,37 @@ export class WorldView {
 
   /** Draws one frame now and returns it as a PNG. */
   async capture(): Promise<Blob> {
-    this.#draw();
+    const picture = document.createElement('canvas');
+    const map = this.#renderer.canvas as HTMLCanvasElement;
+    picture.width = map.width;
+    picture.height = map.height;
+    this.paint(picture);
     return new Promise((resolve, reject) => {
       const done = (blob: Blob | null) =>
         blob ? resolve(blob) : reject(new Error('The picture could not be made'));
-      const map = this.#renderer.canvas as HTMLCanvasElement;
-      const picture = document.createElement('canvas');
-      picture.width = map.width;
-      picture.height = map.height;
-      picture.getContext('2d')?.drawImage(map, 0, 0);
-      this.#scene?.labels.drawOn(picture, map.width / this.#viewport().width);
       picture.toBlob(done, 'image/png');
     });
+  }
+
+  /** Draws the map as it is now onto a canvas, names included. */
+  paint(picture: HTMLCanvasElement): void {
+    if (this.#options.still) this.#arrive();
+    this.#draw();
+    const pen = picture.getContext('2d');
+    if (!pen) return;
+    pen.setTransform(1, 0, 0, 1, 0, 0);
+    pen.drawImage(this.#renderer.canvas as HTMLCanvasElement, 0, 0, picture.width, picture.height);
+    this.#scene?.labels.drawOn(picture, picture.width / this.#viewport().width);
+    pen.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  /** Skips to where everything is heading, instead of easing there. */
+  #arrive(): void {
+    const scene = this.#scene;
+    if (!scene) return;
+    this.#progress = 1;
+    blend(scene.weather, scene.weatherFade, 1);
+    blend(scene.hazard, scene.hazardFade, 1);
   }
 
   #ribbonMesh(ribbon: Ribbon, kind: 'river' | 'route' | 'road' | 'trade'): Mesh<Geometry, Shader> {

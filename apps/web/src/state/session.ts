@@ -13,6 +13,8 @@ import {
 } from '@genesis/protocol';
 import { type LayerId, WorldView } from '@genesis/renderer';
 import { EngineClient } from '../engine/client';
+import { planFilm } from '../film/plan';
+import { Recorder } from '../film/recorder';
 import { loadShowcase } from '../saves/showcase';
 import { type Save, SaveStore } from '../saves/store';
 import { positionOf } from '../ui/person';
@@ -59,6 +61,8 @@ export class Session {
   /** The next place to scrub to. At most one request goes out per picture. */
   #scrubFrame: number | null = null;
   #lastSeek = 0;
+  /** Who waits for the day that was asked for last. */
+  #arrived: ((frame: Frame) => void) | null = null;
   /** Numbers the strokes of the brush, and every other act. */
   #stroke = 0;
   #timelineWasOpen = false;
@@ -114,6 +118,10 @@ export class Session {
         if (frame.roads) set({ realms: frame.roads.realms, annals: frame.roads.annals });
         if (this.#newLand) this.#showLand(this.#newLand, frame);
         else this.#view?.setFrame(frame);
+        if (frame.seek === this.#lastSeek && frame.heading === null) {
+          this.#arrived?.(frame);
+          this.#arrived = null;
+        }
         this.#replayActs(frame, previous);
         this.#attend(frame, previous);
       },
@@ -592,12 +600,70 @@ export class Session {
   async downloadPicture(): Promise<void> {
     const { world } = get();
     const picture = await this.#view?.capture();
-    if (!world || !picture) return;
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(picture);
-    link.download = `genesis-${world.settings.seed.replace(/[^\p{L}\p{N}]+/gu, '-')}.png`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+    if (world && picture) download(picture, `${fileName(world.settings.seed)}.png`);
+  }
+
+  /**
+   * Makes a film of this timeline, from its first day to its last.
+   *
+   * The engine lives through it again, and every picture waits for its day. So
+   * the film runs smoothly even where the simulation does not.
+   */
+  async makeFilm(): Promise<void> {
+    const { world, frame, branches, filming } = get();
+    const view = this.#view;
+    const line = branches.find(({ id }) => id === frame?.branch);
+    if (!world || !frame || !view || !line || !this.#host || filming !== null) return;
+    const from: Moment = { branch: line.id, tick: frame.tick };
+    const last = endOf(line, frame);
+    if (last < DAYS_PER_YEAR) {
+      notify('Let a year or more go by first.');
+      return;
+    }
+    this.setPlaying(false);
+    const { ticks, pace } = planFilm(0, last);
+    const box = this.#host.getBoundingClientRect();
+    // Encoders want even numbers, and nobody needs more than this.
+    const share = Math.min(1920, Math.max(1280, box.width)) / box.width;
+    const even = (length: number) => 2 * Math.round((length * share) / 2);
+    const picture = document.createElement('canvas');
+    [picture.width, picture.height] = [even(box.width), even(box.height)];
+    set({ filming: 0, selection: null, person: null, realm: null, following: false });
+    view.setOptions({ still: true });
+    let recorder: Recorder | null = null;
+    try {
+      recorder = await Recorder.open(picture.width, picture.height, pace);
+      for (const [i, tick] of ticks.entries()) {
+        const shown = await this.#arrive({ branch: line.id, tick });
+        if (get().filming === null) return;
+        view.paint(picture);
+        caption(picture, world.settings.seed, shown);
+        await recorder.add(picture);
+        set({ filming: (i + 1) / ticks.length });
+      }
+      const film = await recorder.finish();
+      download(film, `${fileName(world.settings.seed)}.webm`);
+      notify(`Film saved. It lasts ${Math.round(ticks.length / pace)} seconds.`);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'The film could not be made.');
+    } finally {
+      recorder?.cancel();
+      set({ filming: null });
+      view.setOptions({ still: this.#still || this.#reducedMotion });
+      this.goTo(from);
+    }
+  }
+
+  stopFilm(): void {
+    set({ filming: null });
+  }
+
+  /** Travels to a day, and waits until it is on the map. */
+  #arrive(moment: Moment): Promise<Frame> {
+    return new Promise((resolve) => {
+      this.#arrived = resolve;
+      this.goTo(moment);
+    });
   }
 }
 
@@ -616,4 +682,37 @@ async function shrink(picture: Blob, width: number): Promise<Blob> {
   canvas.getContext('2d')?.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
   return canvas.convertToBlob({ type: 'image/webp', quality: 0.8 });
+}
+
+const fileName = (seed: string) => `genesis-${seed.replace(/[^\p{L}\p{N}]+/gu, '-')}`;
+
+function download(file: Blob, name: string): void {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(file);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}
+
+/** Writes which world this is, and when, into the corner of a picture. */
+function caption(picture: HTMLCanvasElement, seed: string, frame: Frame): void {
+  const pen = picture.getContext('2d');
+  if (!pen) return;
+  const size = picture.height / 26;
+  const left = size * 1.1;
+  const bottom = picture.height - size * 1.2;
+  const shade = pen.createLinearGradient(0, picture.height - size * 6, 0, picture.height);
+  shade.addColorStop(0, 'rgb(4 7 10 / 0)');
+  shade.addColorStop(1, 'rgb(4 7 10 / 0.72)');
+  pen.fillStyle = shade;
+  pen.fillRect(0, picture.height - size * 6, picture.width, size * 6);
+  pen.textBaseline = 'alphabetic';
+  pen.letterSpacing = '0px';
+  pen.fillStyle = '#eef2f6';
+  pen.font = `600 ${size * 1.25}px "Hanken Grotesk Variable", sans-serif`;
+  pen.fillText(`Year ${Math.floor(frame.tick / DAYS_PER_YEAR) + 1}`, left, bottom - size * 1.05);
+  pen.fillStyle = '#c3ccd7';
+  pen.font = `400 ${size * 0.62}px "Hanken Grotesk Variable", sans-serif`;
+  const people = frame.people.length / 4;
+  pen.fillText(`${people.toLocaleString()} people in ${seed}`, left, bottom);
 }
