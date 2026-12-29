@@ -425,3 +425,19 @@ fn a_town_is_named_in_its_own_language() {
     }
     assert!(changed > 0, "every town kept its first name");
 }
+
+/// The placebo in Experiments rests on this. It has to send people somewhere
+/// else, or it tests nothing.
+#[test]
+fn a_hundredth_of_a_degree_leads_people_elsewhere() {
+    let whereabouts = |warmth: f32| -> Vec<u32> {
+        let mut simulation = Simulation::new(&WORLD);
+        simulation.apply(climate(warmth, 1.0));
+        simulation.advance(DAYS_PER_YEAR * 3);
+        simulation.people().plans.iter().map(|plan| plan.here).collect()
+    };
+    let (first, again, warmer) = (whereabouts(0.0), whereabouts(0.0), whereabouts(0.01));
+    assert_eq!(first, again);
+    let moved = first.iter().zip(&warmer).filter(|(a, b)| a != b).count();
+    assert!(2 * moved > first.len(), "only {moved} of {} are elsewhere", first.len());
+}

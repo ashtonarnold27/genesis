@@ -82,13 +82,10 @@ export const QUESTIONS: readonly Question[] = [
   },
   {
     id: 'nothing',
-    ask: 'What does a passing shower change?',
+    ask: 'What does a hundredth of a degree change?',
     about:
-      'A test of the test. One light shower sends every history down another path, but it should not change how histories go. If much stands out here, do not trust the rest.',
-    arms: [
-      { name: 'No shower' },
-      { name: 'A shower', act: { deed: 'rains', radius: 16, strength: 0.05 } },
-    ],
+      'A test of the test. A hundredth of a degree sends every history down another path, but it should not change how histories go. If much stands out here, do not trust the rest.',
+    arms: [{ name: 'As it was' }, { name: '0.01° warmer', climate: { warmth: 0.01, rainfall: 1 } }],
     from: 30,
   },
 ];

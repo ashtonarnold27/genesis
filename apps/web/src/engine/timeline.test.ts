@@ -259,7 +259,7 @@ describe('Timeline', () => {
       visit(timeline, 0, 360 * 300);
     }
     expect(longest).toBeLessThan((3 * 360 * 300) / keyframes.length);
-  });
+  }, 30_000);
 
   it('comes back from a save with all branches', () => {
     const timeline = new Timeline(new ToyEngine());

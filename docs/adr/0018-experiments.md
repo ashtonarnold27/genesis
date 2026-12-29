@@ -27,7 +27,7 @@ These are the same calculation seen from two ends, so the range and the test nev
 
 - **Asking many things at once.** Out of twenty measures that nothing happened to, one looks remarkable. The page shows eight, so each has to clear a higher bar (Holm's correction). What passes only without it is called "may be luck".
 - **Stopping when it looks good.** The dots appear as worlds finish, but verdicts only come at the end. Whoever stops early is told to take it as a hint.
-- **Trusting the machinery.** One of the questions is a placebo. A light shower sends every history down another path, without a reason for them to go any better or worse. It should find nothing. A test in the repository does the same with random numbers, 600 times.
+- **Trusting the machinery.** One of the questions is a placebo. A hundredth of a degree sends every history down another path, without a reason for them to go any better or worse. It should find nothing. My first placebo was a light shower, and that was too weak: ten years on, four of six worlds had not noticed it. A test that nothing happens to cannot find a fault in anything. The hundredth of a degree changed all of eight worlds, mostly within a year. A test in the repository does the same with random numbers, 600 times.
 
 ## Asking again
 
