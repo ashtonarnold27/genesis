@@ -39,8 +39,12 @@ import {
   HOME_STRIDE,
   HOME_VERTEX,
   layOutHomes,
+  layOutTowns,
   ROAD_FRAGMENT,
   ROAD_VERTEX,
+  TOWN_FRAGMENT,
+  TOWN_STRIDE,
+  TOWN_VERTEX,
 } from './village';
 
 const AMBER = 0xf0b35a;
@@ -126,6 +130,8 @@ interface Scene {
   crowd: Crowd;
   people: Instances;
   fields: Instances;
+  /** Trodden ground and walls. */
+  towns: Instances;
   homes: Instances;
   roads: Mesh<Geometry, Shader> | null;
   /** Goods on the move, drawn over the roads. */
@@ -366,9 +372,15 @@ export class WorldView {
       { vertex: FIELD_VERTEX, fragment: FIELD_FRAGMENT, name: 'fields' },
       { uTerrain: sources.uTerrain, uClimate: climate, uWeather: weather },
     );
+    const towns = this.#instances(
+      TOWN_STRIDE,
+      { aTown: ['float32x4', 0] },
+      { vertex: TOWN_VERTEX, fragment: TOWN_FRAGMENT, name: 'towns' },
+      { uTerrain: sources.uTerrain, uClimate: climate },
+    );
     const homes = this.#instances(
       HOME_STRIDE,
-      { aHome: ['float32x4', 0] },
+      { aHome: ['float32x4', 0], aKind: ['float32x2', 4] },
       { vertex: HOME_VERTEX, fragment: HOME_FRAGMENT, name: 'homes' },
     );
 
@@ -381,6 +393,7 @@ export class WorldView {
       crowd,
       people,
       fields,
+      towns,
       homes,
       roads: null,
       trade: null,
@@ -396,6 +409,7 @@ export class WorldView {
     };
     root.addChild(fields.mesh);
     root.addChild(this.#ribbonMesh(buildRibbons(world.riverPoints, world.riverLengths), 'river'));
+    root.addChild(towns.mesh);
     root.addChild(homes.mesh);
     root.addChild(people.mesh);
     root.addChild(this.#sketch);
@@ -480,6 +494,7 @@ export class WorldView {
   /** Updates what people have built. */
   #build(scene: Scene, { sites, roads }: Frame): void {
     fill(scene.fields, sites);
+    fill(scene.towns, layOutTowns(sites));
     fill(
       scene.homes,
       layOutHomes(sites, (x, y) => isWet(scene.world, x, y)),
@@ -498,7 +513,7 @@ export class WorldView {
       if (lengths.length === 0) return null;
       const mesh = this.#ribbonMesh(buildRibbons(points, lengths), kind);
       // Above fields and rivers, which it bridges, and under homes and people.
-      scene.root.addChildAt(mesh, scene.root.getChildIndex(scene.homes.mesh));
+      scene.root.addChildAt(mesh, scene.root.getChildIndex(scene.towns.mesh));
       return mesh;
     };
     scene.roads = draw(roads.points, roads.lengths, 'road');
