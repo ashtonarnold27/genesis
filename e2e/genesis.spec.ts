@@ -96,6 +96,7 @@ test('a realm can be looked into, and its history retraced', async ({ page }) =>
   await expect(realm.getByRole('heading', { name: /^Council of / })).toBeVisible();
   await expect(realm.getByRole('listitem').filter({ hasText: /Ruler$/ })).toBeVisible();
   await expect(page.getByRole('radio', { name: 'Realms' })).toBeChecked();
+  await expect(realm.getByText(/^It shows .+ all divide the cloth this way\.$/)).toBeVisible();
   await realm.getByRole('button', { name: /^Visit / }).click();
   const place = page.getByRole('complementary', { name: 'Selected place' });
   await expect(place.getByRole('button', { name: /^Council of / })).toBeVisible();

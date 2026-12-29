@@ -1,4 +1,5 @@
 import { type Realm, SITE_FIELDS, SPEECH_FIELDS, type Speech } from '@genesis/protocol';
+import { bannerUrl } from './banner';
 import type { Camera } from './camera';
 
 const MOST = 26;
@@ -29,6 +30,8 @@ interface Label extends Box {
   size: number;
   /** Names of realms and languages are spaced out, and lie across their land. */
   isWide: boolean;
+  /** Address of the banner over it, or nothing. */
+  banner: string;
 }
 
 interface WideName {
@@ -36,6 +39,7 @@ interface WideName {
   x: number;
   y: number;
   people: number;
+  banner: string;
 }
 
 /** What the wide names stand for, if there are any. */
@@ -43,6 +47,9 @@ export type Naming = 'realms' | 'tongues' | null;
 
 /** Space between the letters of a wide name, for each pixel of font size. */
 const SPREAD = 0.22;
+/** Height of a banner for each pixel of font size, and the gap below it. */
+const BANNER = 1.75;
+const BELOW = 0.25;
 
 /**
  * Names of settlements. Larger places win where two names would touch.
@@ -57,6 +64,8 @@ export class Labels {
   #shown: Label[] = [];
   #pool: HTMLElement[] = [];
   #widths = new Map<string, number>();
+  /** Banners ready to be drawn onto a picture. */
+  #banners = new Map<string, HTMLImageElement>();
   #pen = document.createElement('canvas').getContext('2d');
 
   constructor(host: HTMLElement) {
@@ -79,10 +88,11 @@ export class Labels {
       if (name) this.#towns.push({ region, realm: sites[i + 9] ?? 0, name, x, y, people });
     }
     this.#towns.sort((a, b) => b.people - a.people || a.region - b.region);
-    this.#wide.realms = realms.flatMap(({ id, name }) =>
+    this.#wide.realms = realms.flatMap((realm) =>
       middleOf(
-        name,
-        this.#towns.filter((town) => town.realm === id),
+        realm.name,
+        this.#towns.filter((town) => town.realm === realm.id),
+        this.#load(bannerUrl(realm)),
       ),
     );
     this.#wide.tongues = languages.flatMap(({ name }, k) => {
@@ -99,12 +109,15 @@ export class Labels {
   /** Puts names where they belong for this view. */
   place(camera: Camera, naming: Naming): void {
     this.#shown = this.#choose(camera, naming);
-    this.#shown.forEach(({ name, size, left, top, isWide }, i) => {
+    this.#shown.forEach(({ name, size, left, top, isWide, banner }, i) => {
       const element = this.#elementAt(i);
       if (element.textContent !== name) element.textContent = name;
       element.style.fontSize = `${size}px`;
       element.style.letterSpacing = isWide ? `${SPREAD}em` : '0';
       element.style.opacity = isWide ? '0.92' : '1';
+      element.style.backgroundImage = banner && `url("${banner}")`;
+      element.style.backgroundSize = `auto ${BANNER * size}px`;
+      element.style.paddingTop = banner ? `${(BANNER + BELOW) * size}px` : '0';
       element.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
       element.hidden = false;
     });
@@ -118,7 +131,17 @@ export class Labels {
     pen.scale(scale, scale);
     pen.textBaseline = 'top';
     pen.lineJoin = 'round';
-    for (const { name, size, left, top, isWide } of this.#shown) {
+    for (const { name, size, left, top: start, right, isWide, banner } of this.#shown) {
+      let top = start;
+      const image = this.#banners.get(banner);
+      if (image) {
+        const [high, wide] = [BANNER * size, (BANNER * size * 5) / 6];
+        // One that has not been read yet is left out, but its room is kept.
+        if (image.complete) {
+          pen.drawImage(image, (left + right - SPREAD * size - wide) / 2, top, wide, high);
+        }
+        top += high + BELOW * size;
+      }
       pen.letterSpacing = isWide ? `${SPREAD * size}px` : '0px';
       pen.font = `600 ${size}px ${FONT}`;
       pen.strokeStyle = SHADE;
@@ -136,16 +159,29 @@ export class Labels {
   #choose(camera: Camera, naming: Naming): Label[] {
     const { width, height } = camera.viewport;
     const labels: Label[] = [];
+    /** Where nothing else can go. A banner is narrower than its name. */
+    const taken: Box[] = [];
+    const isFree = (box: Box) => !taken.some((other) => touches(box, other));
     for (const wideName of naming ? this.#wide[naming] : []) {
       const name = wideName.name.toUpperCase();
       const at = camera.toScreen(wideName);
       const size = Math.min(26, 11 + Math.sqrt(wideName.people) * 0.55);
       const wide = (this.#measure(name) + name.length * SPREAD) * size;
       const [left, top] = [at.x - wide / 2, at.y - size * 0.6];
-      const label = { name, size, left, top, right: left + wide, bottom: top + size * 1.2 };
-      if (label.right < 0 || left > width || label.bottom < 0 || top > height) continue;
-      if (labels.some((other) => touches(label, other))) continue;
-      labels.push({ ...label, isWide: true });
+      const right = left + wide;
+      const bottom = top + size * 1.2;
+      if (right < 0 || left > width || bottom < 0 || top > height) continue;
+      const label = { name, size, left, top, right, bottom, isWide: true, banner: '' };
+      if (!isFree(label)) continue;
+      const half = (BANNER * size * 5) / 12;
+      const middle = at.x - (SPREAD * size) / 2;
+      const above = top - (BANNER + BELOW) * size;
+      const cloth = { left: middle - half, right: middle + half, top: above, bottom: top };
+      // Where it is too crowded for the banner, there is still the name.
+      const hasBanner = wideName.banner !== '' && isFree(cloth);
+      labels.push(hasBanner ? { ...label, top: above, banner: wideName.banner } : label);
+      taken.push(label);
+      if (hasBanner) taken.push(cloth);
     }
     // From afar only towns are named, and hamlets appear on the way in.
     const { scale } = camera;
@@ -160,10 +196,30 @@ export class Labels {
       const left = at.x - (this.#measure(name) * size) / 2;
       const top = at.y - lift - size * 1.2;
       const right = left + this.#measure(name) * size;
-      const label = { name, size, left, top, right, bottom: at.y - lift, isWide: false };
-      if (!labels.some((other) => touches(label, other))) labels.push(label);
+      const label = {
+        name,
+        size,
+        left,
+        top,
+        right,
+        bottom: at.y - lift,
+        isWide: false,
+        banner: '',
+      };
+      if (!isFree(label)) continue;
+      labels.push(label);
+      taken.push(label);
     }
     return labels;
+  }
+
+  #load(banner: string): string {
+    if (!this.#banners.has(banner)) {
+      const image = new Image();
+      image.src = banner;
+      this.#banners.set(banner, image);
+    }
+    return banner;
   }
 
   /** Width of a name for each pixel of font size. */
@@ -183,6 +239,7 @@ export class Labels {
     const element = document.createElement('span');
     element.style.cssText =
       `position:absolute;left:0;top:0;font:600 13px/1.2 ${FONT};color:${INK};` +
+      `background-repeat:no-repeat;background-position:calc(50% - ${SPREAD / 2}em) 0;` +
       `white-space:nowrap;text-shadow:0 0 3px ${SHADE},0 1px 2px ${SHADE},0 0 6px ${SHADE}`;
     this.#pool.push(element);
     this.#layer.append(element);
@@ -203,6 +260,7 @@ export function touches(a: Box, b: Box): boolean {
 function middleOf(
   name: string,
   places: readonly { x: number; y: number; people: number }[],
+  banner = '',
 ): WideName[] {
   let [x, y, people] = [0, 0, 0];
   for (const place of places) {
@@ -210,5 +268,5 @@ function middleOf(
     y += place.y * place.people;
     people += place.people;
   }
-  return people > 0 ? [{ name, x: x / people, y: y / people, people }] : [];
+  return people > 0 ? [{ name, x: x / people, y: y / people, people, banner }] : [];
 }

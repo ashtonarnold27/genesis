@@ -4,6 +4,7 @@
 //! WebAssembly memory, so the worker can transfer it to the page and later
 //! memory growth cannot invalidate it.
 
+mod banner;
 mod citizen;
 mod family;
 mod politics;
@@ -11,8 +12,10 @@ mod settlement;
 mod speech;
 mod textures;
 
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
+use banner::Birthplaces;
 use genesis_core::math::{length, to_unorm8};
 use genesis_core::seed_from_text;
 use genesis_sim::civics::Civic;
@@ -89,7 +92,7 @@ impl WorldBuilder {
         let origin = Simulation::new(&world);
         drop(world);
         let (simulation, surveyor) = (origin.clone(), Surveyor::default());
-        Ok(Engine { simulation, origin, surveyor, surveyed: 0 })
+        Ok(Engine { simulation, origin, surveyor, surveyed: 0, birthplaces: OnceCell::new() })
     }
 }
 
@@ -105,6 +108,7 @@ pub struct Engine {
     surveyor: Surveyor,
     /// The land that the surveyor's routes were found on.
     surveyed: u64,
+    birthplaces: OnceCell<Birthplaces>,
 }
 
 #[wasm_bindgen]
@@ -381,7 +385,8 @@ impl Engine {
 
     /// Every realm as JSON.
     pub fn realms(&self) -> String {
-        politics::realms(&self.teller())
+        let birthplaces = self.birthplaces.get_or_init(|| Birthplaces::new(&self.origin));
+        politics::realms(&self.teller(), birthplaces)
     }
 
     /// What is told of the realms so far, oldest first, as JSON.

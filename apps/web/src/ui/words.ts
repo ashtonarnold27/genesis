@@ -8,6 +8,7 @@ import {
   DAYS_PER_YEAR,
   DEATHS,
   dateFromTick,
+  type EMBLEMS,
   FORMS,
   GOODS,
   IDEAS,
@@ -24,6 +25,7 @@ import {
   type Toll,
   type Ware,
 } from '@genesis/protocol';
+import { bannerOf } from '@genesis/renderer';
 import { OUTCOMES, type Outcome } from '../lab/outcomes';
 import type { Question } from '../lab/questions';
 import type { Comparison } from '../lab/statistics';
@@ -369,6 +371,25 @@ function placeAt(citizen: Citizen, spot: Spot) {
 /** Such as "Kingdom of Darormere". */
 export const realmTitle = ({ form, name }: Pick<Realm, 'form' | 'name'>) =>
   `${FORMS[form] ?? 'Realm'} of ${name}`;
+
+const SHOWS: Record<(typeof EMBLEMS)[number], string> = {
+  sea: 'waves, because it began by the sea',
+  fish: 'a fish, for the waters where it began',
+  forest: 'a tree, for the woods where it began',
+  game: 'a stag, for the hunting where it began',
+  fields: 'an ear of grain, for the good soil where it began',
+  ore: 'a pick, for the ore where it began',
+  heights: 'a mountain, for the high land where it began',
+  cold: 'a snowflake, for the cold where it began',
+  heat: 'the sun, for the warmth where it began',
+  river: 'a drop, for the fresh water where it began',
+};
+
+/** What there is to read in a banner. */
+export function bannerText(realm: Pick<Realm, 'id' | 'form' | 'origin'>): string {
+  const { emblem } = bannerOf(realm);
+  return `It shows ${SHOWS[emblem]}. Realms that go back to the ${realm.origin.people} people all divide the cloth this way.`;
+}
 
 /** What a ruler settled on. */
 export function policyText({ policy, about }: Pick<Realm, 'policy' | 'about'>): string {

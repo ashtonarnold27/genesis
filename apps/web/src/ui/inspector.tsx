@@ -4,7 +4,7 @@ import type { Session } from '../state/session';
 import { type Selection, useStore } from '../state/store';
 import css from './app.module.css';
 import { positionOf } from './person';
-import { toCss } from './realm';
+import { RealmBanner } from './realm';
 import {
   civicsText,
   commerceText,
@@ -36,7 +36,11 @@ export function Inspector({ session }: { session: Session }) {
   const { title, today, facts } = describe(world, frame, selection);
   const { site } = frame;
   return (
-    <aside className={`${css.panel} ${css.right} ${css.place}`} aria-label="Selected place">
+    <aside
+      data-covers="right"
+      className={`${css.panel} ${css.right} ${css.place}`}
+      aria-label="Selected place"
+    >
       <div className={css.placeHead}>
         <h2>{site?.name ?? title}</h2>
         <button
@@ -94,7 +98,7 @@ function Settlement({ session, site, frame }: { session: Session; site: Site; fr
           className={css.allegiance}
           onClick={() => session.selectRealm(realm.id)}
         >
-          <i style={{ background: toCss(realm.id) }} />
+          <RealmBanner realm={realm} />
           {realmTitle(realm)}
         </button>
       )}

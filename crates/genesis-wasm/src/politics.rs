@@ -3,18 +3,19 @@
 
 use genesis_sim::realms::{Entry, News, Realm, Relation};
 
+use crate::banner::Birthplaces;
 use crate::citizen::{Teller, list};
 
-pub fn realms(tell: &Teller<'_>) -> String {
+pub fn realms(tell: &Teller<'_>, birthplaces: &Birthplaces) -> String {
     let realms = tell.simulation.realms();
-    list(realms.realms.iter().map(|realm| describe(tell, realm)))
+    list(realms.realms.iter().map(|realm| describe(tell, realm, birthplaces)))
 }
 
 pub fn annals(tell: &Teller<'_>) -> String {
     list(tell.simulation.realms().annals.iter().map(|entry| annal(tell, entry)))
 }
 
-fn describe(tell: &Teller<'_>, realm: &Realm) -> String {
+fn describe(tell: &Teller<'_>, realm: &Realm, birthplaces: &Birthplaces) -> String {
     let (works, people) = (tell.simulation.works(), tell.simulation.people());
     let realms = tell.simulation.realms();
     let crowd = people.crowd();
@@ -38,7 +39,7 @@ fn describe(tell: &Teller<'_>, realm: &Realm) -> String {
         concat!(
             r#"{{"id":{},"name":"{}","form":{},"founded":{},"capital":{},"seat":{},"ruler":{},"#,
             r#""heir":{},"line":{},"towns":{},"people":{},"weary":{:.3},"ideas":{},"#,
-            r#""relations":{},"decided":{},"policy":{},"about":{},"weights":{}}}"#
+            r#""relations":{},"decided":{},"policy":{},"about":{},"weights":{},"origin":{}}}"#
         ),
         realm.id,
         name(tell, realm.name),
@@ -58,6 +59,7 @@ fn describe(tell: &Teller<'_>, realm: &Realm) -> String {
         verdict.policy,
         about.map_or("null".into(), |other| format!(r#""{}""#, name(tell, other.name))),
         weights,
+        birthplaces.describe(tell.simulation, realm),
     )
 }
 

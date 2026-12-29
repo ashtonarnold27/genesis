@@ -1,13 +1,30 @@
 import { type Realm, STANCES } from '@genesis/protocol';
-import { realmColour } from '@genesis/renderer';
+import { bannerUrl } from '@genesis/renderer';
 import { Castle, Network, X } from 'lucide-react';
 import type { Session } from '../state/session';
 import { useStore } from '../state/store';
 import css from './app.module.css';
 import { PersonLink, Score, Section, Weights } from './person';
-import { dayText, ideasText, motives, policyText, realmTitle, trustText } from './words';
+import {
+  bannerText,
+  dayText,
+  ideasText,
+  motives,
+  policyText,
+  realmTitle,
+  trustText,
+} from './words';
 
-export const toCss = (id: number) => `rgb(${realmColour(id).map(Math.round).join(' ')})`;
+/** The banner of a realm. Its name always stands beside it. */
+export const RealmBanner = ({ realm, height = 22 }: { realm: Realm; height?: number }) => (
+  <img
+    className={css.banner}
+    src={bannerUrl(realm)}
+    alt=""
+    width={(height * 5) / 6}
+    height={height}
+  />
+);
 
 /** Everything about one realm: who rules it, whom it trusts, and why it acts. */
 export function RealmPanel({ session }: { session: Session }) {
@@ -15,10 +32,14 @@ export function RealmPanel({ session }: { session: Session }) {
   const realm = useStore((s) => s.realms.find((one) => one.id === id));
   if (id === null) return null;
   return (
-    <aside className={`${css.panel} ${css.right} ${css.person}`} aria-label="Selected realm">
+    <aside
+      data-covers="right"
+      className={`${css.panel} ${css.right} ${css.person}`}
+      aria-label="Selected realm"
+    >
       <div className={css.placeHead}>
         <h2 className={css.realmName}>
-          <i style={{ background: toCss(id) }} />
+          {realm && <RealmBanner realm={realm} height={44} />}
           {realm ? realmTitle(realm) : 'A fallen realm'}
         </h2>
         <button
@@ -119,6 +140,9 @@ function Details({ session, realm }: { session: Session; realm: Realm }) {
             </ul>
           </Section>
         )}
+        <Section title="Banner">
+          <p className={css.note}>{bannerText(realm)}</p>
+        </Section>
         <Section title="Known in the capital">
           <p className={css.note}>
             {ideas.length ? ideasText(ideas) : 'Nothing beyond farming yet'}.

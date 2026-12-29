@@ -37,7 +37,8 @@ export interface Material {
   views: (string | null)[];
   realmsView: string | null;
   languagesView: string | null;
-  realms: { realm: Realm; colour: string }[];
+  /** With the address of a picture of each banner. */
+  realms: { realm: Realm; banner: string }[];
   languages: { language: Language; colour: string }[];
   alive: number;
   witness: { citizen: Citizen; at: Spot; view: string | null } | null;
@@ -170,10 +171,10 @@ function realmsPage({ realms, realmsView, now }: Material): string {
   const rows = realms
     .toSorted((a, b) => b.realm.people - a.realm.people)
     .slice(0, 12)
-    .map(({ realm, colour }) => {
+    .map(({ realm, banner }) => {
       const { ruler, line, founded } = realm;
       const family = line > 0 ? `, ${number(line + 1)} in one family` : '';
-      return `<tr><th scope="row">${swatch(colour)}${safe(realmTitle(realm))}</th><td>${realm.people.toLocaleString('en')}</td><td>${realm.towns}</td><td>${ruler ? safe(ruler.name + family) : 'Nobody'}</td><td>${dayText(founded)}</td></tr>`;
+      return `<tr><th scope="row"><img class="banner" src="${safe(banner)}" alt="">${safe(realmTitle(realm))}</th><td>${realm.people.toLocaleString('en')}</td><td>${realm.towns}</td><td>${ruler ? safe(ruler.name + family) : 'Nobody'}</td><td>${dayText(founded)}</td></tr>`;
     });
   return `<section><h2>The realms at the end</h2>
 ${realmsView ? `<figure>${picture(realmsView, 'A map of the realms')}<figcaption>Whose land it is in year ${now}.</figcaption></figure>` : ''}
@@ -295,6 +296,7 @@ thead th{font-weight:400;color:var(--quiet);font-size:15px}
 tbody th{font-weight:700;white-space:nowrap}
 .words{font-size:15px}.words td{font-style:italic}
 th small{margin-left:8px;font-weight:400}
+th .banner{display:inline-block;height:26px;width:auto;margin:-6px 9px -6px 0;vertical-align:middle;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 th i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:9px}
 .why li{display:grid;grid-template-columns:110px 1fr 56px;align-items:center;gap:12px;font-size:16px;padding:2px 0}
 .why u{position:relative;height:12px;text-decoration:none}

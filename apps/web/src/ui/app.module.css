@@ -1216,13 +1216,10 @@
   background: var(--raised);
 }
 
-.allegiance i,
-.politics li i,
-.realmName i {
+.banner {
   flex: none;
-  width: 11px;
-  height: 11px;
-  border-radius: 3px;
+  /* The cloth hangs a little below the line. */
+  margin: -3px 0 -4px;
 }
 
 .placeHead .realmName::before {
@@ -1244,7 +1241,11 @@
 .realmName {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+}
+
+.realmName .banner {
+  margin: 0 0 6px;
 }
 
 .war {

@@ -397,6 +397,20 @@ export const MOTIVES = [
   'Weariness',
 ] as const;
 
+/** What a banner can show. Order matches `traits` in crates/genesis-wasm/src/banner.rs. */
+export const EMBLEMS = [
+  'sea',
+  'fish',
+  'forest',
+  'game',
+  'fields',
+  'ore',
+  'heights',
+  'cold',
+  'heat',
+  'river',
+] as const;
+
 /** A realm, as crates/genesis-wasm/src/politics.rs writes it. */
 export interface Realm {
   id: number;
@@ -434,6 +448,14 @@ export interface Realm {
   about: string | null;
   /** One weight for each of `MOTIVES`. */
   weights: number[];
+  /** Where it began. This never changes. */
+  origin: {
+    /** The founding people it goes back to, from 0. */
+    band: number;
+    people: string;
+    /** For each of `EMBLEMS`, the share of the land that has less of it. */
+    marks: number[];
+  };
 }
 
 /** Order matches `News` in the engine. */

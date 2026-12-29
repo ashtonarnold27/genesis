@@ -1,4 +1,5 @@
-export { Camera } from './camera';
+export { type Banner, bannerOf, bannerUrl, drawBanner } from './banner';
+export { Camera, type Covered } from './camera';
 export {
   BIOME_COLOURS,
   LAYERS,

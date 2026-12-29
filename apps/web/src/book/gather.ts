@@ -1,5 +1,5 @@
 import { type Citizen, dateFromTick, type WorldData } from '@genesis/protocol';
-import { type LayerId, realmColour, tongueColour, type WorldView } from '@genesis/renderer';
+import { bannerUrl, type LayerId, tongueColour, type WorldView } from '@genesis/renderer';
 import { readYears } from '../state/analytics';
 import { toLink } from '../state/link';
 import { useStore } from '../state/store';
@@ -82,7 +82,7 @@ export async function gather(guide: Guide): Promise<Material | null> {
     views,
     realmsView,
     languagesView,
-    realms: realms.map((realm) => ({ realm, colour: rgb(realmColour(realm.id)) })),
+    realms: realms.map((realm) => ({ realm, banner: bannerUrl(realm) })),
     languages: languages.map((language) => ({
       language,
       colour: rgb(tongueColour(...language.tint)),
