@@ -8,6 +8,7 @@ pub(crate) mod mind;
 mod names;
 mod ordeal;
 pub mod record;
+mod voyage;
 mod work;
 
 use genesis_core::math::{exp, smoothstep};
@@ -16,10 +17,12 @@ use genesis_core::{Rng, Stream};
 use crate::codec::{Fields, Reader, SnapshotError};
 use crate::ecology::Ecology;
 use crate::environment::Environment;
+use crate::ideas::Ideas;
 use crate::land::{CELLS_PER_DAY, Land};
 use crate::market::Prices;
 use crate::realms::Realms;
 use crate::roads::Roads;
+use crate::sea::Vessel;
 use crate::works::Works;
 use journey::Pathfinder;
 use mind::Scene;
@@ -63,9 +66,11 @@ pub enum Cause {
     Plague = 6,
     Disaster = 7,
     War = 8,
+    /// Went down with their boat.
+    Sea = 9,
 }
 
-pub const CAUSES: usize = 9;
+pub const CAUSES: usize = 10;
 
 /// More than any world will see, even in ten thousand years.
 const MOST_BIRTHS: u32 = 1 << 24;
@@ -89,6 +94,8 @@ pub struct Census {
     pub realms: u32,
     /// Ideas that somebody in the world has had.
     pub ideas: u32,
+    /// Times that somebody came ashore from a boat.
+    pub voyages: u32,
 }
 
 impl Census {
@@ -103,6 +110,7 @@ impl Census {
         f.number(&mut self.crafters);
         f.number(&mut self.realms);
         f.number(&mut self.ideas);
+        f.number(&mut self.voyages);
     }
 }
 
@@ -140,6 +148,7 @@ pub struct People {
     chance: Stream,
     /// Chance of dying in a year at each age.
     mortality: [f32; OLDEST + 1],
+    storms: Stream,
     paths: Pathfinder,
 }
 
@@ -181,6 +190,7 @@ impl People {
             roster: Vec::new(),
             roster_start: vec![0; regions + 1],
             chance: Stream::new(seed, "people"),
+            storms: Stream::new(seed, "storms"),
             mortality: std::array::from_fn(|age| match age {
                 0 => 0.09,
                 1..=4 => 0.018,
@@ -256,7 +266,12 @@ impl People {
     pub(crate) fn step(&mut self, around: &mut Surroundings<'_>, today: u32) {
         let mut leaving: Vec<(usize, Cause)> = Vec::new();
         let mut arriving: Vec<(usize, usize)> = Vec::new();
+        let drowned = self.brave_the_sea(around, today);
         for i in 0..self.len() {
+            if drowned.binary_search(&i).is_ok() {
+                leaving.push((i, Cause::Sea));
+                continue;
+            }
             let mut rng = self.chance.rng((u64::from(self.ids[i]) << 32) | u64::from(today));
             self.mourn(i, today);
             if self.is_child(i, today) {
@@ -385,6 +400,7 @@ impl People {
         let teacher = self.livings[carer];
         let living = &mut self.livings[i];
         living.home = teacher.home;
+        living.seen.0 |= teacher.seen.0 & Ideas::OF_THE_SEA.0;
         for (skill, master) in living.crafts.iter_mut().zip(teacher.crafts) {
             if *skill < master * 0.5 {
                 *skill += 0.000_15;
@@ -435,13 +451,21 @@ impl People {
 
     /// Takes stock of the surroundings, and reconsiders when it is time.
     fn think(&mut self, i: usize, around: &mut Surroundings<'_>, today: u32) {
+        if self.is_afloat(i, around.land) {
+            // Nobody turns round in the middle of the sea.
+            return;
+        }
         let scene = &around.scene(today);
         let here = self.plans[i].here as usize;
         let site = &scene.works.sites[here];
         let place = Place {
             region: here as u32 + 1,
             seen: scene.today,
-            bounty: scene.bounty(here, f32::from(self.crowd[here])),
+            bounty: scene.bounty(
+                here,
+                f32::from(self.crowd[here]),
+                self.vessel(i, scene.works, here),
+            ),
             water: scene.water(here),
             people: f32::from(self.crowd[here]),
             told_by: NOBODY,
@@ -482,7 +506,8 @@ impl People {
         };
         if choice.activity.is_journey() {
             let goal = choice.goal as usize;
-            match self.paths.first_step(around.land, around.roads, here, goal) {
+            let vessel = self.vessel(i, around.works, here);
+            match self.paths.first_step(around.land, around.roads, here, goal, vessel) {
                 Some(next) => {
                     plan.next = next as u32;
                     self.pack(i, around, here);
@@ -505,33 +530,49 @@ impl People {
         let Surroundings { land, environment, .. } = *around;
         let plan = self.plans[i];
         let next = plan.next as usize;
+        let vessel = self.vessel(i, around.works, plan.here as usize);
+        let at_sea = self.is_afloat(i, land);
         let snow = smoothstep(20.0, 160.0, environment.snow().data()[plan.here as usize]);
         let quality = around.roads.quality(land, plan.here as usize, next);
-        let days = land
-            .ways(plan.here as usize)
-            .find(|&(region, _)| region == next)
-            .map_or(1.0, |(_, days)| around.roads.shorten(days, quality));
+        let days = if at_sea {
+            let vessel = vessel.max(Vessel::Boat);
+            land.lanes_from(plan.here as usize)
+                .find(|lane| lane.other(plan.here as usize) == next)
+                .map_or(1.0, |lane| around.roads.sail(lane, vessel))
+        } else {
+            land.ways(plan.here as usize)
+                .find(|&(region, _)| region == next)
+                .map_or(1.0, |(_, days)| around.roads.shorten(days, quality))
+        };
         let camp = land.regions[next].camp;
         let from = land.regions[plan.here as usize].camp;
         let apart = genesis_core::math::length(camp[0] - from[0], camp[1] - from[1]);
         // Hills and snow slow people down.
-        let pace = (apart / days).min(CELLS_PER_DAY * (1.0 + 0.5 * quality)) * (1.0 - 0.45 * snow);
+        let on_foot = CELLS_PER_DAY * (1.0 + 0.5 * quality) * (1.0 - 0.45 * snow);
+        let pace = if at_sea { apart / days } else { (apart / days).min(on_foot) };
         let body = &mut self.bodies[i];
-        body.fatigue += 0.085;
+        body.fatigue += if at_sea { 0.03 } else { 0.085 };
+        // There is always a line over the side.
+        body.stock += if at_sea { 0.5 } else { 0.0 };
         let arrived = body.approach(camp.into(), pace);
         if !arrived {
             return;
         }
         let plan = &mut self.plans[i];
+        let from_region = plan.here as usize;
         around.roads.tread(land, plan.here as usize, next);
         if self.livings[i].cargo.load().is_some() {
             let worth = self.livings[i].cargo.worth();
             around.roads.haul(land, plan.here as usize, next, worth);
         }
         plan.here = plan.next;
+        if at_sea {
+            self.land_on(i, land, from_region, today);
+        }
+        let plan = &mut self.plans[i];
         if plan.here != plan.goal {
             let (here, goal) = (plan.here as usize, plan.goal as usize);
-            if let Some(next) = self.paths.first_step(land, around.roads, here, goal) {
+            if let Some(next) = self.paths.first_step(land, around.roads, here, goal, vessel) {
                 self.plans[i].next = next as u32;
                 return;
             }
@@ -555,7 +596,7 @@ impl People {
         if (trading || is_home)
             && self.unload(i, around, today)
             && let Some(home) = self.livings[i].home()
-            && let Some(next) = self.paths.first_step(land, around.roads, here, home)
+            && let Some(next) = self.paths.first_step(land, around.roads, here, home, vessel)
         {
             // Straight home again, with food from the hosts for the way.
             self.pack(i, around, here);

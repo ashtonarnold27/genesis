@@ -4,6 +4,7 @@ use genesis_core::Rng;
 
 use super::record::*;
 use super::{People, YEAR};
+use crate::ideas::Idea;
 
 impl People {
     /// Runs into someone nearby: friendship, news, food, and sometimes love.
@@ -62,6 +63,10 @@ impl People {
     /// Skill passes from hand to hand, faster between friends.
     pub(super) fn teach(&mut self, from: usize, to: usize, bond: f32, today: u32) {
         let (master, pupil) = (self.livings[from], self.livings[to]);
+        // Friends take each other out on the water.
+        if master.seen.has(Idea::Boats) && bond > 0.4 {
+            self.livings[to].seen.add(Idea::Boats);
+        }
         if !master.is_farmer() || pupil.farming > master.farming * 0.7 {
             return;
         }

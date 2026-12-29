@@ -12,12 +12,14 @@ use genesis_core::math::{length, smoothstep};
 
 use super::People;
 use super::record::*;
+use super::voyage::{guess_days, hold, nets};
 use crate::ecology::Ecology;
 use crate::environment::Environment;
 use crate::ideas::Idea;
 use crate::land::Land;
 use crate::market::best_deal;
 use crate::realms::Realms;
+use crate::sea::Vessel;
 use crate::works::{FieldWork, Works, growing};
 
 /// A day's food that counts as doing well.
@@ -26,6 +28,10 @@ const GOOD_DAY: f32 = 3.0;
 const REACH: f32 = 9.0;
 /// The same for traders, who know that there is something at the other end.
 const TRADE_REACH: f32 = 13.0;
+/// How much more curious people are about shores that no path leads to.
+const ABROAD: f32 = 2.4;
+/// How much further people plan who have a boat to go in.
+const BY_SEA: f32 = 2.0;
 /// The most that worth can count for, in good days. Nobody lets a high price
 /// come before hunger.
 const MOST_WORTH: f32 = 1.3;
@@ -49,8 +55,10 @@ pub struct Scene<'a> {
 impl Scene<'_> {
     /// The food to be had in a day's work, from the wild or from stores that
     /// `people` already share.
-    pub fn bounty(&self, region: usize, people: f32) -> f32 {
-        let wild = self.ecology.bounty(region, self.environment.temperature(region));
+    pub fn bounty(&self, region: usize, people: f32, vessel: Vessel) -> f32 {
+        let temperature = self.environment.temperature(region);
+        let (catch, _) = nets(self.land, region, vessel);
+        let wild = self.ecology.bounty(region, temperature, catch);
         let supply = self.works.sites[region].supply(&self.land.regions[region]);
         let each = supply / (people + 3.0);
         wild.max(1.25 * GOOD_DAY * each / (each + 110.0))
@@ -139,10 +147,12 @@ impl People {
 
         // Things to do here.
         weigh(start(Activity::Rest, here).because(Reason::Rest, 0.05 + tired));
+        let vessel = self.vessel(i, scene.works, here);
+        let (catch, _) = nets(scene.land, here, vessel);
         let work = [
             (Activity::Forage, scene.ecology.forage_yield(here), 0.03, 0.0),
             (Activity::Hunt, scene.ecology.hunt_yield(here), 0.06, 0.07),
-            (Activity::Fish, scene.ecology.fish_yield(here, temperature), 0.02, 0.01),
+            (Activity::Fish, catch * scene.ecology.fish_yield(here, temperature), 0.02, 0.01),
         ];
         for (activity, bounty, effort, danger) in work {
             if bounty > 0.05 {
@@ -227,7 +237,7 @@ impl People {
         }
 
         // Places to go.
-        let here_bounty = scene.bounty(here, people);
+        let here_bounty = scene.bounty(here, people, vessel);
         let here_water = scene.water(here);
         let here_warmth = scene.environment.usual_temperature(here);
         let company = self.whereabouts(i, scene.land);
@@ -290,13 +300,21 @@ impl People {
                 .because(Reason::Danger, -(0.02 + 0.25 * bitter) * caution)
         };
         let memory = &self.memories[i];
+        let by_sea = vessel > Vessel::None && scene.land.is_by_the_sea(here);
+        let further = if by_sea { BY_SEA } else { 1.0 };
+        // Without a boat, nobody thinks of what lies across the water.
+        let is_near = |goal: usize, regions: f32, reach: f32| {
+            regions <= reach * further
+                && (vessel > Vessel::None || scene.land.is_joined(here, goal))
+                && (regions <= reach || scene.land.is_by_the_sea(goal))
+        };
         for place in &memory.places {
             let Some(goal) = place.at().filter(|&goal| goal != here) else { continue };
             let regions = scene.land.distance(here, goal);
-            if regions > REACH {
+            if !is_near(goal, regions, REACH) {
                 continue;
             }
-            let days = regions * 1.7;
+            let days = guess_days(scene.land, vessel, here, goal, regions);
             let trust = place.trust(scene.today);
             let gathering = place.people / (place.people + 6.0);
             let worth = ambition * (bustle(place.people * trust) - here_bustle);
@@ -339,7 +357,8 @@ impl People {
                 living.home()
             };
             if let Some(goal) = bound.filter(|&goal| goal != here) {
-                let days = scene.land.distance(here, goal) * 1.7;
+                let regions = scene.land.distance(here, goal);
+                let days = guess_days(scene.land, vessel, here, goal, regions);
                 weigh(haul(goal, 0.5 + living.cargo.worth() / (days + 6.0) / GOOD_DAY, days));
             }
         } else if living.home() == Some(here) && site.is_settlement() {
@@ -348,16 +367,16 @@ impl People {
             for place in memory.places.iter().filter(|place| place.prices.is_known()) {
                 let Some(goal) = place.at().filter(|&goal| goal != here) else { continue };
                 let regions = scene.land.distance(here, goal);
-                if regions > TRADE_REACH {
+                if !is_near(goal, regions, TRADE_REACH) {
                     continue;
                 }
                 // Even the best deal may not be worth the walk.
-                let days = regions * 3.4 + 2.0;
+                let days = 2.0 * guess_days(scene.land, vessel, here, goal, regions) + 2.0;
                 if hauling * MOST_WORTH - haul_costs(days) + RESOLVE + MARGIN < bar.get() {
                     continue;
                 }
-                let Some(deal) = best_deal(prices, place.prices.unpack(), spare, site.carts())
-                else {
+                let carts = site.carts() * hold(scene.land, vessel, here, goal);
+                let Some(deal) = best_deal(prices, place.prices.unpack(), spare, carts) else {
                     continue;
                 };
                 let welcome = scene.realms.welcome(site.realm, scene.works.sites[goal].realm);
@@ -371,13 +390,17 @@ impl People {
                 }
             }
         }
-        for (goal, days) in scene.land.ways(here) {
+        let shores = scene.land.lanes_from(here).filter(|lane| lane.cells <= vessel.reach());
+        let shores = shores.map(|lane| (lane.other(here), vessel.days(lane.cells)));
+        for (goal, days) in scene.land.ways(here).chain(shores) {
             let known = memory.of(goal).map_or(0.0, |place| place.trust(scene.today));
             if known > 0.45 {
                 continue;
             }
             let (glimpse, water) = (scene.glimpse(goal), scene.water(goal));
-            let curiosity = restless * (1.0 - known);
+            // Another country is worth more of a look than the next valley.
+            let abroad = if scene.land.is_joined(here, goal) { 1.0 } else { ABROAD };
+            let curiosity = abroad * restless * (1.0 - known);
             if hopeless(goal, days, glimpse, water, curiosity - 0.05 * caution) {
                 continue;
             }
@@ -391,11 +414,11 @@ impl People {
         for dear in company.iter().filter(|dear| dear.warmth > 0.45) {
             let goal = dear.now as usize;
             let regions = scene.land.distance(here, goal);
-            if goal != here && regions <= REACH && memory.of(goal).is_none() {
+            if goal != here && is_near(goal, regions, REACH) && memory.of(goal).is_none() {
                 weigh(journey(
                     Activity::Travel,
                     goal,
-                    regions * 1.7,
+                    guess_days(scene.land, vessel, here, goal, regions),
                     here_bounty * 0.8,
                     scene.water(goal).min(here_water),
                 ));

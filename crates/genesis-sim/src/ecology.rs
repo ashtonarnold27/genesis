@@ -102,11 +102,12 @@ impl Ecology {
         FISH_BEST * scarcity(self.fish[region], 420.0) * smoothstep(-14.0, 1.0, temperature)
     }
 
-    /// The best that a day's work could bring here.
-    pub fn bounty(&self, region: usize, temperature: f32) -> f32 {
+    /// The best that a day's work could bring here. `catch` is how much more
+    /// fish they get than from the shore.
+    pub fn bounty(&self, region: usize, temperature: f32, catch: f32) -> f32 {
         self.forage_yield(region)
             .max(self.hunt_yield(region))
-            .max(self.fish_yield(region, temperature))
+            .max(catch * self.fish_yield(region, temperature))
     }
 
     /// How well supplied a region is, for drawing. One is as rich as it gets.

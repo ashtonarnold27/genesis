@@ -7,8 +7,11 @@
 use std::fmt::Write;
 
 use genesis_sim::Simulation;
-use genesis_sim::people::record::{Body, Choice, Event, Id, Moment, NOBODY, Place, band_of};
+use genesis_sim::people::record::{
+    Activity, Body, Choice, Event, Id, Moment, NOBODY, Place, band_of,
+};
 use genesis_sim::people::{Sickness, band_name, name, place_name};
+use genesis_sim::sea::Vessel;
 
 pub struct Teller<'a> {
     pub simulation: &'a Simulation,
@@ -33,7 +36,7 @@ pub fn describe(simulation: &Simulation, seed: u64, id: Id) -> Option<String> {
     });
     Some(format!(
         concat!(
-            r#"{{"who":{},"band":"{}","age":{},"activity":{},"goal":{},"since":{},"#,
+            r#"{{"who":{},"band":"{}","age":{},"activity":{},"aboard":{},"goal":{},"since":{},"#,
             r#""needs":{},"stock":{:.2},"health":{:.3},"sick":{},"traits":{},"children":{},"carer":{},"#,
             r#""home":{},"farming":{:.3},"taughtBy":{},"crafts":{},"cargo":{},"#,
             r#""decided":{},"options":{},"places":{},"bonds":{},"events":{}}}"#
@@ -42,6 +45,7 @@ pub fn describe(simulation: &Simulation, seed: u64, id: Id) -> Option<String> {
         band_name(seed, band_of(id)),
         people.age_in_days(i, simulation.today()) / 360,
         plan.activity as u8,
+        aboard(simulation, i),
         tell.spot(plan.goal),
         tell.day(plan.since),
         needs(&people.bodies[i]),
@@ -64,6 +68,18 @@ pub fn describe(simulation: &Simulation, seed: u64, id: Id) -> Option<String> {
         list(bonds),
         list(people.stories[i].iter().map(|event| tell.event(event))),
     ))
+}
+
+/// What somebody is in: 0 on land, 1 in a boat, 2 in a ship, and 3 for a child
+/// on board.
+pub fn aboard(simulation: &Simulation, i: usize) -> u8 {
+    let people = simulation.people();
+    match people.aboard(i, simulation.land(), simulation.works()) {
+        Vessel::None => 0,
+        _ if people.plans[i].activity == Activity::Follow => 3,
+        Vessel::Boat => 1,
+        Vessel::Ship => 2,
+    }
 }
 
 impl Teller<'_> {

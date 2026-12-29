@@ -65,6 +65,7 @@ pub fn simulate(params: &WorldParams, width: usize, height: usize) -> Tectonics 
     let shape = Noise::new(params.seed, "continent-shape");
     let ridges = Noise::new(params.seed, "ridges");
     let coast = Noise::new(params.seed, "map-edge");
+    let isles = Noise::new(params.seed, "isles");
 
     let mut plate = Grid::filled(width, height, 0_u8);
     let mut base = Grid::filled(width, height, 0.0);
@@ -128,13 +129,18 @@ pub fn simulate(params: &WorldParams, width: usize, height: usize) -> Tectonics 
         let frame = frame + 0.13 * coast.fbm(x * 4.7 + 17.0, y * 4.7, 4);
         let drop = smoothstep(0.62, 1.18, reach) * 1.15 + smoothstep(0.15, 0.01, frame) * 1.7;
 
+        // Islands are the tops of many small rises. Continents give way to them.
+        let broken_up = params.islands;
+        let rises = if broken_up > 0.0 { isles.fbm(px * 5.2, py * 5.2, 4) } else { 0.0 };
+
         plate[index] = home as u8;
-        base[index] = crust * 0.5
-            + 0.75 * shape.fbm(px * 2.1, py * 2.1, 5)
+        base[index] = crust * 0.5 * (1.0 - 0.75 * broken_up)
+            + 0.75 * (1.0 - 0.6 * broken_up) * shape.fbm(px * 2.1, py * 2.1, 5)
+            + 1.5 * broken_up * rises
             + 0.3 * shape.fbm(x * 9.0 + 31.0, y * 9.0, 6)
             + 0.22 * squeeze
             - 0.16 * stretch
-            - drop;
+            - drop * (1.0 - 0.35 * broken_up);
         uplift[index] = squeeze * lerp(0.35, 1.0, smoothstep(-0.7, 0.3, crust));
     }
     Tectonics { plate, base, uplift }

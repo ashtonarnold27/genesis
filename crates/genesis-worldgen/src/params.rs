@@ -21,6 +21,8 @@ pub struct WorldParams {
     pub rainfall: f32,
     /// Multiplier on mountain building.
     pub mountains: f32,
+    /// How far the land is broken up, from 0 (continents) to 1 (islands).
+    pub islands: f32,
 }
 
 impl WorldParams {
@@ -34,6 +36,7 @@ impl WorldParams {
             warmth: 0.0,
             rainfall: 1.0,
             mountains: 1.0,
+            islands: 0.0,
         }
     }
 
@@ -48,6 +51,7 @@ impl WorldParams {
         self.warmth = finite(self.warmth, 0.0).clamp(-12.0, 12.0);
         self.rainfall = finite(self.rainfall, 1.0).clamp(0.3, 2.0);
         self.mountains = finite(self.mountains, 1.0).clamp(0.2, 2.0);
+        self.islands = finite(self.islands, 0.0).clamp(0.0, 1.0);
         self
     }
 
@@ -57,5 +61,6 @@ impl WorldParams {
         hasher.write_u64(self.height as u64);
         hasher.write_u64(self.plates as u64);
         hasher.write_f32s(&[self.land_fraction, self.warmth, self.rainfall, self.mountains]);
+        hasher.write_f32s(&[self.islands]);
     }
 }

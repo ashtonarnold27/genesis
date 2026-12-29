@@ -4,11 +4,13 @@ use genesis_core::math::smoothstep;
 use genesis_core::{Rng, Stream};
 
 use super::record::*;
+use super::voyage::{hold, nets};
 use super::{People, Surroundings, YEAR};
-use crate::ideas::Ideas;
+use crate::ideas::{Idea, Ideas};
 use crate::land::{Land, Region};
 use crate::market::{best_deal, swap};
-use crate::works::growing;
+use crate::sea::Vessel;
+use crate::works::{Works, growing};
 
 impl People {
     /// Takes goods from the common store to trade with.
@@ -23,11 +25,11 @@ impl People {
             return;
         }
         let Some(place) = self.memories[i].of(goal) else { return };
+        let (land, vessel) = (around.land, self.vessel(i, around.works, here));
         let site = &mut around.works.sites[here];
         let spare = site.spare(f32::from(self.crowd[here]));
-        if let Some(deal) =
-            best_deal(site.market.worths(), place.prices.unpack(), spare, site.carts())
-        {
+        let carts = site.carts() * hold(land, vessel, here, goal);
+        if let Some(deal) = best_deal(site.market.worths(), place.prices.unpack(), spare, carts) {
             let units = site.take(deal.bring, deal.load);
             self.livings[i].cargo = Cargo::new(deal.bring, units);
         }
@@ -49,7 +51,8 @@ impl People {
         }
         let (prices, carts) = {
             let own = &around.works.sites[home];
-            (own.market.worths(), own.carts())
+            let vessel = self.vessel(i, around.works, home);
+            (own.market.worths(), own.carts() * hold(around.land, vessel, home, here))
         };
         let host = &mut around.works.sites[here];
         if !host.is_settlement() {
@@ -125,9 +128,12 @@ impl People {
             }
             Activity::Fish => {
                 let temperature = environment.temperature(here);
-                gained = (ecology.fish_yield(here, temperature) * able).min(ecology.fish[here]);
-                ecology.fish[here] -= gained;
+                let (catch, toll) = nets(land, here, self.vessel(i, around.works, here));
+                let near = ecology.fish_yield(here, temperature).min(ecology.fish[here]);
+                gained = catch * near * able;
+                ecology.fish[here] -= (toll * gained).min(ecology.fish[here]);
                 tiring = 0.04;
+                self.may_launch(i, around, today, rng);
             }
             Activity::Rest => tiring = -0.38,
             Activity::KeepWarm => {
@@ -148,7 +154,7 @@ impl People {
                 let living = &mut self.livings[i];
                 living.farming += 0.001 * (1.0 - living.farming);
                 tiring = 0.07;
-                self.belong(i, here, today);
+                self.belong(i, around.works, here, today);
             }
             Activity::Build => {
                 let id = self.ids[i];
@@ -166,11 +172,12 @@ impl People {
                     None => {
                         if site.build(region, able, id, today) {
                             self.remember_moment(i, today, Moment::Founded, NOBODY);
+                            self.bring_ideas(i, around, today);
                         }
                     }
                 }
                 tiring = 0.08;
-                self.belong(i, here, today);
+                self.belong(i, around.works, here, today);
             }
             Activity::CutTimber | Activity::DigOre | Activity::MakeTools | Activity::MakeCloth => {
                 if let Some(good) = plan.activity.makes() {
@@ -188,7 +195,7 @@ impl People {
                     }
                 }
                 tiring = 0.07;
-                self.belong(i, here, today);
+                self.belong(i, around.works, here, today);
             }
             Activity::Travel
             | Activity::Explore
@@ -203,13 +210,20 @@ impl People {
         body.stock += gained;
         body.fatigue += tiring;
         let homes = around.works.sites[here].homes;
-        self.potter(i, land, region, homes, today);
+        let at_sea = plan.activity == Activity::Fish
+            && land.is_coast(here)
+            && self.vessel(i, around.works, here) > Vessel::None;
+        self.potter(i, land, region, homes, at_sea, today);
     }
 
     /// Whoever puts work into a place comes to see it as home.
-    pub(super) fn belong(&mut self, i: usize, here: usize, today: u32) {
+    pub(super) fn belong(&mut self, i: usize, works: &Works, here: usize, today: u32) {
         let home = here as u32 + 1;
         if self.livings[i].home != home {
+            // They know how things were done where they come from.
+            if let Some(old) = self.livings[i].home() {
+                self.livings[i].seen.0 |= works.sites[old].ideas.0;
+            }
             self.livings[i].home = home;
             self.remember_moment(i, today, Moment::Settled, NOBODY);
         }
@@ -247,7 +261,10 @@ impl People {
         if !site.is_settlement() {
             return;
         }
-        if let Some(idea) = site.ideas.strike(activity, self.traits[i].curious, luck) {
+        let idea = site.ideas.strike(activity, self.traits[i].curious, luck);
+        if let Some(idea) =
+            idea.filter(|&idea| idea != Idea::Sails || around.land.is_by_the_sea(here))
+        {
             site.ideas.add(idea);
             around.realms.credit(idea, site.realm, here, today);
             self.remember_moment(i, today, Moment::Devised, idea as Id);
@@ -279,7 +296,8 @@ impl People {
         {
             site.ideas.add(idea);
         }
-        self.livings[i].seen = site.ideas;
+        let kept = self.livings[i].seen.0 & Ideas::OF_THE_SEA.0;
+        self.livings[i].seen = Ideas(site.ideas.0 | kept);
         if self.livings[i].cargo.load().is_some() {
             let luck = rng.unit() / DAYS;
             self.may_devise(i, around, Activity::Trade, luck, today);
@@ -293,9 +311,12 @@ impl People {
         land: &Land,
         region: &Region,
         homes: f32,
+        at_sea: bool,
         today: u32,
     ) {
         let reach = match self.plans[i].activity {
+            // Out where the fish are.
+            Activity::Fish if at_sea => 5.5,
             Activity::Forage => 2.6,
             Activity::Hunt => 3.6,
             Activity::Fish => 1.6,
@@ -311,8 +332,10 @@ impl People {
         let dx = (wander.unit(spell, 0) + wander.unit(spell, 1) - 1.0) * reach;
         let dy = (wander.unit(spell, 2) + wander.unit(spell, 3) - 1.0) * reach;
         let target = (region.camp[0] + dx, region.camp[1] + dy);
-        let target = if land.is_dry(target.0, target.1) { target } else { region.camp.into() };
-        self.bodies[i].approach(target, 1.6);
+        // Those with a boat look for water, and everybody else keeps out of it.
+        let wet = !land.is_dry(target.0, target.1);
+        let target = if wet && !at_sea { region.camp.into() } else { target };
+        self.bodies[i].approach(target, if at_sea { 3.0 } else { 1.6 });
     }
 
     /// How well someone gathers food, by age, character and condition.

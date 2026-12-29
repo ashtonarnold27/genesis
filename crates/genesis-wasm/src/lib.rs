@@ -9,11 +9,15 @@ mod politics;
 mod settlement;
 mod textures;
 
-use genesis_core::math::to_unorm8;
+use std::collections::BTreeMap;
+
+use genesis_core::math::{length, to_unorm8};
 use genesis_core::seed_from_text;
 use genesis_sim::civics::Civic;
 use genesis_sim::environment::REGION_CELLS;
-use genesis_sim::people::{Sickness, place_name, record::band_of};
+use genesis_sim::people::record::band_of;
+use genesis_sim::people::{Sickness, place_name};
+use genesis_sim::sea::{Vessel, landings};
 use genesis_sim::survey::Surveyor;
 use genesis_sim::{Act, Command, Deed, ENGINE_VERSION, Simulation};
 use genesis_worldgen::{Generator, World, WorldParams};
@@ -44,10 +48,20 @@ impl WorldBuilder {
         warmth: f32,
         rainfall: f32,
         mountains: f32,
+        islands: f32,
     ) -> Self {
         let seed = seed_from_text(seed);
-        let params =
-            WorldParams { seed, width, height, plates, land_fraction, warmth, rainfall, mountains };
+        let params = WorldParams {
+            seed,
+            width,
+            height,
+            plates,
+            land_fraction,
+            warmth,
+            rainfall,
+            mountains,
+            islands,
+        };
         Self { generator: Generator::new(params), world: None }
     }
 
@@ -213,10 +227,12 @@ impl Engine {
     /// `id, x, y, activity` for everyone alive, ordered by id.
     pub fn people(&self) -> Vec<f32> {
         let people = self.simulation.people();
-        let mut out = Vec::with_capacity(people.len() * 4);
+        let mut out = Vec::with_capacity(people.len() * 5);
         for (i, body) in people.bodies.iter().enumerate() {
             let activity = f32::from(people.plans[i].activity as u8);
-            out.extend([people.ids[i] as f32, body.x, body.y, activity]);
+            // The boat is drawn for whoever sails it.
+            let aboard = f32::from(citizen::aboard(&self.simulation, i));
+            out.extend([people.ids[i] as f32, body.x, body.y, activity, aboard]);
         }
         out
     }
@@ -236,17 +252,17 @@ impl Engine {
             .collect()
     }
 
-    /// Eighteen numbers for each completed year: people alive, births, deaths
-    /// from hunger, thirst, cold, injury, illness, age, plague, disaster and
-    /// war, regions lived in, settlements, farmers, worth of trade, people known
-    /// for a craft, realms and ideas.
+    /// Twenty numbers for each completed year: people alive, births, deaths
+    /// from hunger, thirst, cold, injury, illness, age, plague, disaster,
+    /// war and the sea, regions lived in, settlements, farmers, worth of trade,
+    /// people known for a craft, realms, ideas and voyages.
     pub fn history(&self) -> Vec<u32> {
         let years = self.simulation.people().history.iter();
         years
             .flat_map(|year| {
                 let place =
                     [year.regions, year.settlements, year.farmers, year.traded, year.crafters];
-                let place = place.into_iter().chain([year.realms, year.ideas]);
+                let place = place.into_iter().chain([year.realms, year.ideas, year.voyages]);
                 [year.alive, year.births].into_iter().chain(year.deaths).chain(place)
             })
             .collect()
@@ -311,6 +327,47 @@ impl Engine {
         roads
             .map(|road| {
                 self.surveyor.route(self.simulation.world(), land, road.from, road.to).len() as u32
+            })
+            .collect()
+    }
+
+    /// `x, y, x, y, quality, freight` for each lane over water that is in use,
+    /// from shore to shore.
+    pub fn lanes(&self) -> Vec<f32> {
+        let land = self.simulation.land();
+        let lanes = self.simulation.roads().sea_lanes().filter(|lane| lane.quality > SEEN);
+        lanes
+            .flat_map(|lane| {
+                let [a, b] = landings(land, lane.from, lane.to);
+                [a[0], a[1], b[0], b[1], lane.quality, lane.freight]
+            })
+            .collect()
+    }
+
+    /// `x, y, towards x, towards y, people, ships` for the harbour of each
+    /// settlement that has one. The jetty runs out along the busiest lane.
+    pub fn harbours(&self) -> Vec<f32> {
+        let (land, works) = (self.simulation.land(), self.simulation.works());
+        let crowd = self.simulation.people().crowd();
+        let mut busiest: BTreeMap<usize, (f32, usize)> = BTreeMap::new();
+        for lane in self.simulation.roads().sea_lanes().filter(|lane| lane.quality > SEEN) {
+            for (here, there) in [(lane.from, lane.to), (lane.to, lane.from)] {
+                let best = busiest.entry(here).or_default();
+                if lane.quality > best.0 {
+                    *best = (lane.quality, there);
+                }
+            }
+        }
+        busiest
+            .into_iter()
+            .filter(|&(region, _)| works.sites[region].is_settlement())
+            .flat_map(|(region, (_, there))| {
+                let [from, to] = landings(land, region, there);
+                let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
+                let far = length(dx, dy).max(1e-3);
+                let ships = Vessel::of(works.sites[region].ideas) == Vessel::Ship;
+                let people = f32::from(crowd[region]);
+                [from[0], from[1], dx / far, dy / far, people, f32::from(u8::from(ships))]
             })
             .collect()
     }
@@ -385,7 +442,7 @@ impl Engine {
     }
 
     /// Bytes per region: fire, burnt ground, people who are ill (ten steps
-    /// each), unused.
+    /// each), and how rough it blows.
     pub fn hazards(&self) -> Vec<u8> {
         let (fires, people) = (self.simulation.fires(), self.simulation.people());
         let today = self.simulation.today();
@@ -396,9 +453,12 @@ impl Engine {
                 *count = count.saturating_add(10);
             }
         }
-        let regions = fires.fire.iter().zip(&fires.scar).zip(ill);
+        let gales = self.simulation.environment().gales().data();
+        let regions = fires.fire.iter().zip(&fires.scar).zip(ill).zip(gales);
         regions
-            .flat_map(|((&fire, &scar), ill)| [to_unorm8(fire), to_unorm8(scar), ill, 255])
+            .flat_map(|(((&fire, &scar), ill), &gale)| {
+                [to_unorm8(fire), to_unorm8(scar), ill, to_unorm8(gale)]
+            })
             .collect()
     }
 

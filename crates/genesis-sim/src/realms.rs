@@ -227,6 +227,8 @@ pub enum News {
     Idea = 10,
     /// The first building of its kind in the world.
     Raised = 11,
+    /// The first settlement on a shore that nobody can walk to.
+    Landfall = 12,
 }
 
 /// One line of the annals. Realms are given by the key of their name, because
@@ -327,6 +329,11 @@ impl Realms {
             let name = self.find(realm).map_or(0, |realm| realm.name);
             self.record(today, News::Idea, name, idea as u32, region);
         }
+    }
+
+    /// Notes the first town on the far side of the sea.
+    pub(crate) fn land_on(&mut self, band: u32, region: usize, today: u32) {
+        self.record(today, News::Landfall, Realm::name_key(region, band), 0, region);
     }
 
     /// Notes a common building if it is the first of its kind in the world.

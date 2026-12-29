@@ -8,6 +8,7 @@ use genesis_core::math::{length, smoothstep};
 use genesis_worldgen::{Biome, World};
 
 use crate::environment::REGION_CELLS;
+use crate::sea::{Lane, chart};
 
 /// Cells that a person covers in a day on easy ground: about 14 km.
 pub const CELLS_PER_DAY: f32 = 7.0;
@@ -81,6 +82,14 @@ pub struct Land {
     /// The neighbours of every region, in the order of `NEIGHBOURS`. The map's
     /// edge counts as the region itself, and no way leads there.
     beside: Vec<[u32; 8]>,
+    /// Ways over water, ordered by their two ends.
+    pub lanes: Vec<Lane>,
+    /// Which lanes begin or end in each region.
+    quays: Vec<Vec<u32>>,
+    seaside: Vec<bool>,
+    /// The first region of the landmass that each region is part of: all that
+    /// can be walked to from there.
+    mainland: Vec<u32>,
     cells_wide: usize,
     cells_high: usize,
     dry: Vec<bool>,
@@ -95,11 +104,33 @@ impl Land {
         let regions = (0..width * height).map(|i| survey(world, i % width, i / width)).collect();
         let spots = (0..width * height).map(|i| [(i % width) as f32, (i / width) as f32]).collect();
         let beside = Vec::new();
-        let mut land = Self { width, height, regions, spots, beside, cells_wide, cells_high, dry };
+        let mut land = Self {
+            width,
+            height,
+            regions,
+            spots,
+            beside,
+            lanes: Vec::new(),
+            quays: vec![Vec::new(); width * height],
+            seaside: Vec::new(),
+            mainland: Vec::new(),
+            cells_wide,
+            cells_high,
+            dry,
+        };
         land.beside = (0..width * height)
             .map(|i| std::array::from_fn(|k| land.neighbour(i, k).unwrap_or(i) as u32))
             .collect();
         land.find_ways(world);
+        land.mainland = land.find_mainlands();
+        land.lanes = chart(&land);
+        for (i, lane) in (0..).zip(&land.lanes) {
+            land.quays[lane.a as usize].push(i);
+            land.quays[lane.b as usize].push(i);
+        }
+        land.seaside = (0..width * height)
+            .map(|i| land.is_coast(i) || land.ways(i).any(|(next, _)| land.is_coast(next)))
+            .collect();
         land
     }
 
@@ -115,6 +146,40 @@ impl Land {
     pub fn ways(&self, region: usize) -> impl Iterator<Item = (usize, f32)> + '_ {
         let ways = self.regions[region].walk.iter().zip(&self.beside[region]);
         ways.filter(|(days, _)| **days > 0.0).map(|(&days, &next)| (next as usize, days))
+    }
+
+    /// Lanes that begin or end here.
+    pub fn lanes_from(&self, region: usize) -> impl Iterator<Item = &Lane> + '_ {
+        self.quays[region].iter().map(|&lane| &self.lanes[lane as usize])
+    }
+
+    /// Whether boats can put to sea here.
+    pub fn is_coast(&self, region: usize) -> bool {
+        !self.quays[region].is_empty()
+    }
+
+    /// Whether boats lie here, or no further than the next region.
+    pub fn is_by_the_sea(&self, region: usize) -> bool {
+        self.seaside[region]
+    }
+
+    /// Whether two regions touch, or are the same.
+    pub fn is_beside(&self, a: usize, b: usize) -> bool {
+        let (width, near) = (self.width, |p: usize, q: usize| p.abs_diff(q) <= 1);
+        near(a % width, b % width) && near(a / width, b / width)
+    }
+
+    /// Whether a way on foot or a lane leads straight from one region to
+    /// another.
+    pub fn can_go(&self, from: usize, to: usize) -> bool {
+        self.ways(from).any(|(next, _)| next == to)
+            || self.lanes_from(from).any(|lane| lane.other(from) == to)
+    }
+
+    /// Whether somebody could walk from one region to another, however long it
+    /// takes.
+    pub fn is_joined(&self, a: usize, b: usize) -> bool {
+        self.mainland[a] == self.mainland[b]
     }
 
     /// The region and direction under which the way between two neighbours is
@@ -143,6 +208,27 @@ impl Land {
             && (x as usize) < self.cells_wide
             && (y as usize) < self.cells_high
             && self.dry[y as usize * self.cells_wide + x as usize]
+    }
+
+    fn find_mainlands(&self) -> Vec<u32> {
+        let mut mainland: Vec<u32> = (0..self.regions.len() as u32).collect();
+        let mut seen = vec![false; self.regions.len()];
+        let mut found = Vec::new();
+        for first in 0..self.regions.len() {
+            if std::mem::replace(&mut seen[first], true) {
+                continue;
+            }
+            found.push(first);
+            while let Some(region) = found.pop() {
+                mainland[region] = first as u32;
+                for (next, _) in self.ways(region) {
+                    if !std::mem::replace(&mut seen[next], true) {
+                        found.push(next);
+                    }
+                }
+            }
+        }
+        mainland
     }
 
     fn find_ways(&mut self, world: &World) {

@@ -16,6 +16,11 @@ use crate::codec::{Fields, Reader, SnapshotError, Writer};
 /// Cells along each side of a region.
 pub const REGION_CELLS: usize = 8;
 
+/// How far a shower is from the average when it starts to blow, and when it
+/// cannot blow any harder.
+const CALM: f32 = 0.18;
+const STORM: f32 = 0.6;
+
 /// Snow deeper than this counts as full cover, in millimetres of water.
 const FULL_COVER: f32 = 45.0;
 /// Snow beyond this turns to ice and flows away.
@@ -111,6 +116,9 @@ pub struct Environment {
     soil: Grid<f32>,
     /// How green the plants are, from 0 to 1.
     greenness: Grid<f32>,
+    /// How rough it blows today, from 0 to 1. It follows from the day alone, so
+    /// it is never saved.
+    gales: Grid<f32>,
 }
 
 impl Environment {
@@ -133,7 +141,8 @@ impl Environment {
                 smoothstep(4.0, -2.0, summer) * MAX_SNOW * 0.5
             }),
             soil: Grid::filled(width, height, SOIL_CAPACITY * 0.5),
-            greenness: blank,
+            greenness: blank.clone(),
+            gales: blank,
             norms,
         };
         // Live through one unrecorded year, so that history opens with settled
@@ -187,6 +196,15 @@ impl Environment {
     pub(crate) fn set_climate(&mut self, warmth: f32, rainfall: f32) {
         self.warmth = warmth;
         self.rainfall = rainfall;
+    }
+
+    /// How rough it is today, from 0 to 1.
+    pub fn gale(&self, region: usize) -> f32 {
+        self.gales[region]
+    }
+
+    pub fn gales(&self) -> &Grid<f32> {
+        &self.gales
     }
 
     pub fn dust(&self) -> f32 {
@@ -277,6 +295,10 @@ impl Environment {
                 - self.dust * DUST_COOLING;
             let temperature = self.norms.mean_temperature[i] + departure;
             self.departure[i] = departure;
+            // Cold seas are rougher than warm ones.
+            let harsh = 0.45 + 0.55 * smoothstep(20.0, 0.0, temperature);
+            let gust = smoothstep(CALM, STORM, shower + 0.02 * shower_more);
+            self.gales[i] = gust * harsh;
             if !self.norms.has_land[i] {
                 continue;
             }
