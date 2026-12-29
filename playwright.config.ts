@@ -47,8 +47,9 @@ export default defineConfig({
       testMatch: 'everywhere.spec.ts',
       use: {
         browserName: 'firefox',
-        // Headless Firefox refuses WebGL without a graphics card unless told.
-        launchOptions: { firefoxUserPrefs: { 'webgl.force-enabled': true } },
+        // Without a graphics card, Firefox only has WebGL when it has a display.
+        // The checks on GitHub give it a virtual one.
+        headless: !process.env.CI,
       },
     },
     // The engine of Safari, in the version that runs on Linux.

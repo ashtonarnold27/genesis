@@ -52,7 +52,7 @@ jobs:
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:browser
       - name: Test in Firefox and WebKit
-        run: npm run test:browsers
+        run: xvfb-run npm run test:browsers
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

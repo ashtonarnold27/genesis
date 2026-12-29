@@ -49,6 +49,8 @@ export class Session {
   readonly saves = new SaveStore();
   #engine: EngineClient;
   #view: WorldView | null = null;
+  /** Why there is no map, which no other world can change. */
+  #mapless: string | null = null;
   #host: HTMLElement | null = null;
   #pendingCamera: Save['camera'] | null = null;
   #still: boolean;
@@ -81,7 +83,7 @@ export class Session {
           world,
           frame,
           building: null,
-          failure: null,
+          failure: this.#mapless,
           selection: null,
           person: null,
           realm: null,
@@ -146,7 +148,7 @@ export class Session {
           set({ scale: camera.scale });
       },
       onLost: () =>
-        set({ failure: 'The graphics card stopped responding. Reload the page to continue.' }),
+        this.#loseMap('The graphics card stopped responding. Reload the page to continue.'),
     };
     WorldView.create(host, events).then(
       (view) => {
@@ -161,7 +163,7 @@ export class Session {
         this.#showTool();
         if (world && frame) view.setWorld(world, frame);
       },
-      () => set({ failure: 'This browser cannot draw the map. Genesis needs WebGL 2.' }),
+      () => this.#loseMap('This browser cannot draw the map. Genesis needs WebGL 2.'),
     );
     return () => {
       current = false;
@@ -171,13 +173,22 @@ export class Session {
     };
   }
 
+  #loseMap(why: string): void {
+    this.#mapless = why;
+    set({ failure: why });
+  }
+
   destroy(): void {
     this.#engine.destroy();
   }
 
   open(settings: WorldSettings, from: Save | null = null): void {
     this.#pendingCamera = from?.camera ?? null;
-    set({ building: { stage: 'plates', fraction: 0, settings }, failure: null, dialog: null });
+    set({
+      building: { stage: 'plates', fraction: 0, settings },
+      failure: this.#mapless,
+      dialog: null,
+    });
     history.replaceState(null, '', `#${toLink(settings)}`);
     this.#engine.setSpeed(0);
     this.#engine.generate(settings, from?.snapshot ?? null, from?.timeline ?? null);
@@ -567,7 +578,7 @@ export class Session {
         snapshot: bytes,
         timeline,
         camera: { x: camera.x, y: camera.y, scale: camera.scale },
-        thumbnail: picture ? await shrink(picture, 480) : null,
+        thumbnail: picture ? await (await shrink(picture, 480)).arrayBuffer() : null,
       });
       notify('World saved in this browser.');
     } catch {

@@ -16,7 +16,11 @@ export interface Save {
   timeline?: SavedTimeline;
   /** Null shows the whole map. */
   camera: { x: number; y: number; scale: number } | null;
-  thumbnail: Blob | null;
+  /**
+   * An encoded picture. Safari cannot keep a `Blob` in the database of a private
+   * window, so only saves from before that was known have one.
+   */
+  thumbnail: ArrayBuffer | Blob | null;
 }
 
 interface Schema extends DBSchema {

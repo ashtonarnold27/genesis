@@ -47,7 +47,25 @@ test('a world can be saved and opened again', async ({ page }) => {
 
   await page.reload();
   await page.getByRole('button', { name: 'Saved worlds' }).click();
-  await page.getByRole('button', { name: /^ember-coast Year/ }).click();
+  const save = page.getByRole('button', { name: /^ember-coast Year/ });
+  await expect(save.locator('img')).toHaveJSProperty('complete', true);
+  expect(await save.locator('img').evaluate((it: HTMLImageElement) => it.naturalWidth)).toBe(480);
+  await save.click();
   await expect(year(page)).toHaveText(reached);
   expect(problems).toEqual([]);
+});
+
+test('a browser that cannot draw the map is told so', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...all: unknown[]) {
+      if (String(all[0]).startsWith('webgl')) return null;
+      return Reflect.apply(original, this, all);
+    } as typeof original;
+  });
+  await page.goto('/#seed=ember-coast');
+  await expect(page.getByRole('alert')).toContainText('Genesis needs WebGL 2');
+  // It has to stay when the world is ready.
+  await page.waitForTimeout(6000);
+  await expect(page.getByRole('alert')).toContainText('Genesis needs WebGL 2');
 });
