@@ -1,7 +1,7 @@
 import { CONCEPTS, type Language, PERSON_FIELDS } from '@genesis/protocol';
 import { tongueColour } from '@genesis/renderer';
 import { Table2 } from 'lucide-react';
-import { type CSSProperties, useMemo } from 'react';
+import { type CSSProperties, useEffect, useMemo, useRef } from 'react';
 import { cognates, familyTree, linesOf, orderOf } from '../state/languages';
 import type { Session } from '../state/session';
 import { useStore } from '../state/store';
@@ -106,9 +106,19 @@ export function LanguagesDialog({ session }: { session: Session }) {
 export function LanguageLegend() {
   const languages = useStore((s) => s.languages);
   const alive = useSpeakers();
-  if (languages.length === 0) return null;
+  const legend = useRef<HTMLElement>(null);
+  const any = languages.length > 0;
+  // In a low window it would start out below the edge of the panel, unnoticed.
+  useEffect(() => {
+    if (any) legend.current?.scrollIntoView({ block: 'nearest' });
+  }, [any]);
+  if (!any) return null;
   return (
-    <section className={`${shared.legend} ${css.legend}`} aria-label="Languages spoken">
+    <section
+      ref={legend}
+      className={`${shared.legend} ${css.legend}`}
+      aria-label="Languages spoken"
+    >
       <ul>
         {languages.slice(0, 5).map((language) => (
           <li key={language.spot.join()}>
