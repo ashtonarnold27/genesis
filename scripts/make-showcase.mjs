@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { initSync, WorldBuilder } from '../packages/engine/pkg/genesis_wasm.js';
 
-const [seed = 'aurora', years = '250'] = process.argv.slice(2);
+const [seed = 'aurora', years = '270'] = process.argv.slice(2);
 const YEAR = 360;
 /** Early summer, when the land looks its best. */
 const present = (Number(years) - 1) * YEAR + 100;

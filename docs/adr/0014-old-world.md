@@ -2,7 +2,7 @@
 
 ## Decision
 
-The guided tour opens a world that has lived through 250 years. It is a save like any other: a script grows it with the same engine, packs the present and four earlier moments into one compressed file of about 2.7 MB, and the publish workflow puts that next to the page. It is only downloaded when somebody asks for it.
+The guided tour opens a world that has lived through 270 years. It is a save like any other: a script grows it with the same engine, packs the present and four earlier moments into one compressed file of a few megabytes, and the publish workflow puts that next to the page. It is only downloaded when somebody asks for it.
 
 ## Why
 
