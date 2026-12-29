@@ -340,7 +340,8 @@ test('a disaster in the past starts a timeline of its own', async ({ page }) => 
   await page.getByRole('button', { name: 'Meteor' }).click();
   await expect(page.getByText('it starts a new timeline')).toBeVisible();
   await map(page).click({ position: { x: 640, y: 300 } });
-  await expect(page.getByText(/died|hurt|lost/)).toBeVisible();
+  // The full stop sets it apart from "Most died of" among the figures.
+  await expect(page.getByText(/(died|hurt|lost)\.$/)).toBeVisible();
   await expect(page.getByText('Ash and dust darken the sky.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Close tools' }).click();
