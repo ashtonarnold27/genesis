@@ -63,6 +63,8 @@ People come last and one at a time, so each sees what those before them did that
 
 What they know may be wrong. A place is remembered as it was on the last visit, or as someone described it. That one restriction is behind most of what is interesting here: trade routes grow from neighbour to neighbour, bands walk to valleys that have since been emptied, and news of a dear market arrives late.
 
+The dead leave a little behind. [`lineage.rs`](../crates/genesis-sim/src/people/lineage.rs) keeps parents and dates for everyone who was ever born, which gives [family trees](adr/0019-lineage.md) and keeps siblings from marrying.
+
 ## Rules that everything leans on
 
 1. **A world is its seed, its settings and its log of commands.** Given those, every machine must produce the same state, bit for bit. So the simulation uses no clock, no unordered collection, and no function whose result depends on the platform. Clippy refuses functions like that.

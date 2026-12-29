@@ -23,6 +23,7 @@ There is no server, no account and no paid service. The engine is written in Rus
 
 - **People with minds of their own.** Everyone has needs, a character, friends, family and a memory of places, which may be out of date or hearsay. They weigh up what to do from that, and you can see the exact numbers.
 - **Settlements nobody placed.** Farming has to be invented. Good soil and company hold people, paths wear into roads, and a few towns grow into walled cities fed by the country around them.
+- **Families you can follow for centuries.** Everyone who was ever born is on record. Walk from a queen back to the first people, or light up all living descendants of somebody long dead.
 - **An economy without a price list.** Each village values goods by what it has and lacks. News of a market travels by word of mouth, and traders walk after it.
 - **Ships, once somebody thinks of them.** A person who fishes invents the boat, and a weaver the sail. Trade finds the sea lanes, families settle islands nobody could walk to, and storms take some of them.
 - **Realms that rise and fall.** Leaders weigh trust, need and ambition before they make a pact or go to war. Twelve ideas, from pottery to coinage, are thought of at work and spread with travellers.
@@ -39,6 +40,8 @@ There is no server, no account and no paid service. The engine is written in Rus
 ![A walled city of 307 people among a dozen towns, roads and fields, beside its panel: what stands there, who leads it and what it sent its capital](docs/images/city.jpg)
 
 ![The same cities by night: lit windows, torches on a town wall, and roads in the moonlight](docs/images/night.jpg)
+
+![The family tree of a living ruler: three generations of ancestors, some of them rulers too, above the ruler's own children](docs/images/family.jpg)
 
 ![A map of realms in their own colours, beside a kingdom's panel: its ruler and heir, its neighbours, and the reasons behind its latest pact](docs/images/realms.jpg)
 
