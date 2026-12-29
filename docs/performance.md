@@ -37,7 +37,7 @@ Chrome's own counters, with the 250-year-old world open at 1440 × 900:
 
 A frame at 60 frames a second has 16.7 ms.
 
-What a visitor downloads, compressed: 271 KB of script, 190 KB of engine, 8 KB of styles, and the fonts. The old world for the tour is 3.5 MB, and only comes when asked for.
+What a visitor downloads, compressed: about 310 KB of script, 220 KB of engine, 10 KB of styles, and the fonts. The old world for the tour is 3.5 MB, and only comes when asked for.
 
 ## What made the difference
 
