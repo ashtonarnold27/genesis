@@ -1,5 +1,7 @@
 // Puts a question to many worlds, as the page does, and prints what came out.
-// Usage: npm run ask -- [question|all] [worlds] [years]
+// Usage: npm run ask -- [question|all] [worlds] [years] [first]
+// With `first`, it skips that many worlds: a retest needs worlds that had no part
+// in the first answer.
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
@@ -31,12 +33,12 @@ function build(s) {
 }
 
 async function main() {
-  const [id = 'all', worlds = '24', years = '100'] = process.argv.slice(2);
+  const [id = 'all', worlds = '24', years = '100', first = '0'] = process.argv.slice(2);
   const asked = QUESTIONS.filter((question) => id === 'all' || question.id === id);
   // Some questions only split history in year 30.
-  if (asked.length === 0 || !(Number(worlds) >= 2 && Number(years) > 30)) {
+  if (asked.length === 0 || !(Number(worlds) >= 2 && Number(years) > 30 && Number(first) >= 0)) {
     console.error(
-      `Usage: npm run ask -- [${QUESTIONS.map((one) => one.id).join('|')}|all] [worlds] [years, over 30]`,
+      `Usage: npm run ask -- [${QUESTIONS.map((one) => one.id).join('|')}|all] [worlds] [years, over 30] [first]`,
     );
     process.exit(1);
   }
@@ -45,8 +47,8 @@ async function main() {
     () => new Worker(new URL(import.meta.url)),
   );
   for (const question of asked) {
-    const pairs = await askAll(workers, question.id, Number(worlds), Number(years));
-    console.log(`\n${question.ask} ${worlds} worlds, ${years} years.`);
+    const pairs = await askAll(workers, question.id, Number(worlds), Number(years), Number(first));
+    console.log(`\n${question.ask} ${worlds} worlds from ${Number(first) + 1}, ${years} years.`);
     const found = OUTCOMES.map(({ of }) =>
       compare(pairs.map(([a, b]) => [of(readYears(a)), of(readYears(b))])),
     );
@@ -77,14 +79,14 @@ async function main() {
 }
 
 /** Whoever is done takes the next world. */
-async function askAll(workers, id, worlds, years) {
+async function askAll(workers, id, worlds, years, first) {
   const pairs = [];
   let next = 0;
   await Promise.all(
     workers.map(async (worker) => {
       while (next < worlds) {
         const world = next++;
-        worker.postMessage({ id, world, years });
+        worker.postMessage({ id, world: first + world, years });
         [pairs[world]] = await once(worker, 'message');
       }
     }),
