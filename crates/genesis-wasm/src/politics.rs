@@ -66,7 +66,7 @@ fn annal(tell: &Teller<'_>, entry: &Entry) -> String {
     let quoted = |key: u32| {
         if key == 0 { "null".into() } else { format!(r#""{}""#, name(tell, key)) }
     };
-    let is_idea = entry.news == News::Idea as u32;
+    let is_idea = entry.news == News::Idea as u32 || entry.news == News::Raised as u32;
     format!(
         r#"{{"day":{},"news":{},"who":{},"whom":{},"idea":{},"spot":{},"place":{}}}"#,
         tell.day(entry.day),

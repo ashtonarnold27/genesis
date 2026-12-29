@@ -6,6 +6,7 @@
 
 pub mod acts;
 pub mod calendar;
+pub mod civics;
 mod codec;
 pub mod crafts;
 mod deeds;
@@ -43,7 +44,7 @@ use roads::Roads;
 use works::Works;
 
 /// Raise this whenever the same inputs would produce different state.
-pub const ENGINE_VERSION: u32 = 6;
+pub const ENGINE_VERSION: u32 = 7;
 
 /// An outside influence on the world. Commands are the only way in.
 ///

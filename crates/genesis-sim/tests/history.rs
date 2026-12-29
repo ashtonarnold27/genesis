@@ -346,6 +346,26 @@ fn realms_rise_and_stay_sound() {
 }
 
 #[test]
+fn a_realm_feeds_its_capital() {
+    let mut simulation = TRADING.clone();
+    let mut paid = false;
+    for _ in 0..12 {
+        simulation.advance(30);
+        let works = simulation.works();
+        let sum = |id: u32, of: fn(f32) -> f32| -> f32 {
+            works.sites.iter().filter(|site| site.realm == id).map(|site| of(site.tribute)).sum()
+        };
+        for realm in &simulation.realms().realms {
+            let (sent, came) = (-sum(realm.id, |t| t.min(0.0)), sum(realm.id, |t| t.max(0.0)));
+            // Those who carry it eat some of it.
+            assert!(came <= sent * 1.0001, "{came} days of food came, and only {sent} were sent");
+            paid |= came > 0.0;
+        }
+    }
+    assert!(paid, "no town has sent anything to its capital");
+}
+
+#[test]
 fn ideas_spread_from_where_they_were_had() {
     let ideas = TRADING.realms().ideas;
     assert!(ideas != 0, "nobody has had an idea");

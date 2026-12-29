@@ -168,6 +168,10 @@ fn people(seed: &str, years: u64) {
             recent.last().map_or(0, |year| year.ideas),
         );
     }
+    let mut sizes: Vec<_> =
+        simulation.works().settlements().map(|(r, _)| simulation.people().crowd()[r]).collect();
+    sizes.sort_unstable_by(|a, b| b.cmp(a));
+    println!("largest towns: {:?}", &sizes[..sizes.len().min(12)]);
     markets(&simulation);
     annals(&simulation, seed);
     let mut doing = [0; 18];

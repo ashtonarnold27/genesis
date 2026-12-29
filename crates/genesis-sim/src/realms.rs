@@ -8,6 +8,7 @@
 use genesis_core::math::smoothstep;
 use genesis_core::{Rng, Stream};
 
+use crate::civics::Civic;
 use crate::codec::{Fields, Reader, SnapshotError};
 use crate::ideas::Idea;
 use crate::land::Land;
@@ -31,6 +32,10 @@ const SETTLED: u32 = 8 * YEAR;
 const LONGEST_WAR: u32 = 3 * YEAR;
 /// Share of the grown people that a ruler can call on.
 const LEVY: f32 = 0.22;
+/// Share of its spare food that a town gives up each month, by form of rule.
+const TRIBUTE: [f32; 3] = [0.04, 0.08, 0.12];
+/// Food that no ruler touches, in days for each grown person.
+const KEPT: f32 = 150.0;
 /// Realms that fall sooner than this leave no trace in the annals.
 const LASTING: u32 = 15 * YEAR;
 /// Entries that the annals keep. Old small ones give way first.
@@ -220,6 +225,8 @@ pub enum News {
     Fell = 9,
     /// Somebody had an idea that nobody in the world had before.
     Idea = 10,
+    /// The first building of its kind in the world.
+    Raised = 11,
 }
 
 /// One line of the annals. Realms are given by the key of their name, because
@@ -244,6 +251,8 @@ pub struct Realms {
     pub annals: Vec<Entry>,
     /// Ideas that somebody in the world has had.
     pub ideas: u32,
+    /// Common buildings that somebody in the world has finished.
+    raised: u32,
     given_out: u32,
 }
 
@@ -320,6 +329,15 @@ impl Realms {
         }
     }
 
+    /// Notes a common building if it is the first of its kind in the world.
+    pub(crate) fn praise(&mut self, civic: Civic, realm: u32, region: usize, today: u32) {
+        if self.raised & 1 << civic as u32 == 0 {
+            self.raised |= 1 << civic as u32;
+            let name = self.find(realm).map_or(0, |realm| realm.name);
+            self.record(today, News::Raised, name, civic as u32, region);
+        }
+    }
+
     pub(crate) fn step(
         &mut self,
         land: &Land,
@@ -335,6 +353,7 @@ impl Realms {
         }
         let mut towns = meet(works, people, today);
         self.follow(land, works, people, &mut towns, today);
+        self.collect(land, works, &towns);
         self.grow_restless(land, works, people, &mut towns, today);
         self.meet_neighbours(land, works, &towns);
         for slot in 0..self.realms.len() {
@@ -441,6 +460,31 @@ impl Realms {
         }
     }
 
+    /// Towns send a part of what they can spare to the seat of their ruler.
+    fn collect(&self, land: &Land, works: &mut Works, towns: &[Town]) {
+        for town in towns {
+            works.sites[town.region].tribute = 0.0;
+        }
+        for town in towns {
+            let Some(realm) = self.find(town.realm) else { continue };
+            let capital = realm.capital as usize;
+            if town.region == capital {
+                continue;
+            }
+            let share = TRIBUTE[realm.form as usize % TRIBUTE.len()];
+            let site = &mut works.sites[town.region];
+            let kept = KEPT * town.adults.len() as f32;
+            let sent = share * (site.store - kept).max(0.0);
+            site.store -= sent;
+            site.tribute = -sent;
+            // Those who carry it eat on the way.
+            let left = (1.0 - 0.03 * land.distance(town.region, capital)).max(0.0);
+            let seat = &mut works.sites[capital];
+            seat.store += sent * left;
+            seat.tribute += sent * left;
+        }
+    }
+
     /// Towns lose patience with a distant or unwanted ruler, and may leave.
     fn grow_restless(
         &mut self,
@@ -466,10 +510,8 @@ impl Realms {
                 + if stranger { 0.003 } else { 0.0 }
                 + if hungry { 0.010 } else { 0.0 }
                 + 0.010 * realm.weary;
-            let ease = match realm.form {
-                0 => 0.010,
-                _ => 0.007,
-            };
+            let ease = if realm.form == Form::Council as u32 { 0.010 } else { 0.007 };
+            let ease = ease * site.with(Civic::Temple, 1.2);
             site.unrest = (site.unrest + grievance - ease).clamp(0.0, 1.0);
         }
         for i in 0..towns.len() {
@@ -812,6 +854,7 @@ impl Realms {
         let mut sizes =
             [self.realms.len(), self.relations.len(), self.annals.len()].map(|n| n as u32);
         sizes.iter_mut().for_each(|size| f.number(size));
+        f.number(&mut self.raised);
         f.number(&mut self.given_out);
         f.number(&mut self.ideas);
         self.realms.iter_mut().for_each(|realm| realm.visit(f));
@@ -842,6 +885,7 @@ impl Realms {
         self.realms = vec![Realm::default(); realms as usize];
         self.relations = vec![Relation::default(); relations as usize];
         self.annals = vec![Entry::default(); annals as usize];
+        reader.number(&mut self.raised);
         reader.number(&mut self.given_out);
         reader.number(&mut self.ideas);
         self.realms.iter_mut().for_each(|realm| realm.visit(reader));
